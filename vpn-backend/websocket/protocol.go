@@ -5,7 +5,7 @@ package websocket
 import "encoding/json"
 
 const (
-	Version       = 1
+	Version       = 2
 	MaxPayload    = 4 << 20
 	QueueCapacity = 32
 )

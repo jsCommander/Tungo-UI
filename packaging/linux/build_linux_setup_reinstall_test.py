@@ -48,7 +48,7 @@ echo 'PASS repeated CLI installation'
 
 start_backend() {
     /opt/TunGo/tungo-backend --test-profile --runtime /tmp/fixture/runtime \
-        --profiles /tmp/fixture/profiles --tunnel /usr/local/lib/tungo/tungo-tunnel \
+        --data /tmp/fixture/data --tunnel /usr/local/lib/tungo/tungo-tunnel \
         > /evidence/backend.log 2>&1 &
     backend=$!
     attempt=0

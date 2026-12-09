@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"tungo-app/platforms/windows"
-	"tungo-app/vpn-backend/journal"
+	"tungo-app/vpn-backend/services/journal"
 )
 
 func main() {

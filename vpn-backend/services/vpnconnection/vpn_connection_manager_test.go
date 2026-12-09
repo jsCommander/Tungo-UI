@@ -1,0 +1,196 @@
+package vpnconnection
+
+import (
+	"context"
+	"crypto/ecdh"
+	"encoding/base64"
+	"testing"
+	"time"
+
+	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
+	"tungo-app/vpn-backend/services/profiles"
+	"tungo-app/vpn-backend/services/routing"
+	"tungo/vpn"
+)
+
+func fixtureJSON(t *testing.T) []byte {
+	t.Helper()
+	private := make([]byte, 32)
+	private[0] = 7
+	key, err := ecdh.X25519().NewPrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+	return []byte(`{"ClientID":1,"Protocol":"wss","ClientPrivateKey":"` + base64.StdEncoding.EncodeToString(private) + `","ClientPublicKey":"` + public + `","X25519PublicKey":"` + public + `","WSSettings":{"TunName":"tun0","Server":{"Domain":"example.invalid"},"Port":443,"IPv4Subnet":"10.42.0.0/24","DialTimeout":"5s"}}`)
+}
+
+type sessionFunc func(context.Context, vpn.Configuration, func(models.VPNConnectionSnapshot)) error
+
+func (f sessionFunc) Run(ctx context.Context, c vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+	return f(ctx, c, update)
+}
+
+type connectionFixture struct {
+	manager  *VPNConnectionManager
+	profiles *profiles.Profiles
+	logs     *journal.Journal
+	db       *database.Database
+}
+
+func newConnectionFixture(t *testing.T, dir string, runner TunnelRunner) connectionFixture {
+	t.Helper()
+	db, err := database.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := profiles.MigrateJSON(db); err != nil {
+		t.Fatal(err)
+	}
+	// A failed routing migration is exposed by Rules without hiding profiles.
+	_ = routing.MigrateJSON(db)
+	p, err := profiles.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs, err := journal.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs.Append(journal.NewEntry("info", "TunGo готов к работе"))
+	manager := NewManager(p, routing.New(db), logs, db, runner, func() {})
+	t.Cleanup(manager.Close)
+	return connectionFixture{manager, p, logs, db}
+}
+
+func waitState(t *testing.T, s *VPNConnectionManager, state models.VPNConnectionState) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if s.Snapshot().State == state {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("connection never reached %s", state)
+}
+
+func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
+	started, cleanup := make(chan struct{}), make(chan struct{})
+	runner := sessionFunc(func(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+		update(models.VPNConnectionSnapshot{State: models.Connected, Stats: models.VPNConnectionStats{RXBytes: 42}})
+		close(started)
+		<-ctx.Done()
+		<-cleanup
+		return nil
+	})
+	f := newConnectionFixture(t, t.TempDir(), runner)
+	t.Cleanup(func() {
+		select {
+		case <-cleanup:
+		default:
+			close(cleanup)
+		}
+	})
+	p, err := f.profiles.Import("Fixture", fixtureJSON(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.Connect(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("not started")
+	}
+	if f.manager.Connect(p.ID) == nil || !f.manager.ProfileInUse(p.ID) {
+		t.Fatal("duplicate/active profile protection missing")
+	}
+	f.manager.Disconnect()
+	f.manager.Disconnect()
+	if f.manager.Snapshot().State != models.Disconnecting {
+		t.Fatal("cleanup not pending")
+	}
+	closed := make(chan struct{})
+	go func() { f.manager.Close(); close(closed) }()
+	select {
+	case <-closed:
+		t.Fatal("skipped cleanup")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(cleanup)
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("cleanup stuck")
+	}
+	if f.manager.Snapshot().State != models.Disconnected || f.manager.ProfileInUse(p.ID) {
+		t.Fatal("incorrect final state")
+	}
+	history, err := f.db.Sessions(10)
+	if err != nil || len(history) != 1 || history[0].Stats.RXBytes != 42 || history[0].EndedAt == "" || history[0].State != models.Disconnected {
+		t.Fatal("history did not confirm cleanup", err)
+	}
+	entries, _, failure := f.logs.Snapshot()
+	if failure != "" || len(entries) != 5 {
+		t.Fatal("repeated stop duplicated journal events")
+	}
+	for _, entry := range entries[1:] {
+		if entry.ProfileName != p.Name || entry.SessionID != history[0].ID {
+			t.Fatal("journal lost profile/session context")
+		}
+	}
+}
+
+func TestCleanupFailureBlocksReplacementAndIsRecorded(t *testing.T) {
+	runner := sessionFunc(func(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+		update(models.VPNConnectionSnapshot{State: models.Connected})
+		<-ctx.Done()
+		return models.NewError("cleanup", "Не удалось восстановить DNS")
+	})
+	f := newConnectionFixture(t, t.TempDir(), runner)
+	p, err := f.profiles.Import("Fixture", fixtureJSON(t))
+	if err != nil || f.manager.Connect(p.ID) != nil {
+		t.Fatal("cannot start", err)
+	}
+	waitState(t, f.manager, models.Connected)
+	f.manager.Close()
+	snapshot := f.manager.Snapshot()
+	if snapshot.State != models.ConnectionError || snapshot.Error == nil || snapshot.Error.Code != "cleanup" {
+		t.Fatal("cleanup failure hidden")
+	}
+	if f.manager.Connect(p.ID) == nil {
+		t.Fatal("second tunnel allowed after failed cleanup")
+	}
+	history, err := f.db.Sessions(10)
+	if err != nil || len(history) != 1 || history[0].Error == nil || history[0].Error.Code != "cleanup" {
+		t.Fatal("failed cleanup lost from history")
+	}
+}
+
+func TestStorageFailureCannotPreventNetworkShutdown(t *testing.T) {
+	runner := sessionFunc(func(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+		update(models.VPNConnectionSnapshot{State: models.Connected})
+		<-ctx.Done()
+		return nil
+	})
+	f := newConnectionFixture(t, t.TempDir(), runner)
+	p, err := f.profiles.Import("Fixture", fixtureJSON(t))
+	if err != nil || f.manager.Connect(p.ID) != nil {
+		t.Fatal("cannot start", err)
+	}
+	waitState(t, f.manager, models.Connected)
+	f.db.Close()
+	f.manager.Close()
+	if f.manager.Snapshot().State != models.Disconnected {
+		t.Fatal("database failure prevented cleanup")
+	}
+	_, _, failure := f.logs.Snapshot()
+	if failure == "" {
+		t.Fatal("lost persistence was hidden")
+	}
+}

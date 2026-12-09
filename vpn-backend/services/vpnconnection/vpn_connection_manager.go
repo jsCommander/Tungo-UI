@@ -1,0 +1,255 @@
+// Package vpnconnection manages the lifecycle of the application's VPN connection.
+package vpnconnection
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"sync"
+	"time"
+
+	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
+	"tungo-app/vpn-backend/services/profiles"
+	"tungo-app/vpn-backend/services/routing"
+	"tungo/vpn"
+)
+
+// Run must not return before network cleanup finishes.
+type TunnelRunner interface {
+	Run(context.Context, vpn.Configuration, func(models.VPNConnectionSnapshot)) error
+}
+
+type sessionLifecycle interface{ SetActive(bool) }
+type sessionStateObserver interface{ SetState(string) }
+
+type VPNConnectionManager struct {
+	mu             sync.Mutex
+	profiles       *profiles.Profiles
+	routes         *routing.Rules
+	journal        *journal.Journal
+	db             *database.Database
+	session        TunnelRunner
+	snapshot       models.VPNConnectionSnapshot
+	cancel         context.CancelFunc
+	done           chan struct{}
+	changed        func()
+	routingSession models.AppRoutingSettings
+	routingApplied uint64
+	routingRestart string
+}
+
+func NewManager(p *profiles.Profiles, routes *routing.Rules, logs *journal.Journal, db *database.Database, session TunnelRunner, changed func()) *VPNConnectionManager {
+	return &VPNConnectionManager{
+		profiles: p, routes: routes, journal: logs, db: db, session: session, changed: changed,
+		snapshot: models.VPNConnectionSnapshot{State: models.Disconnected, Addresses: []string{}},
+	}
+}
+
+func (s *VPNConnectionManager) Snapshot() models.VPNConnectionSnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	result := s.snapshot
+	result.Addresses = append([]string{}, result.Addresses...)
+	if result.Error != nil {
+		copy := *result.Error
+		result.Error = &copy
+	}
+	return result
+}
+
+func (s *VPNConnectionManager) ProfileInUse(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cancel != nil && s.snapshot.ProfileID == id
+}
+
+// History is not evidence that a tunnel is currently running.
+func (s *VPNConnectionManager) History(limit int) ([]models.VPNSessionRecord, error) {
+	if limit == 0 {
+		limit = 100
+	}
+	return s.db.Sessions(limit)
+}
+
+func (s *VPNConnectionManager) Connect(id string) error {
+	s.mu.Lock()
+	err := s.connectLocked(id)
+	s.mu.Unlock()
+	s.changed()
+	return err
+}
+
+func (s *VPNConnectionManager) connectLocked(id string) error {
+	if s.cancel != nil {
+		return models.NewError("busy", "Подключение уже запущено.")
+	}
+	if previous := s.snapshot.Error; previous != nil && (previous.Code == "cleanup" || previous.Code == "cleanup_timeout" || previous.Code == "helper_lost") {
+		return models.NewError("cleanup_required", "Предыдущий сеанс не подтвердил очистку. Проверьте сеть перед новым подключением.")
+	}
+	config, err := s.profiles.Configuration(id)
+	if err != nil {
+		return err
+	}
+	if err := s.routes.Failure(); s.routingSupported() && err != nil {
+		return err
+	}
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return models.NewError("internal", "Не удалось начать сессию.")
+	}
+	sessionID := hex.EncodeToString(random[:])
+	record := models.VPNSessionRecord{ID: sessionID, ProfileID: id, ProfileName: s.profileName(id),
+		StartedAt: time.Now().UTC().Format(time.RFC3339Nano), State: models.Connecting}
+	if err := s.db.SaveSession(record); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	selection := s.routes.Settings()
+	ctx = context.WithValue(ctx, routingContextKey{}, selection)
+	s.routingSession, s.routingApplied = selection, 0
+	ctx = journal.WithSessionLogs(ctx, func(entry models.LogEntry) {
+		entry.ProfileName, entry.SessionID = record.ProfileName, sessionID
+		s.journal.Append(entry)
+		s.changed()
+	})
+	s.cancel, s.done = cancel, make(chan struct{})
+	done := s.done
+	s.setSnapshot(models.VPNConnectionSnapshot{State: models.Connecting, ProfileID: id, SessionID: sessionID, Addresses: []string{}})
+	s.logProfile("info", "Запрошено подключение. Ожидаем подтверждения сетевого процесса", id, sessionID)
+	if platform, ok := s.session.(sessionLifecycle); ok {
+		platform.SetActive(true)
+	}
+	go func() {
+		err := s.session.Run(ctx, config, func(snapshot models.VPNConnectionSnapshot) {
+			s.mu.Lock()
+			if ctx.Err() == nil {
+				if snapshot.State == models.Connected && s.routingSupported() {
+					s.routingApplied = selection.Revision
+				}
+				snapshot.ProfileID, snapshot.SessionID = id, sessionID
+				if snapshot.State != s.snapshot.State {
+					s.logProfile("info", stateMessage(snapshot.State), id, sessionID)
+				}
+				s.setSnapshot(snapshot)
+			}
+			s.mu.Unlock()
+			s.changed()
+		})
+		s.mu.Lock()
+		snapshot := s.snapshot
+		snapshot.State, snapshot.ProfileID = models.Disconnected, ""
+		snapshot.Addresses = []string{}
+		snapshot.Stats.RXRate, snapshot.Stats.TXRate = 0, 0
+		if err != nil {
+			var safe *models.AppError
+			if !errors.As(err, &safe) {
+				safe = models.NewError("connection", "Не удалось запустить VPN. Проверьте подключение и повторите попытку.")
+			}
+			snapshot.State, snapshot.Error = models.ConnectionError, safe
+			s.logProfile("error", safe.Message, id, sessionID)
+		} else {
+			snapshot.Error = nil
+			s.logProfile("info", "VPN отключён. Сетевые ресурсы освобождены", id, sessionID)
+		}
+		record.EndedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		record.State, record.Stats, record.Error = snapshot.State, snapshot.Stats, snapshot.Error
+		if saveErr := s.db.SaveSession(record); saveErr != nil {
+			s.journal.Append(journal.NewEntry("error", "Не удалось сохранить результат VPN-сеанса."))
+		}
+		s.setSnapshot(snapshot)
+		s.cancel = nil
+		s.routingApplied, s.routingSession = 0, models.AppRoutingSettings{}
+		restart := s.routingRestart
+		s.routingRestart = ""
+		// Cleanup and replacement creation share the lock. Explicit disconnect
+		// can cancel restart intent; no second tunnel may precede cleanup.
+		if restart != "" && err == nil {
+			if restartErr := s.connectLocked(restart); restartErr != nil {
+				var safe *models.AppError
+				if !errors.As(restartErr, &safe) {
+					safe = models.NewError("connection", "Не удалось автоматически переподключить VPN.")
+				}
+				snapshot := s.snapshot
+				snapshot.State, snapshot.Error = models.ConnectionError, safe
+				s.setSnapshot(snapshot)
+				s.logProfile("error", safe.Message, restart, sessionID)
+			}
+		}
+		if s.cancel == nil {
+			if platform, ok := s.session.(sessionLifecycle); ok {
+				platform.SetActive(false)
+			}
+		}
+		close(done)
+		s.mu.Unlock()
+		s.changed()
+	}()
+	return nil
+}
+
+func (s *VPNConnectionManager) Disconnect() {
+	s.mu.Lock()
+	s.routingRestart = ""
+	if s.cancel != nil && s.snapshot.State != models.Disconnecting {
+		s.logProfile("info", "Запрошено отключение. Ожидаем очистки сети", s.snapshot.ProfileID, s.snapshot.SessionID)
+		s.setState(models.Disconnecting)
+		s.cancel()
+	}
+	s.mu.Unlock()
+	s.changed()
+}
+
+func (s *VPNConnectionManager) Close() {
+	s.Disconnect()
+	s.mu.Lock()
+	done := s.done
+	s.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+func (s *VPNConnectionManager) setSnapshot(snapshot models.VPNConnectionSnapshot) {
+	previous := s.snapshot.State
+	s.snapshot = snapshot
+	if previous != snapshot.State {
+		if platform, ok := s.session.(sessionStateObserver); ok {
+			platform.SetState(string(snapshot.State))
+		}
+	}
+}
+
+func (s *VPNConnectionManager) setState(state models.VPNConnectionState) {
+	snapshot := s.snapshot
+	snapshot.State = state
+	s.setSnapshot(snapshot)
+}
+
+func (s *VPNConnectionManager) profileName(id string) string {
+	for _, p := range s.profiles.List() {
+		if p.ID == id {
+			return p.Name
+		}
+	}
+	return ""
+}
+
+func (s *VPNConnectionManager) logProfile(level, message, id, session string) {
+	entry := journal.NewEntry(level, message)
+	entry.ProfileName, entry.SessionID = s.profileName(id), session
+	s.journal.Append(entry)
+}
+
+func stateMessage(state models.VPNConnectionState) string {
+	switch state {
+	case models.Connected:
+		return "VPN подключён"
+	case models.Reconnecting:
+		return "Связь потеряна. Восстановление подключения…"
+	default:
+		return "Подключение…"
+	}
+}

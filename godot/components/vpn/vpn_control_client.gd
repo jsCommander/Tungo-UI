@@ -17,6 +17,10 @@ signal closed
 signal apps_received(apps: Array[RoutingApp], message: String)
 signal routing_saved(message: String)
 signal logs_exported(message: String, kind: Constants.AlertKind)
+signal client_events_saved(ids: Array[String], message: String)
+signal settings_saved(settings: ApplicationSettings, message: String)
+signal journal_received(page: JournalPage)
+signal journal_query_failed(message: String)
 
 # --- State ---
 
@@ -36,6 +40,8 @@ var _permission_requests: Dictionary[String, int] = {}
 var _recovery_deadline: int = 0
 var _link_error: String = ""
 var _link_warning: bool = false
+var _logs: Array[Dictionary] = []
+var _log_revision: int = -1
 
 # --- Lifecycle ---
 
@@ -60,7 +66,7 @@ func _process(_delta: float) -> void:
 		return
 	if not _hello_sent:
 		_hello_sent = true
-		if not _send(_new_id(), "hello", {"api_version": 1}):
+		if not _send(_new_id(), "hello", {"api_version": 2}):
 			return
 	for _index: int in 64:
 		if _socket.get_available_packet_count() == 0:
@@ -165,6 +171,18 @@ func export_logs(content: String) -> void:
 	_host.export_logs(content)
 
 
+func record_events(events: Array[Dictionary]) -> int:
+	return _request("record_events", {"events": events})
+
+
+func save_settings(settings: ApplicationSettings) -> int:
+	return _request("set_settings", {"settings": settings.to_wire()})
+
+
+func query_journal(query: JournalQuery) -> int:
+	return _request("query_logs", {"query": query.to_wire()})
+
+
 func refresh() -> void:
 	if _ready:
 		for pending: Dictionary in _pending.values():
@@ -237,9 +255,20 @@ func _receive(message: Dictionary) -> void:
 	if kind != "response" or not _pending.has(id) or String(_pending[id]["command"]) != command:
 		_lost("Нарушен протокол ответов службы управления VPN.")
 		return
+	var pending: Dictionary = _pending[id]
 	_pending.erase(id)
 	var status: String = String(message.get("status", ""))
 	if status == "failed":
+		if command == "query_logs":
+			journal_query_failed.emit(str(body["message"]))
+			return
+		if command == "record_events":
+			client_events_saved.emit(_event_ids(pending), str(body["message"]))
+			return
+		if command == "set_settings":
+			settings_saved.emit(null, str(body["message"]))
+			refresh()
+			return
 		if command == "shutdown":
 			_stopping = false
 		if command in ["hello", "get_view"]:
@@ -265,6 +294,12 @@ func _receive(message: Dictionary) -> void:
 		_apply_view(body)
 		routing_saved.emit("")
 		operation_completed.emit(id, "")
+	elif command == "record_events":
+		client_events_saved.emit(_event_ids(pending), "")
+	elif command == "set_settings":
+		settings_saved.emit(ApplicationSettings.from_wire(body), "")
+	elif command == "query_logs":
+		journal_received.emit(JournalPage.from_wire(body, JournalQuery.from_wire(pending["query"])))
 	else:
 		operation_completed.emit(id, "")
 
@@ -277,9 +312,21 @@ func _apply_view(body: Dictionary) -> void:
 	var revision: int = int(body["revision"])
 	if instance == _instance and revision <= _revision:
 		return
+	if instance != _instance:
+		_logs.clear()
+		_log_revision = -1
 	_instance = instance
 	_revision = revision
-	view_received.emit(VpnView.from_wire(body["view"]))
+	var data: Dictionary = body["view"]
+	var log_revision: int = int(data.get("log_revision", 0))
+	if data.has("logs") or log_revision != _log_revision:
+		_logs.clear()
+		for entry: Dictionary in data.get("logs", []):
+			_logs.append(entry)
+	_log_revision = log_revision
+	var complete: Dictionary = data.duplicate()
+	complete["logs"] = _logs
+	view_received.emit(VpnView.from_wire(complete))
 
 
 func _lost(message: String, confirmed_failure: bool = true) -> void:
@@ -293,6 +340,17 @@ func _lost(message: String, confirmed_failure: bool = true) -> void:
 		_socket = null
 	_hello_sent = false
 	for id: int in _pending.keys():
+		if String(_pending[id]["command"]) == "query_logs":
+			journal_query_failed.emit("")
+			continue
+		if String(_pending[id]["command"]) == "record_events":
+			client_events_saved.emit(_event_ids(_pending[id]), "Связь со службой потеряна.")
+			continue
+		if String(_pending[id]["command"]) == "set_settings":
+			# A foreground probe has a grace period. Reconcile preferences with
+			# the next authoritative view instead of flashing a second error.
+			settings_saved.emit(null, "")
+			continue
 		if String(_pending[id]["command"]) == "set_routing":
 			routing_saved.emit("Результат сохранения неизвестен. Дождитесь сверки со службой.")
 		if String(_pending[id]["command"]) not in ["hello", "get_view"]:
@@ -330,7 +388,7 @@ func _report_link_failure(message: String) -> void:
 func _request(command: String, body: Dictionary) -> int:
 	var id: int = _new_id()
 	if not _ready or _stopping:
-		operation_completed.emit(id, "Нет связи со службой управления VPN. Дождитесь восстановления связи.")
+		_reject_request(id, command, body, "Нет связи со службой управления VPN. Дождитесь восстановления связи.")
 		if command == "set_routing":
 			routing_saved.emit("Нет связи с VPN-службой.")
 	else:
@@ -346,14 +404,38 @@ func _send(id: int, command: String, body: Dictionary) -> bool:
 		if command in ["hello", "get_view"]:
 			_lost("Не удалось запросить состояние VPN-службы.", false)
 		else:
-			operation_completed.emit(id, "Клиент управления VPN занят или соединение закрыто.")
+			_reject_request(id, command, body, "Клиент управления VPN занят или соединение закрыто.")
 		if command == "set_routing":
 			routing_saved.emit("Не удалось отправить настройки маршрутизации.")
 		return false
-	_pending[id] = {"command": command, "deadline": Time.get_ticks_msec() + (45000 if command in ["shutdown", "apply_routing"] else REQUEST_TIMEOUT_MS)}
+	var event_ids: Array[String] = []
+	for event: Dictionary in body.get("events", []):
+		event_ids.append(str(event["id"]))
+	_pending[id] = {"command": command, "event_ids": event_ids, "query": body.get("query", {}), "deadline": Time.get_ticks_msec() + (45000 if command in ["shutdown", "apply_routing"] else REQUEST_TIMEOUT_MS)}
 	return true
 
 
 func _new_id() -> int:
 	_next_id += 1
 	return _next_id
+
+
+func _event_ids(pending: Dictionary) -> Array[String]:
+	var result: Array[String] = []
+	for id: String in pending.get("event_ids", []):
+		result.append(id)
+	return result
+
+
+func _reject_request(id: int, command: String, body: Dictionary, message: String) -> void:
+	if command == "record_events":
+		var ids: Array[String] = []
+		for event: Dictionary in body.get("events", []):
+			ids.append(str(event["id"]))
+		client_events_saved.emit(ids, message)
+	elif command == "set_settings":
+		settings_saved.emit(null, message)
+	elif command == "query_logs":
+		journal_query_failed.emit(message)
+	else:
+		operation_completed.emit(id, message)

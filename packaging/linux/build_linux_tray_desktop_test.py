@@ -23,7 +23,7 @@ class LinuxTrayDesktopTest(unittest.TestCase):
         runtime = shutil.which("podman")
         self.assertIsNotNone(runtime, "Install rootless Podman for the isolated desktop")
         bundle = Path(bundle_value).resolve()
-        for name in ("TunGo", "tungo-backend", "tungo-tunnel", "libtungo_tray.linux.x86_64.so"):
+        for name in ("TunGo", "tungo-backend", "tungo-tunnel", "libtungo_tray.linux.x86_64.so", "linux_tray.gdextension"):
             self.assertTrue((bundle / name).is_file(), f"Missing bundle file: {name}")
         evidence = ROOT / "temp/ui-review" / ("tray-desktop-" + uuid4().hex[:8])
         evidence.mkdir(parents=True)

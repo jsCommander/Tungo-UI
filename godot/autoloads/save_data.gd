@@ -8,6 +8,7 @@ const DARK: Theme = preload("res://resources/themes/dark.tres")
 # --- Signals ---
 
 signal appearance_changed
+signal settings_changed
 
 # --- State ---
 
@@ -75,9 +76,31 @@ func set_mascot_sound(value: bool) -> void:
 	mascot_sound = value
 	_save()
 
+
+func application_settings(revision: int) -> ApplicationSettings:
+	var result: ApplicationSettings = ApplicationSettings.new()
+	result.revision = revision
+	result.theme_mode = Constants.THEME_MODES[theme_mode]
+	result.selected_profile_id = selected_profile_id
+	result.ui_scale = ui_scale
+	result.mascot_sound = mascot_sound
+	return result
+
+
+func apply_backend_settings(settings: ApplicationSettings) -> void:
+	var index: int = Constants.THEME_MODES.find(settings.theme_mode)
+	var changed: bool = index != int(theme_mode) or ui_scale != settings.ui_scale or mascot_sound != settings.mascot_sound
+	theme_mode = index as Constants.ThemeMode
+	selected_profile_id = settings.selected_profile_id
+	ui_scale = settings.ui_scale
+	mascot_sound = settings.mascot_sound
+	_save(false)
+	if changed:
+		appearance_changed.emit()
+
 # --- Private ---
 
-func _save() -> void:
+func _save(notify: bool = true) -> void:
 	if not enabled:
 		return
 	var config: ConfigFile = ConfigFile.new()
@@ -87,3 +110,5 @@ func _save() -> void:
 	config.set_value("ui", "mascot_sound", mascot_sound)
 	if config.save(_path) != OK:
 		SB.operation_finished.emit("Не удалось сохранить настройки интерфейса.")
+	if notify:
+		settings_changed.emit()

@@ -1,0 +1,134 @@
+package database
+
+import (
+	"encoding/json"
+	"errors"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"tungo-app/vpn-backend/models"
+)
+
+type settingsRow struct {
+	Singleton int `gorm:"primaryKey;autoIncrement:false"`
+	Settings  []byte
+}
+
+func (d *Database) Routing() (models.AppRoutingSettings, bool, error) {
+	ctx, cancel := operation()
+	defer cancel()
+	var row settingsRow
+	err := d.db.WithContext(ctx).Table("app_routing").Where("singleton = ?", 1).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.AppRoutingSettings{}, false, nil
+	}
+	if err != nil {
+		return models.AppRoutingSettings{}, false, storageError()
+	}
+	var settings models.AppRoutingSettings
+	if json.Unmarshal(row.Settings, &settings) != nil {
+		return settings, true, storageError()
+	}
+	return settings, true, nil
+}
+
+func (d *Database) SaveRouting(settings models.AppRoutingSettings) error {
+	ctx, cancel := operation()
+	defer cancel()
+	raw, err := json.Marshal(settings)
+	if err != nil {
+		return storageError()
+	}
+	row := settingsRow{Singleton: 1, Settings: raw}
+	if err := d.db.WithContext(ctx).Table("app_routing").Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "singleton"}}, DoUpdates: clause.AssignmentColumns([]string{"settings"}),
+	}).Create(&row).Error; err != nil {
+		return storageError()
+	}
+	return nil
+}
+
+// Settings reports whether a row exists; application defaults belong to services.
+func (d *Database) Settings() (models.AppSettings, bool, error) {
+	ctx, cancel := operation()
+	defer cancel()
+	var row settingsRow
+	err := d.db.WithContext(ctx).Table("app_settings").Where("singleton = ?", 1).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.AppSettings{}, false, nil
+	}
+	if err != nil {
+		return models.AppSettings{}, false, storageError()
+	}
+	var settings models.AppSettings
+	if json.Unmarshal(row.Settings, &settings) != nil {
+		return settings, true, storageError()
+	}
+	return settings, true, nil
+}
+
+// MigrateRouting never replaces settings already saved in the new format.
+func (d *Database) MigrateRouting(settings models.AppRoutingSettings) error {
+	ctx, cancel := operation()
+	defer cancel()
+	raw, err := json.Marshal(settings)
+	if err != nil {
+		return storageError()
+	}
+	err = d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		row := settingsRow{Singleton: 1, Settings: raw}
+		if err := tx.Table("app_routing").Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "singleton"}}, DoNothing: true,
+		}).Create(&row).Error; err != nil {
+			return err
+		}
+		return tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "name"}}, DoNothing: true,
+		}).Create(&migrationFlag{Name: "routing_json"}).Error
+	})
+	if err != nil {
+		return storageError()
+	}
+	return nil
+}
+
+// SaveSettings checks and increments the persisted revision in one transaction.
+// The settings service validates application-specific values before saving.
+func (d *Database) SaveSettings(settings models.AppSettings) (models.AppSettings, error) {
+	if settings.Revision >= 1<<53-1 {
+		return settings, models.NewError("settings_invalid", "Недопустимые настройки приложения.")
+	}
+	ctx, cancel := operation()
+	defer cancel()
+	var current models.AppSettings
+	err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row settingsRow
+		err := tx.Table("app_settings").Where("singleton = ?", 1).Take(&row).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err == nil && json.Unmarshal(row.Settings, &current) != nil {
+			return storageError()
+		}
+		if current.Revision != settings.Revision {
+			return models.NewError("settings_conflict", "Настройки уже изменились. Обновите состояние приложения.")
+		}
+		settings.Revision++
+		raw, err := json.Marshal(settings)
+		if err != nil {
+			return err
+		}
+		row = settingsRow{Singleton: 1, Settings: raw}
+		return tx.Table("app_settings").Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "singleton"}}, DoUpdates: clause.AssignmentColumns([]string{"settings"}),
+		}).Create(&row).Error
+	})
+	if err != nil {
+		var safe *models.AppError
+		if errors.As(err, &safe) {
+			return current, safe
+		}
+		return current, storageError()
+	}
+	return settings, nil
+}

@@ -14,10 +14,10 @@ import (
 
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
-	"tungo-app/vpn-backend/connection"
-	"tungo-app/vpn-backend/failure"
-	"tungo-app/vpn-backend/journal"
-	"tungo-app/vpn-backend/savedconfigs"
+	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
+	"tungo-app/vpn-backend/services/profiles"
+	"tungo-app/vpn-backend/services/vpnconnection"
 	clientconfig "tungo/vpn"
 )
 
@@ -47,7 +47,7 @@ func pipeToken(c net.Conn, client bool) (windows.Token, error) {
 	err = windows.OpenProcessToken(p, windows.TOKEN_QUERY, &token)
 	return token, err
 }
-func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, update func(connection.Snapshot)) error {
+func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
 	u, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 	file, _ := windows.UTF16PtrFromString(d.Executable)
 	args, _ := windows.UTF16PtrFromString("--socket " + windows.EscapeArg(endpoint))
 	if windows.ShellExecute(0, verb, file, args, nil, windows.SW_HIDE) != nil {
-		return failure.New("authorization", "Windows не предоставила права администратора.")
+		return models.NewError("authorization", "Windows не предоставила права администратора.")
 	}
 	accepted := make(chan net.Conn)
 	acceptDone := make(chan struct{})
@@ -100,12 +100,12 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 	case <-ctx.Done():
 		return nil
 	case <-time.After(3 * time.Minute):
-		return failure.New("authorization_timeout", "Истекло время запуска процесса туннеля.")
+		return models.NewError("authorization_timeout", "Истекло время запуска процесса туннеля.")
 	}
 	defer c.Close()
 	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	if json.NewEncoder(c).Encode(config) != nil {
-		return failure.New("ipc", "Не удалось передать конфигурацию процессу туннеля.")
+		return models.NewError("ipc", "Не удалось передать конфигурацию процессу туннеля.")
 	}
 	_ = c.SetWriteDeadline(time.Time{})
 	finished := make(chan struct{})
@@ -121,9 +121,9 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 	}()
 	decoder := json.NewDecoder(c)
 	for {
-		var e connection.TunnelEvent
+		var e vpnconnection.TunnelEvent
 		if decoder.Decode(&e) != nil {
-			return failure.New("helper_lost", "Связь с процессом туннеля потеряна; дождитесь очистки сети.")
+			return models.NewError("helper_lost", "Связь с процессом туннеля потеряна; дождитесь очистки сети.")
 		}
 		if e.Snapshot != nil {
 			update(*e.Snapshot)
@@ -169,13 +169,13 @@ func RunTunnelProcess(endpoint string, _ int) error {
 		return err
 	}
 	defer windows.CloseHandle(h)
-	decoder := json.NewDecoder(io.LimitReader(c, savedconfigs.MaxImportBytes+4096))
+	decoder := json.NewDecoder(io.LimitReader(c, profiles.MaxImportBytes+4096))
 	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var raw json.RawMessage
 	if decoder.Decode(&raw) != nil {
 		return errors.New("invalid configuration")
 	}
-	config, err := savedconfigs.Decode(raw)
+	config, err := profiles.Decode(raw)
 	if err != nil {
 		return err
 	}
@@ -183,20 +183,20 @@ func RunTunnelProcess(endpoint string, _ int) error {
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
 	go func() { var stop string; _ = decoder.Decode(&stop); cancel() }()
-	send := connection.NewTunnelSender(c)
-	ctx = journal.WithSessionLogs(ctx, func(entry journal.Entry) {
-		if send(connection.TunnelEvent{Log: &entry}) != nil {
+	send := vpnconnection.NewTunnelSender(c)
+	ctx = journal.WithSessionLogs(ctx, func(entry models.LogEntry) {
+		if send(vpnconnection.TunnelEvent{Log: &entry}) != nil {
 			cancel()
 		}
 	})
-	err = connection.RunTunnel(ctx, config, func(s connection.Snapshot) {
-		if send(connection.TunnelEvent{Snapshot: &s}) != nil {
+	err = vpnconnection.RunTunnel(ctx, config, func(s models.VPNConnectionSnapshot) {
+		if send(vpnconnection.TunnelEvent{Snapshot: &s}) != nil {
 			cancel()
 		}
 	}, clientconfig.Options{})
-	var safe *failure.Error
+	var safe *models.AppError
 	if err != nil && !errors.As(err, &safe) {
-		safe = failure.New("connection", "Не удалось запустить VPN.")
+		safe = models.NewError("connection", "Не удалось запустить VPN.")
 	}
-	return send(connection.TunnelEvent{Done: true, Error: safe})
+	return send(vpnconnection.TunnelEvent{Done: true, Error: safe})
 }

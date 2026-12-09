@@ -30,6 +30,7 @@ func _ready() -> void:
 	ui.profile_delete_requested.connect(_on_delete_requested)
 	ui.logs_clear_requested.connect(_on_logs_clear_requested)
 	ui.logs_export_requested.connect(_on_logs_export_requested)
+	ui.journal_requested.connect(_on_journal_requested)
 	ui.mascot_petted.connect(_on_mascot_petted)
 	ui.routing_requested.connect(_on_routing_requested)
 	ui.app_catalog_requested.connect(_on_app_catalog_requested)
@@ -38,6 +39,8 @@ func _ready() -> void:
 	SB.operation_finished.connect(_on_operation_finished)
 	SB.local_logs_changed.connect(_on_local_logs_changed)
 	SB.logs_exported.connect(ui.finish_logs_export)
+	SB.journal_received.connect(ui.present_journal)
+	SB.journal_query_failed.connect(ui.finish_journal_query)
 	SB.app_catalog_changed.connect(_on_app_catalog_changed)
 	SB.routing_saved.connect(_on_routing_saved)
 	SD.appearance_changed.connect(_on_appearance_changed)
@@ -98,6 +101,10 @@ func _on_logs_clear_requested() -> void:
 
 func _on_logs_export_requested(content: String) -> void:
 	VPN.export_logs(content)
+
+
+func _on_journal_requested(query: JournalQuery) -> void:
+	VPN.query_journal(query)
 
 
 func _on_routing_requested(settings: AppRoutingSettings, reset: bool) -> void:

@@ -12,6 +12,8 @@ signal operation_finished(message: String)
 signal ui_event(component: String, message: String)
 signal local_logs_changed
 signal logs_exported(message: String, kind: Constants.AlertKind)
+signal journal_received(page: JournalPage)
+signal journal_query_failed(message: String)
 signal routing_requested(settings: AppRoutingSettings, reset: bool)
 signal routing_saved(message: String)
 signal app_catalog_requested

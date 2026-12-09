@@ -12,19 +12,21 @@ import "C"
 import (
 	"context"
 	"net"
-	"path/filepath"
 	"sync"
 	"unsafe"
 
-	"tungo-app/vpn-backend/journal"
-	"tungo-app/vpn-backend/savedconfigs"
+	"tungo-app/vpn-backend/controllers"
+	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/websocket"
 )
 
 var stateMu sync.Mutex
 var server *websocket.Server
+var application *controllers.Application
 var cancelServer context.CancelFunc
 var releaseRuntime func()
+var applicationDB *database.Database
 
 func (Runner) SupportsAppRouting() bool { return true }
 
@@ -54,13 +56,14 @@ func TungoAndroidStart(root *C.char) C.int {
 	if err != nil {
 		return 0
 	}
-	store, err := savedconfigs.Open(filepath.Join(path, "profiles"))
+	db, err := database.Open(path)
 	if err != nil {
 		unlock()
 		return 0
 	}
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
+		db.Close()
 		unlock()
 		return 0
 	}
@@ -68,8 +71,17 @@ func TungoAndroidStart(root *C.char) C.int {
 	// VpnService excludes this application, so Android's resolver uses the
 	// underlying network, including when a tunnel is already established.
 	net.DefaultResolver = &net.Resolver{PreferGo: false}
-	s, err := websocket.New(store, Runner{}, false)
+	controller, err := controllers.New(db, Runner{}, false)
 	if err != nil {
+		db.Close()
+		l.Close()
+		unlock()
+		return 0
+	}
+	s, err := websocket.New(controller)
+	if err != nil {
+		controller.Close()
+		db.Close()
 		l.Close()
 		unlock()
 		return 0
@@ -77,11 +89,14 @@ func TungoAndroidStart(root *C.char) C.int {
 	cleanup, err := websocket.PublishConnection(path, s.Manifest(l))
 	if err != nil {
 		s.Close()
+		db.Close()
 		l.Close()
 		unlock()
 		return 0
 	}
 	server = s
+	application = controller
+	applicationDB = db
 	releaseRuntime = func() {
 		cleanup()
 		unlock()
@@ -100,6 +115,9 @@ func TungoAndroidStop() {
 		cancelServer()
 		server.Close()
 		server = nil
+		application = nil
+		applicationDB.Close()
+		applicationDB = nil
 		releaseRuntime()
 		releaseRuntime = nil
 	}
@@ -110,7 +128,7 @@ func TungoAndroidDisconnect() {
 	stateMu.Lock()
 	defer stateMu.Unlock()
 	if server != nil {
-		server.Disconnect()
+		application.Disconnect()
 	}
 }
 

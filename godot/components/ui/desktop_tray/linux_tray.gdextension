@@ -1,8 +1,0 @@
-[configuration]
-entry_symbol = "tungo_tray_init"
-compatibility_minimum = "4.4"
-include_tags = PackedStringArray("linux.x86_64")
-exclude_tags = PackedStringArray("android")
-
-[libraries]
-linux.x86_64 = "bin/libtungo_tray.linux.x86_64.so"

@@ -7,10 +7,28 @@
   only `tungo/vpn`, never the VPN core's `internal` packages.
 - Keep the Godot project in `godot/`; `res://` resolves inside it. Godot-specific
   paths below are relative to that directory. The Go module lives at this root.
-- Keep application responsibilities in `vpn-backend/connection`, `savedconfigs`,
-  `routing`, `journal`, `failure` and `websocket`. Do not add a catch-all app package.
+- Keep application data structures in `vpn-backend/models/`, SQLite/GORM and schema
+  migrations in `vpn-backend/database/`, business logic in `vpn-backend/services/`
+  (grouped by profiles, journal, routing, settings and vpnconnection), and
+  application command coordination in `vpn-backend/controllers/`.
+  Keep `websocket/` a transport adapter: authentication, JSON, queues and delivery;
+  call controllers, not database or services. Controllers compose services and
+  public views without depending on WebSocket or platform implementations.
+  Models contain data contracts, not defaults, validation or routing decisions.
+  Services depend on models/database, never controllers or WebSocket.
+  Database does not depend on services/controllers. Do not add catch-all
+  app/types packages, SQL outside database, or duplicate models.
+  Use GORM for database operations and Gormigrate for versioned schema changes
+  in `vpn-backend/database/`. Keep migration IDs immutable, enable transactions
+  and reject unknown migration IDs; commit schema and migration status together.
+  Do not auto-sync production tables from current models or log SQL with private data.
+  Only the unprivileged Go backend opens the database; Godot and the elevated
+  tunnel process never do. JSON data migrations preserve IDs and original files and
+  commit completion markers atomically with the imported data.
+  JSON files are migration inputs only, never a runtime storage backend or
+  fallback. Run data migrations explicitly before constructing the services.
 - Keep the elevated desktop entry point in `vpn-backend/tunnel-process/`.
-  The controller, WebSocket server and saved configurations run without elevation.
+  The connection manager, WebSocket server and database run without elevation.
 - Keep runtime integration in explicit OS directories: `platforms/linux/`,
   `platforms/macos/`, `platforms/windows/` and `platforms/android/`. Do not group
   different operating systems under a synthetic desktop platform or root facade.
@@ -122,8 +140,9 @@ Omit empty sections and use these exact headers in order:
 - Keep application UI under `components/ui/` and reusable kit UI under
   `game_kit/components/ui/`. Prefix scene/script filenames with `ui_` and preserve
   script `.uid` sidecars when moving files.
-- Keep `levels/` for thin scene assembly, `components/vpn/` for runtime models
-  and adapters, `resources/` for themes/styles and `assets/` for artwork/audio.
+- Keep `levels/` for thin scene assembly, `components/vpn/models/` for typed
+  runtime representations, `components/vpn/` for adapters, `resources/` for
+  themes/styles and `assets/` for artwork/audio.
 - Preserve existing images, audio, fonts, styles and original application artwork,
   including assets under `unused/`. Do not delete them without explicit approval.
 - Generate missing artwork with `scripts/art/openai_image.py` and approved style

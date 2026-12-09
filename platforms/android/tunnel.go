@@ -19,8 +19,9 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/unix"
-	"tungo-app/vpn-backend/connection"
-	"tungo-app/vpn-backend/failure"
+	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/routing"
+	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo/vpn"
 )
 
@@ -73,12 +74,12 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 	if fd < 0 {
 		// Codes are shared with TunGoVpnService.openTun. JNI failure (-1)
 		// is not the same as a denied Android VPN permission (-2).
-		reason := failure.New("tun_setup", "Android не смог создать VPN-туннель.")
+		reason := models.NewError("tun_setup", "Android не смог создать VPN-туннель.")
 		switch fd {
 		case -2:
-			reason = failure.New("permission", "Разрешение Android на VPN отсутствует или отозвано. Подтвердите его и проверьте, не выбран ли другой VPN.")
+			reason = models.NewError("permission", "Разрешение Android на VPN отсутствует или отозвано. Подтвердите его и проверьте, не выбран ли другой VPN.")
 		case -3:
-			reason = failure.New("tun_configuration", "Android отклонил сетевые настройки VPN-профиля.")
+			reason = models.NewError("tun_configuration", "Android отклонил сетевые настройки VPN-профиля.")
 		}
 		return nil, errors.Join(vpn.ErrTunSetupFailed, reason)
 	}
@@ -104,13 +105,13 @@ func (t *tunnel) Close() error {
 	return err
 }
 
-func (Runner) Run(ctx context.Context, config vpn.Configuration, update func(connection.Snapshot)) error {
-	return connection.RunTunnel(ctx, config, update, vpn.Options{
+func (Runner) Run(ctx context.Context, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+	return vpnconnection.RunTunnel(ctx, config, update, vpn.Options{
 		ProtectSocket: func(fd int) bool { return C.platform_protect(C.int(fd)) != 0 },
 		TunFactory: func(config *vpn.Configuration) (vpn.TunManager, error) {
 			return &tunnel{
 				config:   *config,
-				excluded: connection.SessionRouting(ctx).ExcludedPackages(),
+				excluded: routing.ExcludedPackages(vpnconnection.SessionRouting(ctx), routing.Preset()),
 			}, nil
 		},
 	})

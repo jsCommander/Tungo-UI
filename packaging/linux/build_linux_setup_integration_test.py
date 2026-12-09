@@ -55,7 +55,7 @@ if grep -E '(^|SCRIPT )(ERROR|WARNING):|Leaked instance|Resource still in use' /
 fi
 export FONTCONFIG_FILE=/opt/TunGo/installer-fonts.conf
 export FONTCONFIG_PATH=/opt/TunGo
-/opt/TunGo/tungo-backend --test-profile --runtime /tmp/tungo-fixture/runtime --profiles /tmp/tungo-fixture/profiles --tunnel /usr/local/lib/tungo/tungo-tunnel > /tmp/fixture-backend.log 2>&1 &
+/opt/TunGo/tungo-backend --test-profile --runtime /tmp/tungo-fixture/runtime --data /tmp/tungo-fixture/data --tunnel /usr/local/lib/tungo/tungo-tunnel > /tmp/fixture-backend.log 2>&1 &
 backend=$!
 trap 'kill "$backend" 2>/dev/null || true' EXIT
 attempt=0

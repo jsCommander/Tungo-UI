@@ -45,7 +45,7 @@ func _run() -> void:
 			script.store_string("#!/bin/sh\n[ -x \"$0.bin\" ] || exit 1\nprintf '%s' \"$$\" > \"$0.pid\"\nexec \"$0.bin\" \"$@\"\n")
 			script.close()
 			tests.check(OS.execute("/bin/chmod", ["700", _launcher]) == 0, "The isolated launcher is executable")
-			var pid: int = OS.create_process(_launcher, ["--test-profile", "--runtime", _directory.path_join("runtime"), "--profiles", _directory.path_join("profiles")])
+			var pid: int = OS.create_process(_launcher, ["--test-profile", "--runtime", _directory.path_join("runtime"), "--data", _directory.path_join("data")])
 			if not tests.check(pid > 0, "The test-only backend starts without a real VPN"):
 				return
 			if not await story.until(func() -> bool: return FileAccess.file_exists(_directory.path_join("runtime/runtime.json")), "The fixture publishes its native endpoint"):
@@ -99,7 +99,7 @@ func _cleanup() -> void:
 		SB.vpn_changed.disconnect(_on_view)
 	await story.cleanup()
 	if not _directory.is_empty():
-		for relative: String in ["runtime/runtime.json", "runtime/control.lock", "profiles/profiles.json", "ui-view.cfg", "ui-view.cfg.tmp", "tungo-backend.pid", "tungo-backend.bin", "tungo-backend.offline", "tungo-backend", "profiles", "runtime", ""]:
+		for relative: String in ["runtime/runtime.json", "runtime/control.lock", "data/tungo.db", "data/tungo.db-journal", "ui-view.cfg", "ui-view.cfg.tmp", "tungo-backend.pid", "tungo-backend.bin", "tungo-backend.offline", "tungo-backend", "data", "runtime", ""]:
 			var path: String = _directory.path_join(relative)
 			if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
 				tests.check(DirAccess.remove_absolute(path) == OK, "Clean only this backend fixture's path")

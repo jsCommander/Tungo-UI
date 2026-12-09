@@ -1,0 +1,99 @@
+// Package database owns SQLite, its schema and all persistent application data.
+// Only the unprivileged backend opens the database.
+package database
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+	_ "modernc.org/sqlite"
+	"tungo-app/vpn-backend/models"
+)
+
+const Filename = "tungo.db"
+
+type Database struct {
+	db        *gorm.DB
+	sql       *sql.DB
+	directory string
+}
+
+func Open(directory string) (*Database, error) {
+	if !filepath.IsAbs(directory) {
+		return nil, storageError()
+	}
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		return nil, storageError()
+	}
+	info, err := os.Lstat(directory)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, storageError()
+	}
+	if err := protectStorageDirectory(directory); err != nil {
+		return nil, storageError()
+	}
+	path := filepath.Join(directory, Filename)
+	// SQLite auxiliary files may contain the same secrets as the database.
+	for _, name := range []string{path, path + "-wal", path + "-shm", path + "-journal"} {
+		info, err := os.Lstat(name)
+		if err == nil && (!info.Mode().IsRegular() || !privateProfileFile(info)) {
+			return nil, models.NewError("storage", "Небезопасный файл базы данных. Требуется доступ только владельцу.")
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, storageError()
+		}
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, storageError()
+	}
+	if err := file.Close(); err != nil {
+		return nil, storageError()
+	}
+	location := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+	handle, err := sql.Open("sqlite", location.String()+"?_pragma=busy_timeout(1500)&_pragma=foreign_keys(1)")
+	if err != nil {
+		return nil, storageError()
+	}
+	handle.SetMaxOpenConns(1)
+	handle.SetMaxIdleConns(1)
+	orm, err := openORM(handle)
+	if err != nil {
+		handle.Close()
+		return nil, storageError()
+	}
+	db := &Database{db: orm, sql: handle, directory: directory}
+	if err := db.initialize(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+func openORM(handle *sql.DB) (*gorm.DB, error) {
+	// Use the existing modernc connection, not the dialector's default CGo driver.
+	// SQL errors are mapped to application errors at the storage boundary; do not
+	// let the ORM's default query logger print configurations or private keys.
+	return gorm.Open(sqlite.New(sqlite.Config{DriverName: "sqlite", Conn: handle}), &gorm.Config{
+		Logger:                 logger.Discard,
+		SkipDefaultTransaction: true,
+	})
+}
+
+func (d *Database) Close() error { return d.sql.Close() }
+
+func operation() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 2*time.Second)
+}
+
+func storageError() error {
+	return models.NewError("storage", "Не удалось прочитать или сохранить данные приложения.")
+}

@@ -24,7 +24,7 @@ UI = Path(__file__).resolve().parents[2] / "godot"
 TEMPLATES = Path(__file__).with_name("setup")
 COMPONENT = "io.github.jscommander.tungo"
 FILES = ("TunGo", "tungo-backend", "tungo-tunnel", LIBRARY,
-         "LICENSE", "THIRD-PARTY-NOTICES.txt", "io.github.jscommander.tungo.policy")
+         "linux_tray.gdextension", "LICENSE", "THIRD-PARTY-NOTICES.txt", "io.github.jscommander.tungo.policy")
 
 
 def require_linux_x64(path: Path) -> None:

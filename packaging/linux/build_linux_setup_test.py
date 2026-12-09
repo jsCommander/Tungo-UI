@@ -71,7 +71,7 @@ class LinuxSetupContractTest(unittest.TestCase):
         self.bundle.mkdir()
         for name in ("TunGo", "tungo-backend", "tungo-tunnel", "libtungo_tray.linux.x86_64.so"):
             (self.bundle / name).write_bytes(ELF)
-        for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt", "io.github.jscommander.tungo.policy"):
+        for name in ("linux_tray.gdextension", "LICENSE", "THIRD-PARTY-NOTICES.txt", "io.github.jscommander.tungo.policy"):
             (self.bundle / name).write_text("fixture " + name)
         (self.bundle / "INSTALL.txt").write_text("TunGo 0.3.6 / Linux x86-64\n")
         self.runtime = self.root / "runtime"
@@ -136,6 +136,8 @@ class LinuxSetupContractTest(unittest.TestCase):
                 self.assertEqual(metadata.findtext("RequiresAdminRights"), "true")
                 for name in ("TunGo", "tungo-backend", "tungo-tunnel", "libtungo_tray.linux.x86_64.so"):
                     self.assertEqual(installer.read(root + "data/" + name), ELF)
+                self.assertIn("fixture linux_tray.gdextension",
+                              installer.read(root + "data/linux_tray.gdextension").decode())
                 desktop = installer.read(root + "data/installer/tungo.desktop").decode()
                 self.assertIn("Exec=/opt/TunGo/TunGo\n", desktop)
                 self.assertNotIn("sudo", desktop)

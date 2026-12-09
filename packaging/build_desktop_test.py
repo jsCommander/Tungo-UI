@@ -45,7 +45,6 @@ if tool == "godot":
         library = app.parent / "native/libfixture.so"
         library.parent.mkdir()
         library.write_text("exported native library")
-        (app.parent / "libtungo_tray.linux.x86_64.so").write_text("exported tray library")
         if os.environ.get("DIAGNOSTIC_STAGE") == "export":
             print("SCRIPT ERROR: export fixture")
 elif tool in ("cc", "zig"):
@@ -77,6 +76,9 @@ class DesktopBuildContractTest(unittest.TestCase):
             source = self.repo / relative
             source.parent.mkdir(parents=True, exist_ok=True)
             source.write_bytes(b"fixture " + name.encode())
+        descriptor = self.repo / "platforms/linux/tray/linux_tray.gdextension"
+        descriptor.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(PACKAGING.parent / "platforms/linux/tray/linux_tray.gdextension", descriptor)
         self.tools = self.root / "tools"
         self.tools.mkdir()
         for name in ("godot", "go", "cc", "zig"):
@@ -101,6 +103,8 @@ class DesktopBuildContractTest(unittest.TestCase):
 
     def run_build(self, script: str, *arguments: str) -> subprocess.CompletedProcess[str]:
         engine = ["--godot", str(self.tools / "godot")] if script == "build_linux.py" else []
+        if script == "build_linux.py" and not LINUX_X64:
+            engine.extend(["--zig", str(self.tools / "zig")])
         return subprocess.run(
             [sys.executable, str(self.scripts / ("linux" if script == "build_linux.py" else "") / script),
              "--go", str(self.tools / "go"), *engine, *arguments],
@@ -178,7 +182,9 @@ class DesktopBuildContractTest(unittest.TestCase):
                                 "--zig", str(self.tools / "zig"))
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual((self.output / "libtungo_tray.linux.x86_64.so").read_text(),
-                         "exported tray library")
+                         "compiled tray")
+        self.assertIn('linux.x86_64 = "libtungo_tray.linux.x86_64.so"',
+                      (self.output / "linux_tray.gdextension").read_text())
         self.assertIn("tray extension targets glibc 2.31", (self.output / "INSTALL.txt").read_text())
 
     def test_missing_matching_template_stops_before_compilation(self) -> None:

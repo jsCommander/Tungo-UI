@@ -44,7 +44,7 @@ func connection() -> Dictionary:
 	if content.is_empty():
 		return {}
 	var data: Variant = JSON.parse_string(content)
-	if data is Dictionary and data.get("api_version") == 1 and data.get("endpoint") is String and data.get("token") is String:
+	if data is Dictionary and data.get("api_version") == 2 and data.get("endpoint") is String and data.get("token") is String:
 		var endpoint: String = data["endpoint"]
 		if endpoint.begins_with("ws://127.0.0.1:") and endpoint.ends_with("/control") and String(data["token"]).length() == 64:
 			return data
@@ -64,7 +64,7 @@ func ensure_started() -> bool:
 		tunnel = "/usr/local/lib/tungo/tungo-tunnel"
 	var arguments: PackedStringArray = ["--runtime", _runtime, "--tunnel", tunnel]
 	if not _fixture.is_empty():
-		arguments.append_array(["--test-profile", "--profiles", _fixture.path_join("profiles")])
+		arguments.append_array(["--test-profile", "--data", _fixture.path_join("data")])
 		if _test_routing:
 			arguments.append("--test-app-routing")
 	_pid = OS.create_process(_executable, arguments, false)

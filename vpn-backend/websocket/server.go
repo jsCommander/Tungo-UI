@@ -14,28 +14,24 @@ import (
 	"time"
 
 	ws "github.com/coder/websocket"
-	"tungo-app/vpn-backend/connection"
-	"tungo-app/vpn-backend/failure"
-	"tungo-app/vpn-backend/routing"
-	"tungo-app/vpn-backend/savedconfigs"
+	"tungo-app/vpn-backend/controllers"
+	"tungo-app/vpn-backend/models"
 )
 
 type View struct {
-	APIVersion int             `json:"api_version"`
-	InstanceID string          `json:"instance_id"`
-	Revision   uint64          `json:"revision"`
-	View       connection.View `json:"view"`
+	APIVersion int            `json:"api_version"`
+	InstanceID string         `json:"instance_id"`
+	Revision   uint64         `json:"revision"`
+	View       models.AppView `json:"view"`
 }
 
 type Server struct {
-	controller    *connection.Controller
-	test          bool
+	controller    *controllers.Application
 	token         string
 	mu            sync.Mutex
 	commands      sync.Mutex
 	view          View
 	clients       map[*peer]bool
-	changed       chan struct{}
 	stop          chan struct{}
 	stopOnce      sync.Once
 	closeOnce     sync.Once
@@ -45,46 +41,42 @@ type Server struct {
 }
 
 type peer struct {
-	conn     *ws.Conn
-	server   *Server
-	ctx      context.Context
-	cancel   context.CancelFunc
-	replies  chan Message
-	wake     chan struct{}
-	mu       sync.Mutex
-	latest   *Message
-	inflight map[uint64]bool
-	done     chan struct{}
-	once     sync.Once
+	conn            *ws.Conn
+	server          *Server
+	ctx             context.Context
+	cancel          context.CancelFunc
+	replies         chan outbound
+	wake            chan struct{}
+	mu              sync.Mutex
+	latest          *View
+	sentLogRevision uint64
+	inflight        map[uint64]bool
+	done            chan struct{}
+	once            sync.Once
 }
 
-func New(store *savedconfigs.Store, session connection.TunnelRunner, test bool) (*Server, error) {
+type outbound struct {
+	message     Message
+	logRevision uint64
+}
+
+func New(controller *controllers.Application) (*Server, error) {
 	var random [48]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return nil, err
 	}
 	s := &Server{
-		test: test, token: hex.EncodeToString(random[16:]),
-		clients: make(map[*peer]bool), changed: make(chan struct{}, 1),
-		stop: make(chan struct{}),
+		controller: controller, token: hex.EncodeToString(random[16:]),
+		clients: make(map[*peer]bool),
+		stop:    make(chan struct{}),
 	}
-	s.controller = connection.NewController(store, session, s.Notify)
-	s.view = View{Version, hex.EncodeToString(random[:16]), 1, s.controller.View()}
+	s.view = View{Version, hex.EncodeToString(random[:16]), 1, controller.View()}
 	return s, nil
 }
 
 func (s *Server) Manifest(listener net.Listener) Manifest {
 	return Manifest{Version, "ws://" + listener.Addr().String() + "/control", s.token}
 }
-
-func (s *Server) Notify() {
-	select {
-	case s.changed <- struct{}{}:
-	default:
-	}
-}
-
-func (s *Server) Disconnect() { s.controller.Disconnect() }
 
 func (s *Server) publish() {
 	s.mu.Lock()
@@ -94,23 +86,20 @@ func (s *Server) publish() {
 		return
 	}
 	previous, next := s.view.View, v
-	previous.Snapshot.Stats, next.Snapshot.Stats = connection.Stats{}, connection.Stats{}
+	previous.Snapshot.Stats, next.Snapshot.Stats = models.VPNConnectionStats{}, models.VPNConnectionStats{}
 	if reflect.DeepEqual(previous, next) && time.Since(s.lastPublished) < time.Second {
 		return
 	}
 	s.lastPublished = time.Now()
 	s.view.Revision++
 	s.view.View = v
-	body, err := json.Marshal(s.view)
-	if err != nil {
-		return
-	}
+	latest := s.view
 	for p, ready := range s.clients {
 		if !ready {
 			continue
 		}
 		p.mu.Lock()
-		p.latest = &Message{Type: "event", Command: "view_changed", Body: body}
+		p.latest = &latest
 		p.mu.Unlock()
 		select {
 		case p.wake <- struct{}{}:
@@ -153,7 +142,7 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 		peerCtx, peerCancel := context.WithCancel(ctx)
 		p := &peer{
 			conn: conn, server: s, ctx: peerCtx, cancel: peerCancel,
-			replies: make(chan Message, QueueCapacity), wake: make(chan struct{}, 1),
+			replies: make(chan outbound, QueueCapacity), wake: make(chan struct{}, 1),
 			inflight: make(map[uint64]bool), done: make(chan struct{}),
 		}
 		s.mu.Lock()
@@ -190,7 +179,7 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 			select {
 			case <-ctx.Done():
 				return
-			case <-s.changed:
+			case <-s.controller.Changes():
 				s.publish()
 			case <-ticker.C:
 				s.publish()
@@ -244,8 +233,12 @@ func (p *peer) respond(request Message, status string, value any) bool {
 		p.closeTransport()
 		return false
 	}
+	reply := outbound{message: Message{Type: "response", ID: request.ID, Command: request.Command, Status: status, Body: body}}
+	if view, ok := value.(View); ok {
+		reply.logRevision = view.View.LogRevision
+	}
 	select {
-	case p.replies <- Message{Type: "response", ID: request.ID, Command: request.Command, Status: status, Body: body}:
+	case p.replies <- reply:
 		return true
 	default:
 		p.closeTransport()
@@ -278,12 +271,8 @@ func (p *peer) read() {
 			return
 		}
 		var args struct {
-			APIVersion   int               `json:"api_version"`
-			ProfileID    string            `json:"profile_id"`
-			Name         string            `json:"name"`
-			Content      string            `json:"content"`
-			Routing      *routing.Settings `json:"routing"`
-			ResetRouting bool              `json:"reset_routing"`
+			APIVersion int `json:"api_version"`
+			controllers.Arguments
 		}
 		if json.Unmarshal(request.Body, &args) != nil {
 			return
@@ -291,7 +280,7 @@ func (p *peer) read() {
 		s := p.server
 		if !ready {
 			if request.Command != "hello" || args.APIVersion != Version {
-				p.respond(request, "failed", failure.Error{Code: "api_version", Message: "Несовместимая версия управления VPN."})
+				p.respond(request, "failed", models.AppError{Code: "api_version", Message: "Несовместимая версия управления VPN."})
 				select {
 				case <-p.done:
 				case <-time.After(time.Second):
@@ -312,83 +301,27 @@ func (p *peer) read() {
 		s.mu.Unlock()
 		if closing {
 			s.commands.Unlock()
-			p.respond(request, "failed", failure.Error{Code: "closing", Message: "Управление VPN завершает работу."})
+			p.respond(request, "failed", models.AppError{Code: "closing", Message: "Управление VPN завершает работу."})
 			continue
 		}
-		var operationErr error
-		status := "ok"
-		var result any = map[string]any{}
-		switch request.Command {
-		case "get_view":
+		result := s.controller.Execute(request.Command, args.Arguments)
+		if _, isView := result.Value.(models.AppView); isView {
+			// Wire revisions and instance IDs belong to this adapter, not to
+			// application services or the controller's transport-neutral view.
 			s.publish()
 			s.mu.Lock()
-			result = s.view
+			result.Value = s.view
 			s.mu.Unlock()
-		case "import_profile":
-			var profile savedconfigs.Info
-			profile, operationErr = s.controller.ImportProfile(args.Name, []byte(args.Content))
-			result = map[string]any{"profile_id": profile.ID}
-		case "delete_profile":
-			operationErr = s.controller.Delete(args.ProfileID)
-		case "connect":
-			if s.test {
-				operationErr = &failure.Error{Code: "test_profile", Message: "Реальный VPN отключён в тестовом профиле."}
-			} else {
-				operationErr = s.controller.Connect(args.ProfileID)
-				status = "accepted"
-			}
-		case "disconnect":
-			if state := s.controller.View().Snapshot.State; state != "disconnected" && state != "error" {
-				status = "accepted"
-			}
-			s.controller.Disconnect()
-		case "clear_logs":
-			s.controller.ClearLogs()
-		case "set_routing":
-			if args.Routing == nil {
-				operationErr = &failure.Error{Code: "routing_invalid", Message: "Не переданы настройки маршрутизации."}
-			} else {
-				operationErr = s.controller.SaveRouting(*args.Routing, args.ResetRouting)
-			}
-			if operationErr == nil {
-				s.publish()
-				s.mu.Lock()
-				result = s.view
-				s.mu.Unlock()
-			}
-		case "apply_routing":
-			if s.test {
-				operationErr = &failure.Error{Code: "test_profile", Message: "Реальный VPN отключён в тестовом профиле."}
-			} else {
-				operationErr = s.controller.Reconnect()
-				status = "accepted"
-			}
-		case "shutdown":
+		}
+		if result.Shutdown {
 			s.mu.Lock()
 			s.closing = true
 			s.mu.Unlock()
-			s.controller.Close()
-			if stopped := s.controller.View().Snapshot.Error; stopped != nil &&
-				(stopped.Code == "cleanup" || stopped.Code == "cleanup_timeout" || stopped.Code == "helper_lost") {
-				operationErr = stopped
-				s.mu.Lock()
-				s.closing = false
-				s.mu.Unlock()
-			}
-		default:
-			operationErr = &failure.Error{Code: "command", Message: "Неизвестная команда управления VPN."}
 		}
-		if operationErr != nil {
-			var safe *failure.Error
-			if !errors.As(operationErr, &safe) {
-				safe = &failure.Error{Code: "internal", Message: "Операция не выполнена."}
-			}
-			status, result = "failed", safe
-		}
-		p.respond(request, status, result)
+		p.respond(request, result.Status, result.Value)
 		s.publish()
 		s.commands.Unlock()
-		if request.Command == "shutdown" && operationErr == nil {
+		if result.Shutdown {
 			// Let Godot read the acknowledgement and close its WebSocket.
 			// Closing immediately can discard unread packets in WebSocketPeer.
 			closeCtx, cancel := context.WithTimeout(p.ctx, 5*time.Second)
@@ -403,19 +336,19 @@ func (p *peer) read() {
 func (p *peer) write() {
 	defer p.close()
 	for {
-		var message Message
+		var outgoing outbound
 		select {
 		case <-p.done:
 			return
-		case message = <-p.replies:
+		case outgoing = <-p.replies:
 		default:
 			select {
 			case <-p.done:
 				return
-			case message = <-p.replies:
+			case outgoing = <-p.replies:
 			case <-p.wake:
 				select {
-				case message = <-p.replies:
+				case outgoing = <-p.replies:
 					select {
 					case p.wake <- struct{}{}:
 					default:
@@ -423,13 +356,26 @@ func (p *peer) write() {
 				default:
 					p.mu.Lock()
 					if p.latest != nil {
-						message = *p.latest
+						wire := *p.latest
+						// Compare with this peer's delivered journal, not the
+						// last globally published view. Coalescing state updates
+						// must not discard an undelivered journal revision.
+						if wire.View.LogRevision == p.sentLogRevision {
+							wire.View.Logs = nil
+						}
+						body, err := json.Marshal(wire)
+						if err != nil {
+							p.mu.Unlock()
+							return
+						}
+						outgoing = outbound{message: Message{Type: "event", Command: "view_changed", Body: body}, logRevision: wire.View.LogRevision}
 						p.latest = nil
 					}
 					p.mu.Unlock()
 				}
 			}
 		}
+		message := outgoing.message
 		if message.Type == "" {
 			continue
 		}
@@ -443,10 +389,13 @@ func (p *peer) write() {
 		if err != nil {
 			return
 		}
-		if message.Type == "response" {
-			p.mu.Lock()
-			delete(p.inflight, message.ID)
-			p.mu.Unlock()
+		p.mu.Lock()
+		if outgoing.logRevision != 0 {
+			p.sentLogRevision = outgoing.logRevision
 		}
+		if message.Type == "response" {
+			delete(p.inflight, message.ID)
+		}
+		p.mu.Unlock()
 	}
 }

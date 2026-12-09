@@ -34,7 +34,15 @@ func _ready() -> void:
 	if DisplayServer.has_feature(DisplayServer.FEATURE_STATUS_INDICATOR):
 		visible = true
 		_set_available(true)
-	elif OS.has_feature("linux") and ClassDB.class_exists("TunGoTray") and DisplayServer.get_name() != "headless":
+	elif OS.has_feature("linux") and DisplayServer.get_name() != "headless":
+		var extension: String = OS.get_executable_path().get_base_dir().path_join("linux_tray.gdextension")
+		if OS.has_feature("editor"):
+			extension = ProjectSettings.globalize_path("res://temp/bin/linux/linux_tray.gdextension")
+		var status: GDExtensionManager.LoadStatus = GDExtensionManager.load_extension(extension)
+		if status not in [GDExtensionManager.LOAD_STATUS_OK, GDExtensionManager.LOAD_STATUS_ALREADY_LOADED]:
+			push_error("Не удалось загрузить Linux-трей: " + extension)
+			return
+		assert(ClassDB.class_exists("TunGoTray"), "Linux tray extension did not register TunGoTray")
 		_native = ClassDB.instantiate("TunGoTray") as RefCounted
 		if bool(_native.call("open", _icon_pixels())):
 			set_process(true)

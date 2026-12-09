@@ -35,7 +35,7 @@ func _on_action_selected(_id: int) -> void:
 
 # --- Public ---
 
-func configure(app: RoutingApp, chosen: bool, legacy_override: bool, editable: bool, explanation: String) -> void:
+func configure(app: RoutingApp, chosen: bool, keep_in_vpn: bool, editable: bool, explanation: String) -> void:
 	package_id = app.package_id
 	app_name.text = app.name
 	tooltip_text = app.package_id
@@ -46,5 +46,5 @@ func configure(app: RoutingApp, chosen: bool, legacy_override: bool, editable: b
 	note.visible = not explanation.is_empty()
 	bypass.set_pressed_no_signal(chosen)
 	bypass.disabled = not editable
-	actions.visible = legacy_override
+	actions.visible = keep_in_vpn
 	actions.disabled = not editable

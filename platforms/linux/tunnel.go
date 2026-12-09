@@ -17,10 +17,10 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-	"tungo-app/vpn-backend/connection"
-	"tungo-app/vpn-backend/failure"
-	"tungo-app/vpn-backend/journal"
-	"tungo-app/vpn-backend/savedconfigs"
+	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
+	"tungo-app/vpn-backend/services/profiles"
+	"tungo-app/vpn-backend/services/vpnconnection"
 	clientconfig "tungo/vpn"
 )
 
@@ -42,17 +42,17 @@ func peerUID(c *net.UnixConn) (uint32, error) {
 	})
 	return uid, errors.Join(err, credentialErr)
 }
-func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, update func(connection.Snapshot)) error {
+func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
 	info, err := os.Stat(d.Executable)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
-		return failure.New("installation", "Установите процесс туннеля: sudo ./install.sh из дистрибутива TunGo.")
+		return models.NewError("installation", "Установите процесс туннеля: sudo ./install.sh из дистрибутива TunGo.")
 	}
 	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || stat.Uid != 0 {
-		return failure.New("installation", "Процесс туннеля должен принадлежать root. Выполните sudo ./install.sh.")
+		return models.NewError("installation", "Процесс туннеля должен принадлежать root. Выполните sudo ./install.sh.")
 	}
 	dir, err := os.MkdirTemp("", "tungo-tunnel-")
 	if err != nil {
-		return failure.New("ipc", "Не удалось создать канал процесса туннеля.")
+		return models.NewError("ipc", "Не удалось создать канал процесса туннеля.")
 	}
 	defer os.RemoveAll(dir)
 	endpoint := filepath.Join(dir, "control.sock")
@@ -67,7 +67,7 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 	cmd := exec.Command("pkexec", d.Executable, "--socket", endpoint, "--uid", strconv.Itoa(os.Getuid()))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, io.Discard, io.Discard
 	if cmd.Start() != nil {
-		return failure.New("authorization", "Не удалось запустить polkit. Установите polkit и графический агент авторизации.")
+		return models.NewError("authorization", "Не удалось запустить polkit. Установите polkit и графический агент авторизации.")
 	}
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -99,15 +99,15 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 		_ = cmd.Process.Kill()
 		return nil
 	case <-exited:
-		return failure.New("authorization", "Системные права не предоставлены.")
+		return models.NewError("authorization", "Системные права не предоставлены.")
 	case <-time.After(3 * time.Minute):
 		_ = cmd.Process.Kill()
-		return failure.New("authorization_timeout", "Истекло время подтверждения прав.")
+		return models.NewError("authorization_timeout", "Истекло время подтверждения прав.")
 	}
 	defer c.Close()
 	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	if json.NewEncoder(c).Encode(config) != nil {
-		return failure.New("ipc", "Не удалось передать конфигурацию процессу туннеля.")
+		return models.NewError("ipc", "Не удалось передать конфигурацию процессу туннеля.")
 	}
 	_ = c.SetWriteDeadline(time.Time{})
 	go func() {
@@ -120,9 +120,9 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 	}()
 	dec := json.NewDecoder(c)
 	for {
-		var e connection.TunnelEvent
+		var e vpnconnection.TunnelEvent
 		if dec.Decode(&e) != nil {
-			return failure.New("helper_lost", "Связь с процессом туннеля потеряна; дождитесь очистки сети.")
+			return models.NewError("helper_lost", "Связь с процессом туннеля потеряна; дождитесь очистки сети.")
 		}
 		if e.Snapshot != nil {
 			update(*e.Snapshot)
@@ -160,13 +160,13 @@ func RunTunnelProcess(endpoint string, uid int) error {
 	if unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
 		return errors.New("another tunnel process is running")
 	}
-	dec := json.NewDecoder(io.LimitReader(c, savedconfigs.MaxImportBytes+4096))
+	dec := json.NewDecoder(io.LimitReader(c, profiles.MaxImportBytes+4096))
 	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var raw json.RawMessage
 	if dec.Decode(&raw) != nil {
 		return errors.New("invalid tunnel configuration")
 	}
-	config, err := savedconfigs.Decode(raw)
+	config, err := profiles.Decode(raw)
 	if err != nil {
 		return err
 	}
@@ -174,20 +174,20 @@ func RunTunnelProcess(endpoint string, uid int) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	defer cancel()
 	go func() { var stop string; _ = dec.Decode(&stop); cancel() }()
-	send := connection.NewTunnelSender(c)
-	ctx = journal.WithSessionLogs(ctx, func(entry journal.Entry) {
-		if send(connection.TunnelEvent{Log: &entry}) != nil {
+	send := vpnconnection.NewTunnelSender(c)
+	ctx = journal.WithSessionLogs(ctx, func(entry models.LogEntry) {
+		if send(vpnconnection.TunnelEvent{Log: &entry}) != nil {
 			cancel()
 		}
 	})
-	err = connection.RunTunnel(ctx, config, func(s connection.Snapshot) {
-		if send(connection.TunnelEvent{Snapshot: &s}) != nil {
+	err = vpnconnection.RunTunnel(ctx, config, func(s models.VPNConnectionSnapshot) {
+		if send(vpnconnection.TunnelEvent{Snapshot: &s}) != nil {
 			cancel()
 		}
 	}, clientconfig.Options{})
-	var safe *failure.Error
+	var safe *models.AppError
 	if err != nil && !errors.As(err, &safe) {
-		safe = failure.New("connection", "Не удалось запустить VPN.")
+		safe = models.NewError("connection", "Не удалось запустить VPN.")
 	}
-	return send(connection.TunnelEvent{Done: true, Error: safe})
+	return send(vpnconnection.TunnelEvent{Done: true, Error: safe})
 }

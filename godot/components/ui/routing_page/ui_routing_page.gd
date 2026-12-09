@@ -223,9 +223,9 @@ func _render_rows() -> void:
 	var query: String = search.text.strip_edges().to_lower()
 	for app: RoutingApp in candidates:
 		var chosen: bool = settings.bypass_packages.has(app.package_id)
-		var legacy_override: bool = settings.vpn_packages.has(app.package_id)
+		var keep_in_vpn: bool = settings.vpn_packages.has(app.package_id)
 		if _selecting:
-			if not app.installed or (not app.launchable and not _include_system and not chosen and not legacy_override):
+			if not app.installed or (not app.launchable and not _include_system and not chosen and not keep_in_vpn):
 				continue
 			if not query.is_empty() and not (app.name + " " + app.package_id).to_lower().contains(query):
 				continue
@@ -234,10 +234,10 @@ func _render_rows() -> void:
 		row.reset_requested.connect(_on_reset_requested)
 		rows.add_child(row)
 		var explanation: String = "Также в российском наборе" if _preset.has(app.package_id) else ""
-		if legacy_override:
+		if keep_in_vpn:
 			explanation = "Личное правило: через VPN"
 		elif _catalog_loaded and not app.installed:
 			explanation = "Не установлено"
-		row.configure(app, chosen, legacy_override, _editable(), explanation)
+		row.configure(app, chosen, keep_in_vpn, _editable(), explanation)
 	empty.visible = _selecting and rows.get_child_count() == 0 and _catalog_loaded
 	empty.text = "Ничего не найдено." if not query.is_empty() else "Нет доступных приложений."

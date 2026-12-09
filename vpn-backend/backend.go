@@ -12,15 +12,16 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"tungo-app/vpn-backend/connection"
-	"tungo-app/vpn-backend/journal"
-	"tungo-app/vpn-backend/savedconfigs"
+	"tungo-app/vpn-backend/controllers"
+	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/services/journal"
+	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo-app/vpn-backend/websocket"
 )
 
 type options struct {
 	runtimeRoot string
-	profiles    string
+	data        string
 	tunnel      string
 	test        bool
 	testRouting bool
@@ -30,7 +31,7 @@ func parseOptions(arguments []string) (options, error) {
 	var o options
 	flags := flag.NewFlagSet("tungo-backend", flag.ContinueOnError)
 	flags.StringVar(&o.runtimeRoot, "runtime", "", "")
-	flags.StringVar(&o.profiles, "profiles", "", "")
+	flags.StringVar(&o.data, "data", "", "")
 	flags.StringVar(&o.tunnel, "tunnel", "", "")
 	flags.BoolVar(&o.test, "test-profile", false, "")
 	flags.BoolVar(&o.testRouting, "test-app-routing", false, "")
@@ -40,16 +41,16 @@ func parseOptions(arguments []string) (options, error) {
 
 // Only the isolated UI fixture may exercise Android routing without a device.
 // The control server still rejects real connect/apply_routing in test mode.
-type routingFixture struct{ connection.TunnelRunner }
+type routingFixture struct{ vpnconnection.TunnelRunner }
 
 func (routingFixture) SupportsAppRouting() bool { return true }
 
-func serve(o options, session connection.TunnelRunner) error {
+func serve(o options, session vpnconnection.TunnelRunner) error {
 	if o.runtimeRoot == "" || !filepath.IsAbs(o.runtimeRoot) {
 		return fmt.Errorf("absolute runtime path required")
 	}
-	if o.test != (o.profiles != "") {
-		return fmt.Errorf("test mode requires an isolated profiles directory")
+	if o.test != (o.data != "") {
+		return fmt.Errorf("test mode requires an isolated data directory")
 	}
 	if o.testRouting && !o.test {
 		return fmt.Errorf("test app routing requires an isolated test profile")
@@ -69,23 +70,29 @@ func serve(o options, session connection.TunnelRunner) error {
 		return err
 	}
 	defer unlock()
-	root := o.profiles
+	root := o.data
 	if root == "" {
 		base, e := os.UserConfigDir()
 		if e != nil {
 			return e
 		}
-		root = filepath.Join(base, "TunGo", "profiles")
+		root = filepath.Join(base, "TunGo")
 	}
-	store, err := savedconfigs.Open(root)
+	db, err := database.Open(root)
 	if err != nil {
 		return err
 	}
+	defer db.Close()
 	journal.SilenceCoreLogs()
 	if o.testRouting {
 		session = routingFixture{session}
 	}
-	s, err := websocket.New(store, session, o.test)
+	controller, err := controllers.New(db, session, o.test)
+	if err != nil {
+		return err
+	}
+	defer controller.Close()
+	s, err := websocket.New(controller)
 	if err != nil {
 		return err
 	}

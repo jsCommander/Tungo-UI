@@ -121,7 +121,7 @@ func _cleanup() -> void:
 	await story.cleanup()
 	if not _directory.is_empty():
 		await story.until(func() -> bool: return not FileAccess.file_exists(_directory.path_join("runtime/runtime.json")), "The fixture's runtime endpoint is released")
-		for path: String in ["profiles/profiles.json", "runtime/control.lock", "ui-view.cfg", "ui-view.cfg.tmp", "profiles", "runtime", ""]:
+		for path: String in ["data/tungo.db", "data/tungo.db-journal", "runtime/control.lock", "ui-view.cfg", "ui-view.cfg.tmp", "data", "runtime", ""]:
 			var target: String = _directory.path_join(path)
 			if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
 				var result: Error = DirAccess.remove_absolute(target)

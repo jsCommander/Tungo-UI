@@ -12,6 +12,7 @@ signal disconnection_requested
 signal profile_delete_requested(profile_id: String)
 signal logs_clear_requested
 signal logs_export_requested(content: String)
+signal journal_requested(query: JournalQuery)
 signal mascot_petted
 signal routing_requested(settings: AppRoutingSettings, reset: bool)
 signal app_catalog_requested
@@ -90,6 +91,12 @@ var _log_follow_queued: bool = false
 var _export_content: String = ""
 var _exporting: bool = false
 var _status_message: String = ""
+var _journal_entries: Array[VpnLogEntry] = []
+var _journal_pending: bool = false
+var _journal_query: JournalQuery
+var _journal_cursor: int = 0
+var _journal_has_more: bool = false
+var _journal_loaded: bool = false
 
 # --- Lifecycle ---
 
@@ -152,6 +159,7 @@ func _ready() -> void:
 	page_scroll.gui_input.connect(_on_log_scroll_input)
 	page_scroll.get_v_scroll_bar().gui_input.connect(_on_log_scroll_input)
 	page_scroll.get_v_scroll_bar().changed.connect(_queue_log_follow)
+	page_scroll.get_v_scroll_bar().value_changed.connect(_on_log_scroll_value)
 	page_scroll.scroll_started.connect(_on_log_scroll_started)
 	log_copy.pressed.connect(_on_log_copy)
 	log_export.pressed.connect(_on_log_export)
@@ -257,10 +265,12 @@ func _on_theme_selected(index: int) -> void:
 
 
 func _on_log_search(_text: String) -> void:
+	_request_journal()
 	_render_logs()
 
 
 func _on_log_filter(_index: int) -> void:
+	_request_journal()
 	_render_logs()
 
 
@@ -283,6 +293,13 @@ func _on_log_scroll_input(event: InputEvent) -> void:
 func _on_log_scroll_started() -> void:
 	if pages.current_tab == Constants.Page.LOGS:
 		log_follow.set_pressed_no_signal(false)
+		if page_scroll.scroll_vertical == 0:
+			_request_journal(true)
+
+
+func _on_log_scroll_value(value: float) -> void:
+	if pages.current_tab == Constants.Page.LOGS and not log_follow.button_pressed and value <= 1.0:
+		_request_journal(true)
 
 
 func _on_log_copy() -> void:
@@ -360,6 +377,7 @@ func show_page(page: Constants.Page) -> void:
 	if page == Constants.Page.ROUTING:
 		routing_page.open()
 	elif page == Constants.Page.LOGS:
+		_request_journal()
 		_queue_log_follow()
 
 
@@ -383,6 +401,11 @@ func finish_logs_export(message: String, kind: Constants.AlertKind = Constants.A
 
 
 func present(next: VpnView) -> void:
+	if next.log_revision != _view.log_revision and next.logs.is_empty():
+		_journal_entries.clear()
+		_journal_loaded = false
+		_journal_cursor = 0
+		_journal_has_more = false
 	_view = next
 	var status_message: String = ""
 	var kind: Constants.AlertKind = Constants.AlertKind.ERROR
@@ -392,6 +415,9 @@ func present(next: VpnView) -> void:
 		kind = Constants.AlertKind.WARNING
 	elif next.snapshot.state == Constants.ConnectionState.ERROR and next.snapshot.last_error != null:
 		status_message = next.snapshot.last_error.message
+	elif not next.journal_error.is_empty():
+		status_message = next.journal_error
+		kind = Constants.AlertKind.WARNING
 	if status_message != _status_message:
 		if not status_message.is_empty():
 			show_notice(status_message, kind)
@@ -428,6 +454,8 @@ func present(next: VpnView) -> void:
 	session_time.text = VpnPresentation.duration(snapshot.stats)
 	_collect_logs()
 	_render_logs()
+	if pages.current_tab == Constants.Page.LOGS and not _journal_loaded and not _journal_pending:
+		_request_journal()
 
 
 func present_local_logs(entries: Array[VpnLogEntry]) -> void:
@@ -435,7 +463,45 @@ func present_local_logs(entries: Array[VpnLogEntry]) -> void:
 	_collect_logs()
 	_render_logs()
 
+
+func present_journal(page: JournalPage) -> void:
+	var source: String = Constants.LOG_SOURCES[log_source.selected - 1] if log_source.selected > 0 else ""
+	if page.query.search != log_search.text or page.query.source != source:
+		return
+	_journal_pending = false
+	_journal_loaded = true
+	if page.query.before_id == 0:
+		_journal_entries.clear()
+	_journal_entries.append_array(page.entries)
+	_journal_cursor = page.next_before_id
+	_journal_has_more = page.has_more
+	_collect_logs()
+	_render_logs()
+
+
+func finish_journal_query(message: String) -> void:
+	_journal_pending = false
+	if not message.is_empty():
+		show_notice(message)
+
 # --- Private ---
+
+func _request_journal(older: bool = false) -> void:
+	if not _view.synchronized or _view.log_revision == 0:
+		return
+	var source: String = Constants.LOG_SOURCES[log_source.selected - 1] if log_source.selected > 0 else ""
+	if _journal_pending and _journal_query != null and _journal_query.search == log_search.text and _journal_query.source == source:
+		return
+	if older and (not _journal_has_more or _journal_cursor == 0):
+		return
+	var query: JournalQuery = JournalQuery.new()
+	query.search = log_search.text
+	query.source = source
+	query.before_id = _journal_cursor if older else 0
+	_journal_query = query
+	_journal_pending = true
+	journal_requested.emit(query)
+
 
 func _refresh_profiles() -> void:
 	var signature: String = VpnPresentation.profile_signature(_view, SD.selected_profile_id)
@@ -502,5 +568,20 @@ func _queue_log_follow() -> void:
 
 
 func _collect_logs() -> void:
-	_displayed_logs = _view.logs.duplicate()
-	_displayed_logs.append_array(_local_logs)
+	_displayed_logs = []
+	var ids: Dictionary[int, bool] = {}
+	var available: Array[VpnLogEntry] = _journal_entries.duplicate()
+	available.append_array(_view.logs)
+	for entry: VpnLogEntry in available:
+		if entry.id > 0 and ids.has(entry.id):
+			continue
+		if entry.id > 0:
+			ids[entry.id] = true
+		_displayed_logs.append(entry)
+	var persisted: Dictionary[String, bool] = {}
+	for entry: VpnLogEntry in _displayed_logs:
+		if not entry.client_id.is_empty():
+			persisted[entry.client_id] = true
+	for entry: VpnLogEntry in _local_logs:
+		if entry.client_id.is_empty() or not persisted.has(entry.client_id):
+			_displayed_logs.append(entry)

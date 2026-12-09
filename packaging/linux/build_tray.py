@@ -18,6 +18,7 @@ from build_desktop import require_tool, run_godot
 
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = "libtungo_tray.linux.x86_64.so"
+DESCRIPTOR = "linux_tray.gdextension"
 
 
 def build_tray(godot: str, zig: str | None = None) -> Path:
@@ -48,9 +49,10 @@ def build_tray(godot: str, zig: str | None = None) -> Path:
                     "-Wall", "-Wextra", "-Werror", "-I", str(work),
                     str(source / "godot_tray.c"), str(source / "linux_tray.c"),
                     "-ldl", "-o", str(work / LIBRARY)], check=True)
-    output = ROOT / "godot/components/ui/desktop_tray/bin" / LIBRARY
+    output = ROOT / "godot/temp/bin/linux" / LIBRARY
     output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(work / LIBRARY, output)
+    shutil.copy2(source / DESCRIPTOR, output.parent / DESCRIPTOR)
     return output
 
 
