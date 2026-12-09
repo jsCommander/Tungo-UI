@@ -19,7 +19,8 @@ esac
 
 if [ "$1" = verify ]; then
     echo "[Проверка установки] Проверяем файлы и права доступа."
-    for file in /opt/TunGo/TunGo /opt/TunGo/tungo-backend /usr/local/lib/tungo/tungo-tunnel; do
+    for file in /opt/TunGo/TunGo /opt/TunGo/tungo-backend \
+        /opt/TunGo/libtungo_tray.linux.x86_64.so /usr/local/lib/tungo/tungo-tunnel; do
         [ -f "$file" ] && [ ! -L "$file" ] && [ "$(stat -c '%u:%a' "$file")" = 0:755 ] \
             || fail "Не удалось проверить установленный файл: $file"
     done
@@ -33,14 +34,7 @@ if [ "$1" = verify ]; then
 fi
 
 [ "$1" != prepare ] || echo "[Проверка системы] Проверяем, что TunGo закрыт."
-for process in /proc/[0-9]*/comm; do
-    IFS= read -r name < "$process" 2>/dev/null || continue
-    case "$name" in
-        TunGo|tungo-backend|tungo-tunnel)
-            fail "Закройте TunGo через «Выход» перед установкой или удалением."
-            ;;
-    esac
-done
+/bin/sh "$(dirname "$0")/stop.sh" check-running
 [ "$1" = prepare ] || exit 0
 
 # Do not follow pre-existing symlinks when writing privileged system files.
@@ -70,6 +64,7 @@ fi
 if ! command -v pkexec >/dev/null 2>&1; then
     if [ "$family" = debian ]; then set -- "$@" pkexec; else set -- "$@" polkit; fi
 fi
+if ! command -v flock >/dev/null 2>&1; then set -- "$@" util-linux; fi
 if [ "$#" -gt 0 ]; then
     echo "[Системные программы] Загружаем и устанавливаем: $*"
     case "$family" in
@@ -84,7 +79,7 @@ if [ "$#" -gt 0 ]; then
 else
     echo "[Системные программы] Всё необходимое уже установлено."
 fi
-for command in ip iptables pkexec; do
+for command in ip iptables pkexec flock; do
     command -v "$command" >/dev/null 2>&1 || fail "Не найдена нужная системная программа: $command"
 done
 echo "[Права доступа] Готовим защищённые каталоги для установки."

@@ -11,6 +11,9 @@ tar -xzf "$work/payload.tar.gz" -C "$work"
 FONTCONFIG_FILE="$work/fonts.conf"
 FONTCONFIG_PATH="$work"
 export FONTCONFIG_FILE FONTCONFIG_PATH
+TUNGO_SETUP_WORK="$work"
+export TUNGO_SETUP_WORK
 umask 022
-"$work/TunGoSetup" "$@"
-exit 0
+status=0
+"$work/TunGoSetup" "$@" || status=$?
+exit "$status"

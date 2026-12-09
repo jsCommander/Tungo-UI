@@ -56,6 +56,7 @@ class LinuxSetupContractTest(unittest.TestCase):
         self.scripts = self.root / "packaging/linux"
         self.scripts.mkdir(parents=True)
         shutil.copy2(LINUX / "build_linux_setup.py", self.scripts / "build_linux_setup.py")
+        shutil.copy2(LINUX / "build_tray.py", self.scripts / "build_tray.py")
         for name in ("build_desktop.py", "prepare_godot_assets.py"):
             shutil.copy2(LINUX.parent / name, self.scripts.parent / name)
         shutil.copytree(LINUX / "setup", self.scripts / "setup")
@@ -68,7 +69,7 @@ class LinuxSetupContractTest(unittest.TestCase):
         (fonts / "RobotoMono-Variable.ttf").write_bytes(b"fixture application font")
         self.bundle = self.root / "bundle"
         self.bundle.mkdir()
-        for name in ("TunGo", "tungo-backend", "tungo-tunnel"):
+        for name in ("TunGo", "tungo-backend", "tungo-tunnel", "libtungo_tray.linux.x86_64.so"):
             (self.bundle / name).write_bytes(ELF)
         for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt", "io.github.jscommander.tungo.policy"):
             (self.bundle / name).write_text("fixture " + name)
@@ -92,10 +93,16 @@ class LinuxSetupContractTest(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(self.scripts / "build_linux_setup.py"), "--bundle", str(self.bundle),
              "--output", str(self.output), "--binarycreator", str(self.creator),
-             "--installerbase", str(self.runtime / "installerbase"), "--runtime", str(self.runtime),
-             *arguments],
+              "--installerbase", str(self.runtime / "installerbase"), "--runtime", str(self.runtime),
+              *arguments],
             env=self.environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15,
         )
+
+    def test_setup_packaging_needs_no_go_or_vpn_core_checkout(self) -> None:
+        self.environment["GO_BIN"] = "/nonexistent/go"
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertFalse((self.root / "src").exists())
 
     def test_setup_contains_application_privileged_component_runtime_and_desktop_entries(self) -> None:
         result = self.build()
@@ -105,6 +112,10 @@ class LinuxSetupContractTest(unittest.TestCase):
         first_line = int(re.search(rb"tail -n \+(\d+)", content)[1])
         payload = content.split(b"\n", first_line - 1)[-1]
         with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as archive:
+            self.assertNotIn("tungo-setup-helper", archive.getnames())
+            self.assertNotIn("payload.json", archive.getnames())
+            self.assertIn(b"busctl", archive.extractfile("stop.sh").read())
+            self.assertIn(b"mv", archive.extractfile("replace.sh").read())
             self.assertEqual(archive.extractfile("qt-libs/libfixture.so").read(), b"fixture library")
             self.assertEqual(archive.extractfile("qt-fonts/RobotoMono-Variable.ttf").read(),
                              b"fixture application font")
@@ -123,7 +134,7 @@ class LinuxSetupContractTest(unittest.TestCase):
                 self.assertGreater(len(installer.read("resources/translations/qt_ru.qm")), 0)
                 metadata = ET.fromstring(installer.read(root + "meta/package.xml"))
                 self.assertEqual(metadata.findtext("RequiresAdminRights"), "true")
-                for name in ("TunGo", "tungo-backend", "tungo-tunnel"):
+                for name in ("TunGo", "tungo-backend", "tungo-tunnel", "libtungo_tray.linux.x86_64.so"):
                     self.assertEqual(installer.read(root + "data/" + name), ELF)
                 desktop = installer.read(root + "data/installer/tungo.desktop").decode()
                 self.assertIn("Exec=/opt/TunGo/TunGo\n", desktop)
@@ -134,6 +145,13 @@ class LinuxSetupContractTest(unittest.TestCase):
 
     def test_missing_bundle_artifact_fails_before_creating_an_installer(self) -> None:
         (self.bundle / "tungo-tunnel").unlink()
+        result = self.build()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing regular Linux build artifact", result.stdout)
+        self.assertFalse(self.output.exists())
+
+    def test_missing_tray_library_cannot_produce_a_trayless_setup(self) -> None:
+        (self.bundle / "libtungo_tray.linux.x86_64.so").unlink()
         result = self.build()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Missing regular Linux build artifact", result.stdout)

@@ -29,6 +29,12 @@ if tool == "godot":
         raise SystemExit("Godot launch requires --test-profile")
     if "--version" in args:
         print("4.7.2.stable.fixture")
+    elif "--dump-extension-api" in args:
+        sizes = [{"name": name, "size": size} for name, size in
+                 (("Variant", 24), ("String", 8), ("StringName", 8), ("PackedByteArray", 16))]
+        Path("extension_api.json").write_text(json.dumps({
+            "builtin_class_sizes": [{"build_configuration": "float_64", "sizes": sizes}]}))
+        Path("gdextension_interface.h").write_text("fixture public Godot header")
     elif "--import" in args:
         print("Imported fixture")
         if os.environ.get("DIAGNOSTIC_STAGE") == "import":
@@ -39,8 +45,11 @@ if tool == "godot":
         library = app.parent / "native/libfixture.so"
         library.parent.mkdir()
         library.write_text("exported native library")
+        (app.parent / "libtungo_tray.linux.x86_64.so").write_text("exported tray library")
         if os.environ.get("DIAGNOSTIC_STAGE") == "export":
             print("SCRIPT ERROR: export fixture")
+elif tool in ("cc", "zig"):
+    Path(args[args.index("-o") + 1]).write_text("compiled tray")
 elif tool == "go":
     if args[:2] == ["env", "GOROOT"]:
         print(Path(sys.argv[0]).parent)
@@ -61,7 +70,8 @@ class DesktopBuildContractTest(unittest.TestCase):
         self.ui.mkdir(parents=True)
         self.scripts = self.repo / "packaging"
         (self.scripts / "linux").mkdir(parents=True)
-        for name in ("build_desktop.py", "linux/build_linux.py", "build_notices.py", "prepare_godot_assets.py"):
+        for name in ("build_desktop.py", "linux/build_linux.py", "linux/build_tray.py",
+                     "build_notices.py", "prepare_godot_assets.py"):
             shutil.copy2(PACKAGING / name, self.scripts / name)
         for name, relative in ASSETS.items():
             source = self.repo / relative
@@ -69,7 +79,7 @@ class DesktopBuildContractTest(unittest.TestCase):
             source.write_bytes(b"fixture " + name.encode())
         self.tools = self.root / "tools"
         self.tools.mkdir()
-        for name in ("godot", "go"):
+        for name in ("godot", "go", "cc", "zig"):
             tool = self.tools / name
             tool.write_text(f"#!{sys.executable}\n" + FAKE_TOOL)
             tool.chmod(0o755)
@@ -86,6 +96,7 @@ class DesktopBuildContractTest(unittest.TestCase):
             path.write_text("fixture license")
         self.environment = dict(os.environ)
         self.environment.pop("DIAGNOSTIC_STAGE", None)
+        self.environment["CC"] = str(self.tools / "cc")
         self.output = self.repo / "releases/fixture"
 
     def run_build(self, script: str, *arguments: str) -> subprocess.CompletedProcess[str]:
@@ -160,7 +171,15 @@ class DesktopBuildContractTest(unittest.TestCase):
         result = self.run_build("build_linux.py", "--output", str(self.output))
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("compatibility with older Linux systems is not guaranteed",
-                      (self.output / "INSTALL.txt").read_text())
+                       (self.output / "INSTALL.txt").read_text())
+
+    def test_linux_tray_can_be_cross_compiled_without_a_vpn_native_bridge(self) -> None:
+        result = self.run_build("build_linux.py", "--output", str(self.output),
+                                "--zig", str(self.tools / "zig"))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((self.output / "libtungo_tray.linux.x86_64.so").read_text(),
+                         "exported tray library")
+        self.assertIn("tray extension targets glibc 2.31", (self.output / "INSTALL.txt").read_text())
 
     def test_missing_matching_template_stops_before_compilation(self) -> None:
         self.template.unlink()

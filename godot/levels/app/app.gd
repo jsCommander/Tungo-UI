@@ -9,14 +9,16 @@ const MASCOT_CLICK: AudioStream = preload("res://assets/audio/mascot/click_001.o
 # --- @onready ---
 
 @onready var ui: AppShell = %UI
-@onready var tray: VpnTray = %Tray
-@onready var tray_menu: PopupMenu = %TrayMenu
+@onready var tray: DesktopTray = %Tray
 @onready var audio: BaseAudioManager = %Audio
 
 # --- State ---
 
 var _quitting: bool = false
 var _old_auto_quit: bool = true
+var _in_tray: bool = false
+var _last_state: Constants.ConnectionState = Constants.ConnectionState.DISCONNECTED
+var _last_sync_message: String = ""
 
 # --- Lifecycle ---
 
@@ -44,12 +46,8 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(_on_close_requested)
 	get_window().go_back_requested.connect(_on_close_requested)
-	tray_menu.add_item("Открыть TunGo", 0)
-	tray_menu.add_item("Подключить", 1)
-	tray_menu.add_separator()
-	tray_menu.add_item("Выход", 2)
-	tray_menu.id_pressed.connect(_on_tray_action)
-	tray.visible = DisplayServer.has_feature(DisplayServer.FEATURE_STATUS_INDICATOR) and not OS.get_cmdline_user_args().has("--test-profile")
+	tray.action_requested.connect(_on_tray_action)
+	tray.availability_changed.connect(_on_tray_availability_changed)
 	_on_appearance_changed()
 	_on_vpn_changed(VPN.view)
 	_on_local_logs_changed()
@@ -63,7 +61,9 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_node_ready() and not _quitting:
-		if get_window().mode == Window.MODE_MINIMIZED:
+		if _in_tray:
+			_show_window()
+		elif get_window().mode == Window.MODE_MINIMIZED:
 			get_window().mode = Window.MODE_WINDOWED
 
 # --- Handlers ---
@@ -123,14 +123,19 @@ func _on_mascot_petted() -> void:
 
 func _on_vpn_changed(view: VpnView) -> void:
 	ui.present(view)
-	tray_menu.set_item_text(1, "Отключить" if view.snapshot.is_active() else "Подключить")
-	tray_menu.set_item_disabled(1, not view.synchronized or view.profiles.is_empty() or view.snapshot.state == Constants.ConnectionState.DISCONNECTING)
 	tray.present(view, ui.status_label.text)
+	if _in_tray and ((view.snapshot.state == Constants.ConnectionState.ERROR and _last_state != view.snapshot.state)
+		or (not view.sync_message.is_empty() and view.sync_message != _last_sync_message)):
+		_show_window()
+	_last_state = view.snapshot.state
+	_last_sync_message = view.sync_message
 
 
 func _on_operation_finished(message: String) -> void:
 	if _quitting and not message.is_empty():
 		_quitting = false
+	if _in_tray and not message.is_empty():
+		_show_window()
 	ui.show_notice(message)
 
 
@@ -147,8 +152,10 @@ func _on_close_requested() -> void:
 	if OS.has_feature("android"):
 		VPN.detach_ui()
 		get_tree().quit()
-	elif tray.visible:
-		get_window().mode = Window.MODE_MINIMIZED
+	elif tray.available:
+		_in_tray = true
+		if tray.hide_window(get_window()):
+			ui.hide()
 	else:
 		quit_application()
 
@@ -156,15 +163,22 @@ func _on_close_requested() -> void:
 func _on_tray_action(id: int) -> void:
 	match id:
 		0:
-			get_window().mode = Window.MODE_WINDOWED
-			get_window().grab_focus()
+			_show_window()
 		1:
+			if _quitting or not VPN.view.synchronized or VPN.view.profiles.is_empty() or VPN.view.snapshot.state == Constants.ConnectionState.DISCONNECTING:
+				return
 			if VPN.view.snapshot.is_active():
 				SB.disconnection_requested.emit()
 			else:
 				SB.connection_requested.emit(SD.selected_profile_id)
 		2:
 			quit_application()
+
+
+func _on_tray_availability_changed(available: bool) -> void:
+	if not available and _in_tray:
+		_show_window()
+		ui.show_notice("Системный трей недоступен. Окно TunGo восстановлено.", Constants.AlertKind.INFO)
 
 
 func _on_stopped() -> void:
@@ -179,3 +193,10 @@ func quit_application() -> void:
 	_quitting = true
 	ui.show_notice("Завершение VPN и очистка сетевых ресурсов…", Constants.AlertKind.INFO)
 	VPN.shutdown()
+
+# --- Private ---
+
+func _show_window() -> void:
+	_in_tray = false
+	ui.show()
+	tray.restore_window(get_window())

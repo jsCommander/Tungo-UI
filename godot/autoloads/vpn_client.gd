@@ -29,6 +29,15 @@ func _ready() -> void:
 	SB.routing_requested.connect(_on_routing_requested)
 	SB.app_catalog_requested.connect(_on_app_catalog_requested)
 	if OS.get_cmdline_user_args().has("--test-profile"):
+		var fixture_executable: String = ""
+		var fixture_directory: String = ""
+		for argument: String in OS.get_cmdline_user_args():
+			if argument.begins_with("--fixture-backend="):
+				fixture_executable = argument.trim_prefix("--fixture-backend=")
+			elif argument.begins_with("--fixture-directory="):
+				fixture_directory = argument.trim_prefix("--fixture-directory=")
+		if not fixture_executable.is_empty() and fixture_directory.is_absolute_path():
+			start_backend(fixture_executable, fixture_directory)
 		return
 	var executable: String = OS.get_executable_path().get_base_dir().path_join("tungo-backend.exe" if OS.has_feature("windows") else "tungo-backend")
 	if OS.has_feature("editor"):

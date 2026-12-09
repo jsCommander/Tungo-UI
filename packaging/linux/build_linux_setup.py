@@ -18,11 +18,12 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_desktop import require_tool
+from build_tray import LIBRARY
 
 UI = Path(__file__).resolve().parents[2] / "godot"
 TEMPLATES = Path(__file__).with_name("setup")
 COMPONENT = "io.github.jscommander.tungo"
-FILES = ("TunGo", "tungo-backend", "tungo-tunnel",
+FILES = ("TunGo", "tungo-backend", "tungo-tunnel", LIBRARY,
          "LICENSE", "THIRD-PARTY-NOTICES.txt", "io.github.jscommander.tungo.policy")
 
 
@@ -97,7 +98,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         path = bundle / name
         if path.is_symlink() or not path.is_file():
             raise RuntimeError(f"Missing regular Linux build artifact: {path}")
-    for name in FILES[:3]:
+    for name in FILES[:4]:
         require_linux_x64(bundle / name)
     version = re.search(r'^config/version="([^"]+)"', (UI / "project.godot").read_text(), re.M)[1]
     if not (bundle / "INSTALL.txt").read_text().startswith(f"TunGo {version} / Linux x86-64"):
@@ -127,11 +128,12 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
     (data / "installer-fonts.conf").write_text(fontconfig)
     for name in FILES:
         shutil.copy2(bundle / name, data / name)
-    for name in FILES[:3]:
+    for name in FILES[:4]:
         (data / name).chmod(0o755)
     shutil.copy2(UI.parent / "branding/frog-chill-dark-1024.png", data / "tungo.png")
     shutil.copy2(data / "tungo.png", config / "tungo.png")
     shutil.copy2(TEMPLATES / "prepare.sh", data / "installer/prepare.sh")
+    shutil.copy2(TEMPLATES / "stop.sh", data / "installer/stop.sh")
     shutil.copy2(TEMPLATES / "installscript.qs", meta / "installscript.qs")
     shutil.copy2(TEMPLATES / "controller.qs", config / "controller.qs")
     for name in ("style.qss", "mascot.png", "mascot@2x.png", "wordmark.png", "wordmark@2x.png"):
@@ -147,6 +149,11 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
             "Terminal=false\nCategories=Network;\n",
             encoding="utf-8",
         )
+    # Keep installed files root-writable only, regardless of the build umask.
+    for path in sorted(data.rglob("*")):
+        if path.is_file():
+            mode = 0o755 if path.stat().st_mode & 0o111 else 0o644
+            path.chmod(mode)
     write_xml(config / "config.xml", "Installer", {
         "Name": "TunGo", "Version": version, "Title": "Установка TunGo",
         "Publisher": "TunGo", "ProductUrl": "https://github.com/jsCommander/TunGo",
@@ -178,6 +185,8 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         archive.add(runtime / "qt-libs", arcname="qt-libs")
         archive.add(data / "qt-fonts", arcname="qt-fonts")
         archive.add(data / "installer-fonts.conf", arcname="fonts.conf")
+        for name in ("stop.sh", "prepare.sh", "replace.sh"):
+            archive.add(TEMPLATES / name, arcname=name)
     header = (TEMPLATES / "bootstrap.sh.in").read_text()
     header = header.replace("@SHA256@", hashlib.sha256(payload.read_bytes()).hexdigest())
     header = header.replace("@ARCHIVE_LINE@", str(len(header.splitlines()) + 1))
@@ -198,7 +207,8 @@ if __name__ == "__main__":
     parser.add_argument("--runtime", type=Path, help="Reuse a previously collected installer runtime directory")
     parser.add_argument("--container", help="Podman or Docker executable used to collect Debian 12 runtime libraries")
     args = parser.parse_args()
-    result = create_setup(args.bundle, args.output, args.binarycreator, args.installerbase, args.runtime, args.container)
+    result = create_setup(args.bundle, args.output, args.binarycreator, args.installerbase, args.runtime,
+                          args.container)
     result.with_name(result.name + ".sha256").write_text(
         hashlib.sha256(result.read_bytes()).hexdigest() + "  " + result.name + "\n")
     print(result)

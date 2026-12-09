@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://components/ui/desktop_tray/ui_desktop_tray.gd" id="script"]
+[ext_resource type="Texture2D" path="res://assets/ui/tray/sleep.png" id="icon"]
+
+[node name="Tray" type="StatusIndicator"]
+script = ExtResource("script")
+visible = false
+icon = ExtResource("icon")
+menu = NodePath("Menu")
+tooltip = "TunGo"
+
+[node name="Menu" type="PopupMenu" parent="."]
+unique_name_in_owner = true

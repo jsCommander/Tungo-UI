@@ -1,12 +1,17 @@
 function Component() {
 }
 
+Component.prototype.beginInstallation = function() {
+    if (installer.value("TunGoSetupActive") !== "true")
+        throw new Error("Предварительная проверка установки не завершена.");
+};
+
 Component.prototype.createOperations = function() {
     if (installer.value("TargetDir") !== "/opt/TunGo")
         throw new Error("TunGo нужно установить в /opt/TunGo.");
     component.createOperations();
-    component.addElevatedOperation("Execute", "/bin/sh", "@TargetDir@/installer/prepare.sh",
-                                  "prepare");
+    // Recheck after extraction too: a user may reopen TunGo while it runs.
+    component.addElevatedOperation("Execute", "/bin/sh", "@TargetDir@/installer/prepare.sh", "prepare");
     component.addElevatedOperation("Execute", "/bin/echo",
                                   "\n[Подключение] Настраиваем подключение к VPN.");
     component.addElevatedOperation("Copy", "@TargetDir@/tungo-tunnel", "/usr/local/lib/tungo/tungo-tunnel");

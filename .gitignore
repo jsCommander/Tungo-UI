@@ -16,3 +16,4 @@ __pycache__/
 *.jks
 *.p12
 *.pfx
+/godot/components/ui/desktop_tray/bin/
