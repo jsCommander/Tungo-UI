@@ -1,0 +1,23 @@
+[gd_resource type="ParticleProcessMaterial" format=3 uid="uid://dhe8rdjrwnehp"]
+
+[sub_resource type="Gradient" id="fade"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="fade_texture"]
+gradient = SubResource("fade")
+
+[resource]
+resource_local_to_scene = true
+particle_flag_align_y = true
+particle_flag_disable_z = true
+emission_shape = 3
+emission_box_extents = Vector3(4, 4, 0)
+angle_min = -90.0
+angle_max = -90.0
+spread = 34.37747
+initial_velocity_min = 340.0
+initial_velocity_max = 700.0
+gravity = Vector3(0, 100, 0)
+scale_min = 0.12
+scale_max = 0.25
+color_ramp = SubResource("fade_texture")

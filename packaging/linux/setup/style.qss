@@ -1,0 +1,51 @@
+/* TunGo's industrial dark palette. Keep native controls and keyboard access. */
+QWidget {
+    background-color: #242b31;
+    color: #edf0f3;
+    font-family: "Roboto Mono";
+    font-size: 14px;
+}
+QWidget#SideWidget {
+    background-color: #20262c;
+    background-image: url(:/metadata/installer-config/mascot_png.png);
+    background-repeat: no-repeat;
+    background-position: bottom center;
+}
+QListWidget#PageListWidget {
+    background: transparent;
+    padding-bottom: 138px;
+    border: none;
+}
+QListWidget#PageListWidget::item:disabled { color: #a3adb7; }
+QLabel#PageListPixmapLabel { background: transparent; }
+QLabel#MessageLabel {
+    font-size: 15px;
+    padding: 18px 12px;
+}
+QPushButton {
+    background-color: #30383f;
+    border: 1px solid #697680;
+    border-radius: 3px;
+    min-width: 84px;
+    padding: 6px 12px;
+}
+QPushButton:hover { background-color: #3b464e; }
+QPushButton:focus { border: 2px solid #83c75c; padding: 5px 11px; }
+QPushButton:default { background-color: #344b37; border-color: #83c75c; }
+QPushButton:disabled { color: #73808b; border-color: #46525b; }
+QProgressBar {
+    border: 1px solid #697680;
+    border-radius: 3px;
+    background-color: #20262c;
+    text-align: center;
+    min-height: 23px;
+}
+QProgressBar::chunk { background-color: #426937; }
+QTextEdit#DetailsBrowser {
+    background-color: #171d21;
+    color: #d7e5d0;
+    font-family: "Roboto Mono";
+    font-size: 12px;
+    border: 1px solid #46525b;
+    padding: 10px;
+}

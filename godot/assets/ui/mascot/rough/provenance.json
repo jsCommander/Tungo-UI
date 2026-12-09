@@ -1,0 +1,35 @@
+{
+  "generator": "scripts/art/openai_image.py",
+  "model": "gpt-image-2.6-sunburst",
+  "source_sha256": {
+    "sleep-chill-original-style.png": "be275b2107931dd39bb9f139505c6538674e08ecc94068e6c0690159e9607999",
+    "grumpy-original-style.png": "52e2e5b6e35ee5a8253210541c4d0f04f6c9a1e24c7a51283b3df0471e03d27f"
+  },
+  "preparation": "Alpha halo removal, uniform fit to shared 512x416 frame, masks extracted from generated eye areas. No pupils or veins drawn during preparation.",
+  "eye_rects": {
+    "chill_left": [
+      135,
+      155,
+      123,
+      55
+    ],
+    "chill_right": [
+      280,
+      144,
+      128,
+      56
+    ],
+    "grumpy_left": [
+      128,
+      156,
+      124,
+      54
+    ],
+    "grumpy_right": [
+      294,
+      140,
+      116,
+      62
+    ]
+  }
+}

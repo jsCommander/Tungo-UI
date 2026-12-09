@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+[ext_resource type="Shader" path="res://resources/shaders/particle_flight.gdshader" id="shader"]
+[resource]
+resource_local_to_scene = true
+shader = ExtResource("shader")
+shader_parameter/origin = Vector2(0, 0)
+shader_parameter/target = Vector2(0, 0)
+shader_parameter/lightning = false
+shader_parameter/particle_count = 7
+shader_parameter/dimensions = Vector2(100, 120)
+shader_parameter/trail_dimensions = Vector2(38, 58)
+shader_parameter/trail_spacing = 18.0
+shader_parameter/angle_offset = 1.570796327

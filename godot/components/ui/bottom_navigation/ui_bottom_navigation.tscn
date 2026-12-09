@@ -1,0 +1,91 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://components/ui/bottom_navigation/ui_bottom_navigation.gd" id="script"]
+[ext_resource type="Texture2D" path="res://assets/ui/navigation/home.png" id="home_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/navigation/settings.png" id="settings_icon"]
+
+[sub_resource type="ButtonGroup" id="tabs"]
+
+[node name="BottomNavigation" type="MarginContainer"]
+script = ExtResource("script")
+
+[node name="Row" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Home" type="Button" parent="Row"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 68)
+size_flags_horizontal = 3
+theme_type_variation = &"BottomNavButton"
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("tabs")
+tooltip_text = "Главная"
+accessibility_name = "Главная"
+
+[node name="Column" type="VBoxContainer" parent="Row/Home"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="HomeIcon" type="TextureRect" parent="Row/Home/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(36, 36)
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = ExtResource("home_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HomeCaption" type="Label" parent="Row/Home/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+text = "Главная"
+horizontal_alignment = 1
+
+[node name="Settings" type="Button" parent="Row"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 68)
+size_flags_horizontal = 3
+theme_type_variation = &"BottomNavButton"
+toggle_mode = true
+button_group = SubResource("tabs")
+tooltip_text = "Настройки"
+accessibility_name = "Настройки"
+
+[node name="Column" type="VBoxContainer" parent="Row/Settings"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SettingsIcon" type="TextureRect" parent="Row/Settings/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(36, 36)
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = ExtResource("settings_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SettingsCaption" type="Label" parent="Row/Settings/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+text = "Настройки"
+horizontal_alignment = 1

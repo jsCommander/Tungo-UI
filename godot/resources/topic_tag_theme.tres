@@ -1,0 +1,198 @@
+[gd_resource type="Theme" format=3 uid="uid://oh4rko48bbv1"]
+
+[ext_resource type="FontVariation" path="res://resources/fonts/inter_semibold.tres" id="font"]
+
+[sub_resource type="StyleBoxFlat" id="adjectives"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(0.95, 0.9, 0.99, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.61, 0.43, 0.78, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="context"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(0.85, 0.96, 0.94, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.24, 0.61, 0.54, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="counting"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(1, 0.9, 0.77, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.84, 0.43, 0.22, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="english"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(0.88, 0.94, 1, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.25, 0.52, 0.8, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="math"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(1, 0.94, 0.8, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.82, 0.53, 0.16, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="nouns"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(0.89, 0.96, 0.85, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.36, 0.62, 0.32, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="quiz"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(0.99, 0.89, 0.94, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.75, 0.38, 0.57, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="review"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(0.9, 0.92, 0.99, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.44, 0.49, 0.76, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="verbs"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(1, 0.9, 0.87, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.8, 0.42, 0.32, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="world"]
+content_margin_left = 18.0
+content_margin_top = 9.0
+content_margin_right = 18.0
+content_margin_bottom = 9.0
+bg_color = Color(0.86, 0.96, 0.99, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.23, 0.58, 0.69, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[resource]
+TopicTag/base_type = &"Label"
+TopicTag/font_sizes/font_size = 24
+TopicTag/fonts/font = ExtResource("font")
+TopicTagAdjectives/base_type = &"TopicTag"
+TopicTagAdjectives/colors/font_color = Color(0.4, 0.24, 0.55, 1)
+TopicTagAdjectives/styles/normal = SubResource("adjectives")
+TopicTagContext/base_type = &"TopicTag"
+TopicTagContext/colors/font_color = Color(0.1, 0.39, 0.34, 1)
+TopicTagContext/styles/normal = SubResource("context")
+TopicTagCounting/base_type = &"TopicTag"
+TopicTagCounting/colors/font_color = Color(0.55, 0.25, 0.1, 1)
+TopicTagCounting/styles/normal = SubResource("counting")
+TopicTagEnglish/base_type = &"TopicTag"
+TopicTagEnglish/colors/font_color = Color(0.12, 0.3, 0.52, 1)
+TopicTagEnglish/styles/normal = SubResource("english")
+TopicTagMath/base_type = &"TopicTag"
+TopicTagMath/colors/font_color = Color(0.5, 0.3, 0.06, 1)
+TopicTagMath/styles/normal = SubResource("math")
+TopicTagNouns/base_type = &"TopicTag"
+TopicTagNouns/colors/font_color = Color(0.18, 0.37, 0.14, 1)
+TopicTagNouns/styles/normal = SubResource("nouns")
+TopicTagQuiz/base_type = &"TopicTag"
+TopicTagQuiz/colors/font_color = Color(0.49, 0.2, 0.36, 1)
+TopicTagQuiz/styles/normal = SubResource("quiz")
+TopicTagReview/base_type = &"TopicTag"
+TopicTagReview/colors/font_color = Color(0.27, 0.3, 0.51, 1)
+TopicTagReview/styles/normal = SubResource("review")
+TopicTagVerbs/base_type = &"TopicTag"
+TopicTagVerbs/colors/font_color = Color(0.55, 0.24, 0.18, 1)
+TopicTagVerbs/styles/normal = SubResource("verbs")
+TopicTagWorld/base_type = &"TopicTag"
+TopicTagWorld/colors/font_color = Color(0.1, 0.35, 0.45, 1)
+TopicTagWorld/styles/normal = SubResource("world")

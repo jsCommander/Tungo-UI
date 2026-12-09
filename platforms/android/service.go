@@ -1,0 +1,117 @@
+//go:build android
+
+package main
+
+/*
+#include <stdlib.h>
+void platform_foreground(int active);
+void platform_state(const char *state);
+*/
+import "C"
+
+import (
+	"context"
+	"net"
+	"path/filepath"
+	"sync"
+	"unsafe"
+
+	"tungo-app/vpn-backend/journal"
+	"tungo-app/vpn-backend/savedconfigs"
+	"tungo-app/vpn-backend/websocket"
+)
+
+var stateMu sync.Mutex
+var server *websocket.Server
+var cancelServer context.CancelFunc
+var releaseRuntime func()
+
+func (Runner) SupportsAppRouting() bool { return true }
+
+func (Runner) SetState(state string) {
+	text := C.CString(state)
+	defer C.free(unsafe.Pointer(text))
+	C.platform_state(text)
+}
+
+func (Runner) SetActive(active bool) {
+	if active {
+		C.platform_foreground(1)
+	} else {
+		C.platform_foreground(0)
+	}
+}
+
+//export TungoAndroidStart
+func TungoAndroidStart(root *C.char) C.int {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	if server != nil {
+		return 1
+	}
+	path := C.GoString(root)
+	unlock, err := websocket.LockInstance(path)
+	if err != nil {
+		return 0
+	}
+	store, err := savedconfigs.Open(filepath.Join(path, "profiles"))
+	if err != nil {
+		unlock()
+		return 0
+	}
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		unlock()
+		return 0
+	}
+	journal.SilenceCoreLogs()
+	// VpnService excludes this application, so Android's resolver uses the
+	// underlying network, including when a tunnel is already established.
+	net.DefaultResolver = &net.Resolver{PreferGo: false}
+	s, err := websocket.New(store, Runner{}, false)
+	if err != nil {
+		l.Close()
+		unlock()
+		return 0
+	}
+	cleanup, err := websocket.PublishConnection(path, s.Manifest(l))
+	if err != nil {
+		s.Close()
+		l.Close()
+		unlock()
+		return 0
+	}
+	server = s
+	releaseRuntime = func() {
+		cleanup()
+		unlock()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancelServer = cancel
+	go func() { _ = s.Serve(ctx, l) }()
+	return 1
+}
+
+//export TungoAndroidStop
+func TungoAndroidStop() {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	if server != nil {
+		cancelServer()
+		server.Close()
+		server = nil
+		releaseRuntime()
+		releaseRuntime = nil
+	}
+}
+
+//export TungoAndroidDisconnect
+func TungoAndroidDisconnect() {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	if server != nil {
+		server.Disconnect()
+	}
+}
+
+func main() {}

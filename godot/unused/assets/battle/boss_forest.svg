@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="540" viewBox="0 0 1000 540">
+<ellipse cx="500" cy="505" rx="430" ry="25" fill="#3d503c" opacity=".13"/>
+<g fill="#9b805c" stroke="#5f6749" stroke-width="12" stroke-linejoin="round"><path d="M420 230L340 180 230 240 135 245 110 310 220 350 365 300 420 360z"/><path d="M580 230l80-50 110 60 95 5 25 65-110 40-145-50-55 60z"/><path d="M410 160q90-65 180 0l35 270 80 65-150-8-55-40-60 40-145 8 80-65z"/></g>
+<g fill="#7d9d61" stroke="#58734b" stroke-width="9"><circle cx="365" cy="150" r="85"/><circle cx="490" cy="110" r="105"/><circle cx="620" cy="145" r="90"/><circle cx="440" cy="175" r="80"/><circle cx="560" cy="170" r="80"/></g>
+<g fill="#354b36"><path d="M440 230l35 10-27 12zM560 230l-35 10 27 12z"/><path d="M470 347q30 18 60 0l-10 23h-40z"/></g>
+<g fill="none" stroke="#c7ae80" stroke-width="7" opacity=".8"><path d="M426 353l13 50-16 35M566 355l-10 53 18 28M465 165l-18-30M548 165l15-32"/></g>
+<g fill="none" stroke="#786c48" stroke-width="9" stroke-linecap="round"><path d="M121 263l28 22-8 35m51-60-12 32 25 19M457 278l18-22m53 54 19-25M788 265l28 22-8 35m51-60-12 32 25 19"/></g>
+</svg>

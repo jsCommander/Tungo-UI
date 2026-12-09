@@ -1,0 +1,283 @@
+class_name UiTestFixture extends Node
+
+# --- Constants ---
+
+const APP: PackedScene = preload("res://levels/app/app.tscn")
+
+# --- @onready ---
+
+@onready var tests: TestSuite = %Tests
+
+# --- State ---
+
+var safe: bool = false
+var app: BaseLevel
+var shell: AppShell
+var view: VpnView
+var connections: int = 0
+var disconnections: int = 0
+var pets: int = 0
+var _touch_from_mouse: bool
+var _mouse_from_touch: bool
+var _output: String
+
+# --- Lifecycle ---
+
+func _ready() -> void:
+	safe = tests.safe and not SD.enabled
+	if not safe:
+		printerr("UI fixtures require -- --test-profile and disabled preference writes.")
+		get_tree().quit(2)
+		return
+	_touch_from_mouse = Input.emulate_touch_from_mouse
+	_mouse_from_touch = Input.emulate_mouse_from_touch
+	get_window().mouse_passthrough = true
+	_output = "res://temp/ui-review/user-stories/%d/%s" % [OS.get_process_id(), get_parent().name]
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--output="):
+			_output = argument.trim_prefix("--output=")
+	tests.suite_name = str(get_parent().name)
+	tests.before_each = reset
+	tests.after_each = cleanup
+
+# --- Public ---
+
+func backend_executable() -> String:
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--fixture-backend="):
+			return ProjectSettings.globalize_path(argument.trim_prefix("--fixture-backend="))
+	if OS.has_feature("linux") and not OS.has_feature("android"):
+		return ProjectSettings.globalize_path("res://temp/bin/linux/tungo-backend")
+	if OS.has_feature("windows"):
+		return ProjectSettings.globalize_path("res://temp/bin/windows/tungo-backend.exe")
+	return ProjectSettings.globalize_path("res://temp/bin/tungo-backend")
+
+
+func reset() -> void:
+	connections = 0
+	disconnections = 0
+	pets = 0
+	SD.set_theme_mode(Constants.ThemeMode.DARK)
+	SD.set_ui_scale(1.0)
+	SD.select_profile("")
+	VPN.view = VpnView.new()
+	VPN.local_logs.clear()
+	VPN.apps.clear()
+	VPN.apps_received = false
+	VPN.apps_loading = false
+	VPN.apps_message = ""
+	view = VpnView.new()
+	view.received = true
+	view.synchronized = true
+
+
+func open(size: Vector2i = Vector2i(390, 844), profile_count: int = 1, from_backend: bool = false) -> void:
+	get_window().size = size
+	app = APP.instantiate() as BaseLevel
+	add_child(app)
+	shell = app.get_node("UI") as AppShell
+	shell.connection_requested.connect(func(_id: String) -> void: connections += 1)
+	shell.disconnection_requested.connect(func() -> void: disconnections += 1)
+	shell.mascot_petted.connect(func() -> void: pets += 1)
+	if from_backend:
+		view = VPN.view
+		await frames()
+		return
+	for index: int in profile_count:
+		var profile: ProfileInfo = ProfileInfo.new()
+		profile.id = "fixture-%d" % index
+		profile.name = "Тестовый профиль %d" % (index + 1)
+		profile.endpoint = "example.invalid:443"
+		view.profiles.append(profile)
+	if not view.profiles.is_empty():
+		SD.select_profile(view.profiles[0].id)
+	shell.present(view)
+	await frames()
+
+
+func cleanup() -> void:
+	if is_instance_valid(app):
+		if app.dialog_manager.is_open:
+			app.dialog_manager.close_dialog()
+		app.queue_free()
+		await frames()
+	app = null
+	shell = null
+	Input.emulate_touch_from_mouse = _touch_from_mouse
+	Input.emulate_mouse_from_touch = _mouse_from_touch
+
+
+func frames(count: int = 8) -> void:
+	for _frame: int in count:
+		await get_tree().process_frame
+
+
+func until(condition: Callable, description: String, seconds: float = 5.0) -> bool:
+	var deadline: int = Time.get_ticks_msec() + int(seconds * 1000)
+	while not condition.call() and Time.get_ticks_msec() < deadline:
+		await get_tree().create_timer(0.01).timeout
+	return tests.check(condition.call(), description)
+
+
+func fits(control: Control) -> bool:
+	if not control.is_visible_in_tree():
+		return false
+	var rect: Rect2 = control.get_global_rect()
+	if not get_viewport().get_visible_rect().grow(1.0).encloses(rect):
+		return false
+	var ancestor: Node = control.get_parent()
+	while ancestor != null:
+		if ancestor is Control:
+			var parent_control: Control = ancestor as Control
+			if parent_control.clip_contents and not parent_control.get_global_rect().grow(1.0).encloses(rect):
+				return false
+		ancestor = ancestor.get_parent()
+	return true
+
+
+func click(control: Control) -> void:
+	if not tests.check(fits(control), "The requested control is visible and reachable: " + str(control.name)):
+		return
+	var point: Vector2 = control.get_global_rect().get_center()
+	move_pointer(point)
+	for pressed: bool in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		event.pressed = pressed
+		get_viewport().push_input(event, true)
+	await frames()
+
+
+func move_pointer(point: Vector2) -> void:
+	var event: InputEventMouseMotion = InputEventMouseMotion.new()
+	event.position = point
+	event.global_position = point
+	get_viewport().push_input(event, true)
+
+
+func key(code: Key, target: Viewport = null, command: bool = false) -> void:
+	var viewport: Viewport = target if target != null else get_viewport()
+	for pressed: bool in [true, false]:
+		var event: InputEventKey = InputEventKey.new()
+		event.keycode = code
+		event.meta_pressed = command and OS.has_feature("macos")
+		event.ctrl_pressed = command and not OS.has_feature("macos")
+		event.pressed = pressed
+		if viewport is Window and viewport != get_viewport():
+			var window: Window = viewport as Window
+			if window.is_embedded():
+				# The owning viewport routes keys to its focused embedded window.
+				get_viewport().push_input(event, true)
+			else:
+				event.window_id = window.get_window_id()
+				Input.parse_input_event(event)
+				Input.flush_buffered_events()
+		else:
+			viewport.push_input(event, true)
+	await frames()
+
+
+func choose(option: OptionButton, index: int) -> void:
+	await click(option)
+	await _choose_item(option.get_popup(), index)
+
+
+func menu_item(menu: MenuButton, index: int) -> bool:
+	await click(menu)
+	return await _choose_item(menu.get_popup(), index)
+
+
+func type_text(control: Control, text: String, replace: bool = false) -> void:
+	await click(control)
+	if replace:
+		await key(KEY_A, null, true)
+	for character: String in text:
+		for pressed: bool in [true, false]:
+			var event: InputEventKey = InputEventKey.new()
+			event.unicode = character.unicode_at(0)
+			event.keycode = KEY_ENTER if character == "\n" else KEY_NONE
+			event.pressed = pressed
+			get_viewport().push_input(event, true)
+	await frames()
+
+
+func touch_mode() -> void:
+	Input.emulate_touch_from_mouse = true
+	Input.emulate_mouse_from_touch = true
+
+
+func tap(control: Control) -> void:
+	if not tests.check(fits(control), "The touch target is reachable: " + str(control.name)):
+		return
+	var point: Vector2 = control.get_global_rect().get_center()
+	await _touch(point, true)
+	await _touch(point, false)
+	await frames()
+
+
+func swipe(point: Vector2, distance: float = -96.0, release_in_motion: bool = false) -> void:
+	await _touch(point, true)
+	for step: int in 8:
+		var event: InputEventScreenDrag = InputEventScreenDrag.new()
+		event.index = 0
+		event.relative = Vector2(0, distance / 8.0)
+		event.position = point + Vector2(0, distance * (step + 1) / 8.0)
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		await get_tree().create_timer(0.02, true, false, true).timeout
+	# End with the finger still, rather than a renderer-FPS-dependent fling.
+	if not release_in_motion:
+		await get_tree().create_timer(0.15, true, false, true).timeout
+	await _touch(point + Vector2(0, distance), false)
+	await frames()
+
+
+func capture(label: String) -> void:
+	if not OS.get_cmdline_user_args().has("--capture-ui"):
+		return
+	if not tests.check(DisplayServer.get_name() != "headless", "Screenshots require a graphical renderer"):
+		return
+	# A restored/occluded native window may not schedule an automatic draw.
+	# Render the current UI explicitly instead of waiting indefinitely for one.
+	await get_tree().process_frame
+	RenderingServer.force_draw()
+	var result: Error = DirAccess.make_dir_recursive_absolute(_output)
+	if tests.check(result == OK, "Screenshot directory is writable"):
+		result = get_viewport().get_texture().get_image().save_png(_output.path_join(label + ".png"))
+		tests.check(result == OK, "Capture visible UI: " + label)
+
+# --- Private ---
+
+func _choose_item(popup: PopupMenu, index: int) -> bool:
+	# Native popups, like the main fixture window, must not receive the real
+	# desktop pointer while a synthetic keyboard selection is in progress.
+	if not popup.is_embedded():
+		popup.mouse_passthrough = true
+	if not tests.check(popup.visible, "The requested menu is open"):
+		return false
+	for _step: int in popup.item_count + 1:
+		if popup.get_focused_item() == index:
+			break
+		await key(KEY_DOWN, popup)
+	if tests.check(popup.get_focused_item() == index, "The requested menu item is keyboard-reachable (focused: %d)" % popup.get_focused_item()):
+		await key(KEY_ENTER, popup)
+		return true
+	else:
+		await key(KEY_ESCAPE, popup)
+		return false
+
+
+func _touch(point: Vector2, pressed: bool) -> void:
+	if pressed:
+		move_pointer(point)
+		await frames(2)
+	var event: InputEventScreenTouch = InputEventScreenTouch.new()
+	event.index = 0
+	event.position = point
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	await frames(2)

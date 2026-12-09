@@ -1,0 +1,569 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://components/ui/app_shell/ui_app_shell.gd" id="script"]
+[ext_resource type="ButtonGroup" path="res://resources/themes/navigation.tres" id="navigation"]
+[ext_resource type="PackedScene" path="res://components/ui/mascot_stage/ui_mascot_stage.tscn" id="mascot"]
+[ext_resource type="Material" path="res://resources/themes/industrial_grid.tres" id="grid"]
+[ext_resource type="PackedScene" path="res://components/ui/industrial_panel/ui_industrial_panel.tscn" id="panel"]
+[ext_resource type="PackedScene" path="res://components/ui/tape_header/ui_tape_header.tscn" id="header"]
+[ext_resource type="PackedScene" path="res://components/ui/bottom_navigation/ui_bottom_navigation.tscn" id="bottom_nav"]
+[ext_resource type="PackedScene" path="res://components/ui/routing_page/ui_routing_page.tscn" id="routing"]
+[ext_resource type="PackedScene" path="res://components/ui/alert/ui_alert.tscn" id="alert"]
+[ext_resource type="Script" path="res://components/ui/industrial_toggle/ui_industrial_toggle.gd" id="toggle"]
+[ext_resource type="Texture2D" path="res://assets/ui/journal/copy.png" id="copy_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/journal/save.png" id="save_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/journal/clear.png" id="clear_icon"]
+
+[node name="AppShell" type="CanvasLayer"]
+script = ExtResource("script")
+
+[node name="Root" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_type_variation = &"AppPanel"
+
+[node name="Background" type="ColorRect" parent="Root"]
+layout_mode = 2
+mouse_filter = 2
+material = ExtResource("grid")
+
+[node name="Layout" type="HBoxContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Sidebar" parent="Root/Layout" instance=ExtResource("panel")]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(220, 0)
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Sidebar"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="HomeNav" type="Button" parent="Root/Layout/Sidebar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"NavButton"
+toggle_mode = true
+button_pressed = true
+button_group = ExtResource("navigation")
+text = "Главная"
+alignment = 0
+
+[node name="ProfilesNav" type="Button" parent="Root/Layout/Sidebar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"NavButton"
+toggle_mode = true
+button_group = ExtResource("navigation")
+text = "Профили"
+alignment = 0
+
+[node name="SettingsNav" type="Button" parent="Root/Layout/Sidebar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"NavButton"
+toggle_mode = true
+button_group = ExtResource("navigation")
+text = "Настройки"
+alignment = 0
+
+[node name="LogsNav" type="Button" parent="Root/Layout/Sidebar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"NavButton"
+toggle_mode = true
+button_group = ExtResource("navigation")
+text = "Логи"
+alignment = 0
+
+[node name="AboutNav" type="Button" parent="Root/Layout/Sidebar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"NavButton"
+toggle_mode = true
+button_group = ExtResource("navigation")
+text = "О программе"
+alignment = 0
+
+[node name="Spacer" type="Control" parent="Root/Layout/Sidebar/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Workspace" type="VBoxContainer" parent="Root/Layout"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="AlertPlacement" type="MarginContainer" parent="Root/Layout/Workspace"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_right = 30
+
+[node name="Alert" parent="Root/Layout/Workspace/AlertPlacement" instance=ExtResource("alert")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Content" type="ScrollContainer" parent="Root/Layout/Workspace"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 4
+follow_focus = true
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Workspace/Content"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="Pages" type="TabContainer" parent="Root/Layout/Workspace/Content/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+tabs_visible = false
+all_tabs_in_front = false
+use_hidden_tabs_for_min_size = false
+theme_override_styles/panel = null
+
+[node name="Home" type="MarginContainer" parent="Root/Layout/Workspace/Content/Column/Pages"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Home"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="ProfileSelection" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column" instance=ExtResource("panel")]
+unique_name_in_owner = true
+layout_mode = 2
+content_padding = Vector4(8, 8, 8, 8)
+
+[node name="PickerCenter" type="HBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/ProfileSelection"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ProfilePicker" type="OptionButton" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/ProfileSelection/PickerCenter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+fit_to_longest_item = false
+text_overrun_behavior = 3
+
+[node name="AddProfile" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/ProfileSelection/PickerCenter"]
+unique_name_in_owner = true
+mouse_filter = 1
+layout_mode = 2
+custom_minimum_size = Vector2(44, 44)
+text = "+"
+tooltip_text = "Добавить профиль"
+
+[node name="HomeGrid" type="BoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+vertical = true
+
+[node name="Actuator" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid" instance=ExtResource("panel")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 1
+
+[node name="ActuatorColumn" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/Actuator"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 18
+alignment = 0
+
+[node name="MainMascot" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/Actuator/ActuatorColumn" instance=ExtResource("mascot")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PowerCenter" type="CenterContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/Actuator/ActuatorColumn"]
+layout_mode = 2
+
+[node name="Power" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/Actuator/ActuatorColumn/PowerCenter"]
+unique_name_in_owner = true
+mouse_filter = 1
+custom_minimum_size = Vector2(240, 84)
+layout_mode = 2
+theme_type_variation = &"PowerButton"
+toggle_mode = true
+text = "Подключить"
+tooltip_text = "Подключить VPN"
+
+[node name="SessionPanel" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid" instance=ExtResource("panel")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 1
+caption = "СЕАНС"
+
+[node name="SessionBody" type="BoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/SessionPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 24
+vertical = true
+
+[node name="SessionStatus" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/SessionPanel/SessionBody"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Status" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/SessionPanel/SessionBody/SessionStatus"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "Добавьте профиль"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Detail" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/SessionPanel/SessionBody/SessionStatus"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Muted"
+text = "Импортируйте конфигурацию, чтобы подключиться"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="TrafficMetrics" type="GridContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/SessionPanel/SessionBody"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.5
+columns = 3
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
+
+[node name="Rates" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/SessionPanel/SessionBody/TrafficMetrics"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Totals" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/SessionPanel/SessionBody/TrafficMetrics"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 1
+theme_type_variation = &"Muted"
+autowrap_mode = 3
+
+[node name="SessionTime" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/SessionPanel/SessionBody/TrafficMetrics"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 1
+theme_type_variation = &"Muted"
+autowrap_mode = 3
+
+[node name="Profiles" parent="Root/Layout/Workspace/Content/Column/Pages" instance=ExtResource("panel")]
+layout_mode = 2
+caption = "ПРОФИЛИ"
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Profiles"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="ProfilesEmpty" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/Profiles/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Muted"
+text = "Пока нет профилей. Добавьте JSON-конфигурацию."
+autowrap_mode = 3
+
+[node name="Scroll" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Profiles/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ProfileRows" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Profiles/Column/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 7
+
+[node name="ProfilesImport" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Profiles/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "+  Добавить профиль"
+
+[node name="Settings" type="MarginContainer" parent="Root/Layout/Workspace/Content/Column/Pages"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Settings"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 20
+
+[node name="SettingsSections" parent="Root/Layout/Workspace/Content/Column/Pages/Settings/Column" instance=ExtResource("panel")]
+unique_name_in_owner = true
+layout_mode = 2
+caption = "РАЗДЕЛЫ"
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Settings/Column/SettingsSections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SectionAppearance" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Settings/Column/SettingsSections/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Внешний вид"
+
+[node name="SectionProfiles" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Settings/Column/SettingsSections/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Профили"
+
+[node name="SectionRouting" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Settings/Column/SettingsSections/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 1
+text = "Маршрутизация"
+
+[node name="SectionLogs" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Settings/Column/SettingsSections/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Журнал"
+
+[node name="SectionAbout" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Settings/Column/SettingsSections/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "О программе"
+
+[node name="Logs" parent="Root/Layout/Workspace/Content/Column/Pages" instance=ExtResource("panel")]
+layout_mode = 2
+caption = "ЖУРНАЛ"
+
+[node name="Scroll" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Logs"]
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="Toolbar" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SearchRow" type="HBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LogSearch" type="LineEdit" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/SearchRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 44)
+placeholder_text = "Поиск в логах"
+
+[node name="LogCopy" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/SearchRow"]
+unique_name_in_owner = true
+mouse_filter = 1
+layout_mode = 2
+custom_minimum_size = Vector2(44, 44)
+theme_type_variation = &"IconButton"
+icon = ExtResource("copy_icon")
+icon_alignment = 1
+expand_icon = true
+icon_max_width = 28
+tooltip_text = "Копировать журнал"
+accessibility_name = "Копировать журнал"
+
+[node name="LogExport" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/SearchRow"]
+unique_name_in_owner = true
+mouse_filter = 1
+layout_mode = 2
+custom_minimum_size = Vector2(44, 44)
+theme_type_variation = &"IconButton"
+icon = ExtResource("save_icon")
+icon_alignment = 1
+expand_icon = true
+icon_max_width = 28
+tooltip_text = "Сохранить журнал"
+accessibility_name = "Сохранить журнал"
+
+[node name="LogClear" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/SearchRow"]
+unique_name_in_owner = true
+mouse_filter = 1
+layout_mode = 2
+custom_minimum_size = Vector2(44, 44)
+theme_type_variation = &"IconButton"
+icon = ExtResource("clear_icon")
+icon_alignment = 1
+expand_icon = true
+icon_max_width = 28
+tooltip_text = "Очистить журнал"
+accessibility_name = "Очистить журнал"
+
+[node name="Filters" type="HFlowContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="LogSourceFilter" type="OptionButton" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/Filters"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Источник журнала"
+
+[node name="LogFollow" type="CheckButton" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar"]
+unique_name_in_owner = true
+mouse_filter = 1
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+button_pressed = true
+text = "Автопрокрутка"
+tooltip_text = "Следовать за новыми записями. Ручная прокрутка отключает слежение."
+script = ExtResource("toggle")
+
+[node name="LogText" type="RichTextLabel" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 140)
+size_flags_vertical = 3
+selection_enabled = true
+fit_content = true
+scroll_active = false
+
+[node name="About" parent="Root/Layout/Workspace/Content/Column/Pages" instance=ExtResource("panel")]
+layout_mode = 2
+caption = "О ПРОГРАММЕ"
+
+[node name="Scroll" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/About"]
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/About/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 20
+
+[node name="AboutVersion" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/About/Scroll/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Description" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/About/Scroll/Column"]
+layout_mode = 2
+autowrap_mode = 3
+text = "Ваш VPN. Ваш маршрут.\n\nОткрытый исходный код · AGPL-3.0-only\nНа основе проекта Николая Липатова и участников."
+
+[node name="Source" type="LinkButton" parent="Root/Layout/Workspace/Content/Column/Pages/About/Scroll/Column"]
+layout_mode = 2
+text = "Исходный код и лицензия ↗"
+uri = "https://github.com/jsCommander/TunGo"
+
+[node name="AppearancePage" type="MarginContainer" parent="Root/Layout/Workspace/Content/Column/Pages"]
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/AppearancePage"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 20
+
+[node name="AppearanceBack" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/AppearancePage/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 1
+text = "‹ Настройки"
+
+[node name="Appearance" parent="Root/Layout/Workspace/Content/Column/Pages/AppearancePage/Column" instance=ExtResource("panel")]
+unique_name_in_owner = true
+layout_mode = 2
+caption = "ВНЕШНИЙ ВИД"
+
+[node name="Column" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/AppearancePage/Column/Appearance"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Row" type="GridContainer" parent="Root/Layout/Workspace/Content/Column/Pages/AppearancePage/Column/Appearance/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 18
+theme_override_constants/v_separation = 12
+
+[node name="Labels" type="VBoxContainer" parent="Root/Layout/Workspace/Content/Column/Pages/AppearancePage/Column/Appearance/Column/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Title" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/AppearancePage/Column/Appearance/Column/Row/Labels"]
+layout_mode = 2
+text = "Тема оформления"
+
+[node name="Description" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/AppearancePage/Column/Appearance/Column/Row/Labels"]
+layout_mode = 2
+theme_type_variation = &"Muted"
+theme_override_font_sizes/font_size = 12
+text = "Системная — как на устройстве"
+autowrap_mode = 3
+
+[node name="ThemePicker" type="OptionButton" parent="Root/Layout/Workspace/Content/Column/Pages/AppearancePage/Column/Appearance/Column/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(170, 0)
+
+[node name="RoutingPage" parent="Root/Layout/Workspace/Content/Column/Pages" instance=ExtResource("routing")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BottomNavigation" parent="." instance=ExtResource("bottom_nav")]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -88.0
+offset_right = -20.0
+offset_bottom = -16.0
+
+[node name="WindowHeader" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 96.0
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 12
+mouse_filter = 2
+
+[node name="TapeHeader" parent="WindowHeader" instance=ExtResource("header")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ExportLogsDialog" type="FileDialog" parent="."]
+unique_name_in_owner = true
+title = "Экспорт безопасных логов"
+size = Vector2i(800, 500)
+file_mode = 4
+access = 2
+use_native_dialog = true
+filters = PackedStringArray("*.log ; Файл журнала")
+current_file = "TunGo.log"

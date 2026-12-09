@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+umask 077
+work=$(mktemp -d "${TMPDIR:-/tmp}/tungo-setup.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+tail -n +@ARCHIVE_LINE@ "$0" > "$work/payload.tar.gz"
+printf '%s  %s\n' '@SHA256@' "$work/payload.tar.gz" | sha256sum -c -
+tar -xzf "$work/payload.tar.gz" -C "$work"
+FONTCONFIG_FILE="$work/fonts.conf"
+FONTCONFIG_PATH="$work"
+export FONTCONFIG_FILE FONTCONFIG_PATH
+umask 022
+"$work/TunGoSetup" "$@"
+exit 0

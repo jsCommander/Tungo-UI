@@ -1,0 +1,37 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://components/ui/alert/ui_alert.gd" id="script"]
+
+[node name="Alert" type="PanelContainer"]
+visible = false
+theme_type_variation = &"AlertInfo"
+script = ExtResource("script")
+
+[node name="Row" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Indicator" type="Label" parent="Row"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(18, 0)
+theme_override_font_sizes/font_size = 22
+text = "i"
+horizontal_alignment = 1
+mouse_filter = 1
+
+[node name="Message" type="Label" parent="Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+
+[node name="Dismiss" type="Button" parent="Row"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(44, 44)
+size_flags_vertical = 4
+text = "×"
+tooltip_text = "Закрыть уведомление"
+accessibility_name = "Закрыть уведомление"
+flat = true

@@ -1,0 +1,36 @@
+{
+  "generator": "scripts/art/openai_image.py",
+  "model": "gpt-image-2.6-sunburst",
+  "source_sha256": {
+    "frog-emotions-layer-ready.png": "6663d7ddbda2585dcbcd6711206b685a391292f82a0332a9338494b4c7131e81",
+    "symbols-sheet.png": "c48faa0aecae3257098d4270488682b2004e43064ad5260a87e68979a442b00b",
+    "red-corrections-sheet.png": "36a66b43af6eee795d5368c9e64ad7afec0606c9248763483b6ed03f9d78b951"
+  },
+  "preparation": "Alpha halo removal, uniform fit to shared 512x416 frame, eye-color masks; no pupils painted into body sprites.",
+  "eye_rects": {
+    "chill_left": [
+      131,
+      140,
+      130,
+      57
+    ],
+    "chill_right": [
+      279,
+      134,
+      127,
+      52
+    ],
+    "grumpy_left": [
+      128,
+      156,
+      124,
+      50
+    ],
+    "grumpy_right": [
+      293,
+      129,
+      117,
+      61
+    ]
+  }
+}

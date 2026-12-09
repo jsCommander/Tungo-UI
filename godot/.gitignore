@@ -1,0 +1,24 @@
+# Godot 4+ specific ignores
+.godot/
+releases
+/temp/
+/addons/tungo/*.aar
+/assets/generated/
+
+.DS_Store
+*.kra~
+/audio_review/
+/.vscode/
+
+# Local credentials (the art CLI reads OPENAI_API_KEY from the environment).
+.env
+.env.*
+
+# Private signing material must never enter source control.
+*.keystore
+*.jks
+*.p12
+*.pfx
+
+# Python checks and tools.
+__pycache__/

@@ -1,0 +1,125 @@
+class_name VpnPlatformHost extends RefCounted
+
+# --- Signals ---
+
+signal permission_result(profile_id: String, granted: bool)
+signal apps_received(apps: Array[RoutingApp], message: String)
+signal logs_exported(message: String, kind: Constants.AlertKind)
+
+# --- State ---
+
+var _runtime: String = ""
+var _android: Object
+var _executable: String = ""
+var _fixture: String = ""
+var _pid: int = -1
+var _test_routing: bool = false
+
+# --- Public ---
+
+func configure(executable: String, fixture: String, test_routing: bool = false) -> void:
+	assert(not test_routing or (OS.get_cmdline_user_args().has("--test-profile") and not fixture.is_empty()), "Routing fixtures require an isolated test profile")
+	_executable = executable
+	_fixture = fixture
+	_test_routing = test_routing
+	if OS.has_feature("android"):
+		if Engine.has_singleton("TunGoPlatform"):
+			_android = Engine.get_singleton("TunGoPlatform")
+			_android.connect("vpn_permission", _on_permission_result)
+			_android.connect("apps_received", _on_apps_received)
+			_android.connect("logs_exported", _on_logs_exported)
+			_android.call("start_backend")
+		return
+	_runtime = fixture.path_join("runtime") if not fixture.is_empty() else OS.get_cache_dir().path_join("TunGo/control")
+
+
+func connection() -> Dictionary:
+	var content: String = ""
+	if _android != null:
+		content = String(_android.call("get_connection"))
+	elif not _runtime.is_empty():
+		var file: FileAccess = FileAccess.open(_runtime.path_join("runtime.json"), FileAccess.READ)
+		if file != null:
+			content = file.get_as_text()
+	if content.is_empty():
+		return {}
+	var data: Variant = JSON.parse_string(content)
+	if data is Dictionary and data.get("api_version") == 1 and data.get("endpoint") is String and data.get("token") is String:
+		var endpoint: String = data["endpoint"]
+		if endpoint.begins_with("ws://127.0.0.1:") and endpoint.ends_with("/control") and String(data["token"]).length() == 64:
+			return data
+	return {}
+
+
+func ensure_started() -> bool:
+	if _android != null:
+		_android.call("start_backend")
+		return true
+	if _pid > 0 and OS.is_process_running(_pid):
+		return true
+	if _executable.is_empty() or not FileAccess.file_exists(_executable):
+		return false
+	var tunnel: String = _executable.get_base_dir().path_join("tungo-tunnel.exe" if OS.has_feature("windows") else "tungo-tunnel")
+	if OS.has_feature("linux") and not OS.has_feature("android") and FileAccess.file_exists("/usr/local/lib/tungo/tungo-tunnel"):
+		tunnel = "/usr/local/lib/tungo/tungo-tunnel"
+	var arguments: PackedStringArray = ["--runtime", _runtime, "--tunnel", tunnel]
+	if not _fixture.is_empty():
+		arguments.append_array(["--test-profile", "--profiles", _fixture.path_join("profiles")])
+		if _test_routing:
+			arguments.append("--test-app-routing")
+	_pid = OS.create_process(_executable, arguments, false)
+	return _pid > 0
+
+
+func prepare_connect(profile_id: String) -> bool:
+	if _android == null:
+		return true
+	return bool(_android.call("prepare_connect", profile_id))
+
+
+func display_scale() -> float:
+	return float(_android.call("get_density")) if _android != null else 1.0
+
+
+func request_apps() -> void:
+	if _android != null:
+		_android.call("request_apps")
+	else:
+		apps_received.emit([], "Выбор приложений доступен только на Android.")
+
+
+func export_logs(content: String) -> void:
+	if _android != null:
+		_android.call("export_logs", content)
+	else:
+		logs_exported.emit("Системное сохранение журнала недоступно.", Constants.AlertKind.ERROR)
+
+
+func close() -> void:
+	if _android != null:
+		_android.call("detach_ui")
+		_android.disconnect("vpn_permission", _on_permission_result)
+		_android.disconnect("apps_received", _on_apps_received)
+		_android.disconnect("logs_exported", _on_logs_exported)
+		_android = null
+
+# --- Handlers ---
+
+func _on_logs_exported(message: String, success: bool) -> void:
+	logs_exported.emit(message, Constants.AlertKind.SUCCESS if success else Constants.AlertKind.ERROR)
+
+
+func _on_permission_result(profile_id: String, granted: bool) -> void:
+	permission_result.emit(profile_id, granted)
+
+
+func _on_apps_received(payload: String) -> void:
+	var data: Variant = JSON.parse_string(payload)
+	var apps: Array[RoutingApp] = []
+	if not data is Dictionary or not data.get("apps") is Array or not data.get("error") is String:
+		apps_received.emit(apps, "Не удалось прочитать список приложений Android.")
+		return
+	for entry: Dictionary in data["apps"]:
+		apps.append(RoutingApp.from_wire(entry, true))
+	apps.sort_custom(func(left: RoutingApp, right: RoutingApp) -> bool: return left.name.naturalnocasecmp_to(right.name) < 0)
+	apps_received.emit(apps, String(data["error"]))

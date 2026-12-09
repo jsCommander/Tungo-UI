@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://components/ui/mascot_stage/ui_mascot_stage.gd" id="script"]
+[ext_resource type="PackedScene" path="res://components/ui/mascot/ui_frog_mascot.tscn" id="mascot"]
+
+[node name="MascotStage" type="Control"]
+custom_minimum_size = Vector2(128, 104)
+size_flags_vertical = 0
+mouse_filter = 2
+script = ExtResource("script")
+
+[node name="Mascot" parent="." instance=ExtResource("mascot")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 104)
+layout_mode = 0

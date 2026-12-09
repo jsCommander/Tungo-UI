@@ -1,0 +1,42 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://components/ui/mascot/ui_frog_mood_effects.gd" id="script"]
+
+[node name="FrogMoodEffects" type="Node2D"]
+script = ExtResource("script")
+
+[node name="First" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Second" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Third" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Fourth" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Fifth" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Sixth" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Seventh" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Eighth" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Ninth" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Tenth" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Eleventh" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+
+[node name="Twelfth" type="Sprite2D" parent="."]
+unique_name_in_owner = true

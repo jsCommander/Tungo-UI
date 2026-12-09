@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="/translations">
+    <file alias="ifw_ru.qm">tungo_ru.qm</file>
+    <file alias="qt_ru.qm">tungo_ru.qm</file>
+  </qresource>
+</RCC>

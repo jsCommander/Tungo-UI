@@ -1,0 +1,27 @@
+[gd_scene load_steps=6 format=3]
+[ext_resource type="Script" path="res://components/ui/mascot/ui_frog_mascot.gd" id="script"]
+[ext_resource type="PackedScene" path="res://components/ui/mascot/ui_frog_eye.tscn" id="eye"]
+[ext_resource type="PackedScene" path="res://components/ui/mascot/ui_frog_mood_effects.tscn" id="effects"]
+[ext_resource type="Texture2D" path="res://assets/ui/mascot/rough/sleep.png" id="sleep"]
+[ext_resource type="Material" path="res://resources/themes/frog_palette.tres" id="palette"]
+[node name="FrogMascot" type="Control"]
+custom_minimum_size = Vector2(144, 118)
+mouse_filter = 1
+mouse_default_cursor_shape = 2
+focus_mode = 2
+script = ExtResource("script")
+[node name="Rig" type="Node2D" parent="."]
+unique_name_in_owner = true
+[node name="Artwork" type="Node2D" parent="Rig"]
+position = Vector2(-256, -416)
+[node name="Body" type="Sprite2D" parent="Rig/Artwork"]
+unique_name_in_owner = true
+centered = false
+texture = ExtResource("sleep")
+material = ExtResource("palette")
+[node name="LeftEye" parent="Rig/Artwork" instance=ExtResource("eye")]
+unique_name_in_owner = true
+[node name="RightEye" parent="Rig/Artwork" instance=ExtResource("eye")]
+unique_name_in_owner = true
+[node name="MoodEffects" parent="." instance=ExtResource("effects")]
+unique_name_in_owner = true

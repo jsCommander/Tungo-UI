@@ -1,0 +1,19 @@
+[gd_scene load_steps=5 format=3]
+[ext_resource type="Script" path="res://components/ui/mascot/ui_frog_eye.gd" id="script"]
+[ext_resource type="Shader" path="res://resources/themes/frog_pupil.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://assets/ui/mascot/pupil.png" id="pupil"]
+[sub_resource type="ShaderMaterial" id="material"]
+resource_local_to_scene = true
+shader = ExtResource("shader")
+[node name="FrogEye" type="Control"]
+mouse_filter = 2
+script = ExtResource("script")
+[node name="Pupil" type="TextureRect" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+expand_mode = 1
+texture = ExtResource("pupil")
+material = SubResource("material")

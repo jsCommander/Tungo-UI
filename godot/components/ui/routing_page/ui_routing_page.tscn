@@ -1,0 +1,150 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://components/ui/routing_page/ui_routing_page.gd" id="script"]
+[ext_resource type="PackedScene" path="res://components/ui/industrial_panel/ui_industrial_panel.tscn" id="panel"]
+[ext_resource type="Script" path="res://components/ui/industrial_toggle/ui_industrial_toggle.gd" id="toggle"]
+[ext_resource type="PackedScene" path="res://components/ui/alert/ui_alert.tscn" id="alert"]
+
+[node name="RoutingPage" type="VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 18
+script = ExtResource("script")
+
+[node name="Back" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 1
+text = "‹ Настройки"
+
+[node name="Feedback" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RoutingStatus" parent="Feedback" instance=ExtResource("alert")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ResetRouting" type="Button" parent="Feedback"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Сбросить правила"
+
+[node name="Overview" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="Overview"]
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "Маршрутизация"
+
+[node name="Preset" parent="Overview" instance=ExtResource("panel")]
+layout_mode = 2
+content_padding = Vector4(12, 12, 12, 12)
+
+[node name="Row" type="HBoxContainer" parent="Overview/Preset"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Labels" type="VBoxContainer" parent="Overview/Preset/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="Name" type="Label" parent="Overview/Preset/Row/Labels"]
+layout_mode = 2
+text = "Российские приложения"
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="Overview/Preset/Row/Labels"]
+layout_mode = 2
+theme_type_variation = &"Muted"
+theme_override_font_sizes/font_size = 12
+text = "Стандартный список без VPN"
+autowrap_mode = 3
+
+[node name="PresetToggle" type="CheckButton" parent="Overview/Preset/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(64, 44)
+size_flags_vertical = 4
+mouse_filter = 1
+accessibility_name = "Российские приложения без VPN"
+script = ExtResource("toggle")
+
+[node name="PersonalTitle" type="Label" parent="Overview"]
+layout_mode = 2
+text = "Свои приложения"
+
+[node name="ChooseApps" type="Button" parent="Overview"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Выбрать приложения"
+
+[node name="ListTools" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ListTitle" type="Label" parent="ListTools"]
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "Свои приложения"
+
+[node name="Hint" type="Label" parent="ListTools"]
+layout_mode = 2
+theme_type_variation = &"Muted"
+text = "Отмеченные приложения — без VPN."
+autowrap_mode = 3
+
+[node name="SearchRow" type="HBoxContainer" parent="ListTools"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Search" type="LineEdit" parent="ListTools/SearchRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Найти приложение"
+custom_minimum_size = Vector2(0, 44)
+
+[node name="ListActions" type="MenuButton" parent="ListTools/SearchRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(44, 44)
+theme_type_variation = &"CompactMenuButton"
+text = "..."
+flat = false
+tooltip_text = "Параметры списка"
+mouse_filter = 1
+
+[node name="CatalogFeedback" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CatalogStatus" parent="CatalogFeedback" instance=ExtResource("alert")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Refresh" type="Button" parent="CatalogFeedback"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Повторить"
+
+[node name="AppRows" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Empty" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"Muted"

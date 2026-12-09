@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://resources/status_duration.gdshader" id="shader"]
+
+[resource]
+resource_local_to_scene = true
+shader = ExtResource("shader")
+shader_parameter/progress = 1.0

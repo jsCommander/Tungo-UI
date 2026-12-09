@@ -1,0 +1,106 @@
+//go:build darwin || (linux && !android) || windows
+
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"net"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+
+	"tungo-app/vpn-backend/connection"
+	"tungo-app/vpn-backend/journal"
+	"tungo-app/vpn-backend/savedconfigs"
+	"tungo-app/vpn-backend/websocket"
+)
+
+type options struct {
+	runtimeRoot string
+	profiles    string
+	tunnel      string
+	test        bool
+	testRouting bool
+}
+
+func parseOptions(arguments []string) (options, error) {
+	var o options
+	flags := flag.NewFlagSet("tungo-backend", flag.ContinueOnError)
+	flags.StringVar(&o.runtimeRoot, "runtime", "", "")
+	flags.StringVar(&o.profiles, "profiles", "", "")
+	flags.StringVar(&o.tunnel, "tunnel", "", "")
+	flags.BoolVar(&o.test, "test-profile", false, "")
+	flags.BoolVar(&o.testRouting, "test-app-routing", false, "")
+	err := flags.Parse(arguments)
+	return o, err
+}
+
+// Only the isolated UI fixture may exercise Android routing without a device.
+// The control server still rejects real connect/apply_routing in test mode.
+type routingFixture struct{ connection.TunnelRunner }
+
+func (routingFixture) SupportsAppRouting() bool { return true }
+
+func serve(o options, session connection.TunnelRunner) error {
+	if o.runtimeRoot == "" || !filepath.IsAbs(o.runtimeRoot) {
+		return fmt.Errorf("absolute runtime path required")
+	}
+	if o.test != (o.profiles != "") {
+		return fmt.Errorf("test mode requires an isolated profiles directory")
+	}
+	if o.testRouting && !o.test {
+		return fmt.Errorf("test app routing requires an isolated test profile")
+	}
+	if err := os.MkdirAll(o.runtimeRoot, 0700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(o.runtimeRoot)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("invalid runtime directory")
+	}
+	if err = os.Chmod(o.runtimeRoot, 0700); err != nil {
+		return err
+	}
+	unlock, err := websocket.LockInstance(o.runtimeRoot)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	root := o.profiles
+	if root == "" {
+		base, e := os.UserConfigDir()
+		if e != nil {
+			return e
+		}
+		root = filepath.Join(base, "TunGo", "profiles")
+	}
+	store, err := savedconfigs.Open(root)
+	if err != nil {
+		return err
+	}
+	journal.SilenceCoreLogs()
+	if o.testRouting {
+		session = routingFixture{session}
+	}
+	s, err := websocket.New(store, session, o.test)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	cleanup, err := websocket.PublishConnection(o.runtimeRoot, s.Manifest(l))
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	return s.Serve(ctx, l)
+}

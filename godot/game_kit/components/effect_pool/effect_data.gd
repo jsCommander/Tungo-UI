@@ -1,0 +1,1 @@
+class_name EffectData extends RefCounted

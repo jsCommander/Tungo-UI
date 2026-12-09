@@ -1,0 +1,110 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://components/ui/import_dialog/ui_import_dialog.gd" id="script"]
+[ext_resource type="Script" path="res://components/ui/dialog_panel/ui_dialog_panel.gd" id="sizing"]
+
+[node name="ImportDialog" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("script")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+script = ExtResource("sizing")
+caption = "ДОБАВИТЬ ПРОФИЛЬ"
+custom_minimum_size = Vector2(620, 0)
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Center/Panel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="Center/Panel/Column"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Добавить профиль"
+
+[node name="Description" type="Label" parent="Center/Panel/Column"]
+layout_mode = 2
+theme_type_variation = &"Muted"
+text = "Выберите источник конфигурации"
+autowrap_mode = 3
+
+[node name="ProfileName" type="LineEdit" parent="Center/Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "Название профиля (необязательно)"
+max_length = 80
+
+[node name="Sources" type="HFlowContainer" parent="Center/Panel/Column"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Clipboard" type="Button" parent="Center/Panel/Column/Sources"]
+unique_name_in_owner = true
+mouse_filter = 1
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Буфер обмена"
+
+[node name="File" type="Button" parent="Center/Panel/Column/Sources"]
+unique_name_in_owner = true
+mouse_filter = 1
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Файл"
+
+[node name="Manual" type="Button" parent="Center/Panel/Column/Sources"]
+unique_name_in_owner = true
+mouse_filter = 1
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Вручную"
+
+[node name="Content" type="TextEdit" parent="Center/Panel/Column"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
+placeholder_text = "Вставьте JSON-конфигурацию TunGo"
+wrap_mode = 1
+
+[node name="Error" type="Label" parent="Center/Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Actions" type="HBoxContainer" parent="Center/Panel/Column"]
+layout_mode = 2
+alignment = 2
+
+[node name="Cancel" type="Button" parent="Center/Panel/Column/Actions"]
+unique_name_in_owner = true
+mouse_filter = 1
+layout_mode = 2
+text = "Отмена"
+
+[node name="Import" type="Button" parent="Center/Panel/Column/Actions"]
+unique_name_in_owner = true
+mouse_filter = 1
+visible = false
+layout_mode = 2
+text = "Импортировать"
+
+[node name="FilePicker" type="FileDialog" parent="."]
+unique_name_in_owner = true
+title = "Выберите конфигурацию TunGo"
+size = Vector2i(800, 500)
+file_mode = 0
+access = 2
+use_native_dialog = true
+filters = PackedStringArray("*.json ; Конфигурация TunGo")

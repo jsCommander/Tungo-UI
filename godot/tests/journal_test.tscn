@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+[ext_resource type="Script" path="res://tests/journal_test.gd" id="script"]
+[ext_resource type="PackedScene" path="res://tests/support/ui_fixture.tscn" id="fixture"]
+[node name="journal_test" type="Node"]
+script = ExtResource("script")
+[node name="Fixture" parent="." instance=ExtResource("fixture")]
+unique_name_in_owner = true

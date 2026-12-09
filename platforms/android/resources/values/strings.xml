@@ -1,0 +1,12 @@
+<resources>
+    <string name="vpn_title">TunGo VPN</string>
+    <string name="vpn_channel">VPN-подключение</string>
+    <string name="vpn_preparing">Подготовка VPN…</string>
+    <string name="vpn_connecting">Подключение к VPN…</string>
+    <string name="vpn_connected">VPN подключён</string>
+    <string name="vpn_reconnecting">Связь потеряна. Переподключение…</string>
+    <string name="vpn_disconnecting">Отключение VPN…</string>
+    <string name="vpn_disconnected">VPN отключён</string>
+    <string name="vpn_error">VPN остановлен с ошибкой. Подробнее — в приложении.</string>
+    <string name="vpn_disconnect">Отключить</string>
+</resources>

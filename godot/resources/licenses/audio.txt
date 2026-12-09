@@ -1,0 +1,10 @@
+Interface Sounds 1.0 — Kenney (2020)
+Source: https://kenney.nl/assets/interface-sounds
+Download: https://opengameart.org/content/interface-sounds
+Files: click_001.ogg, click_002.ogg, pluck_001.ogg, bong_001.ogg
+License: Creative Commons Zero (CC0 1.0 Universal)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Created/distributed by Kenney (www.kenney.nl).
+This content is free to use in personal, educational and commercial projects.
+Attribution is not required.
