@@ -101,7 +101,14 @@ def verify_mascot_assets(archive: Path) -> None:
         stems={path.name+"-" for path in (UI/"assets/ui/mascot").rglob("*.png")}
         packed={name for name in names if name.startswith("assets/.godot/imported/") and
                 any(Path(name).name.startswith(stem) for stem in stems)}
-        if packed!=textures:
+        # Tray icons share image basenames with the mascot. Their own remaps
+        # identify them as separate resources, not unused mascot textures.
+        extra=packed-textures
+        for path in names-expected:
+            if path.endswith(".import"):
+                references=re.findall(r'res://([^"\n]+\.ctex)',package.read(path).decode("utf-8"))
+                extra.difference_update("assets/"+reference for reference in references)
+        if textures-packed or extra:
             raise RuntimeError("Mascot APK contains missing or unused imported textures; nothing may be published.")
 
 def export_apk(args: argparse.Namespace, env: dict[str, str]) -> None:

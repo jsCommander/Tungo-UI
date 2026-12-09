@@ -15,15 +15,19 @@ class AndroidBuildContractTest(unittest.TestCase):
             "sleep","chill","grumpy","chill_left_mask","chill_right_mask","grumpy_left_mask","grumpy_right_mask"))
         paths.extend(f"emotions/{name}.png" for name in ("sleep_z","grumble_a","grumble_b"))
         for extra in ("", "assets/assets/ui/mascot/neutral.png.import",
-                      "assets/.godot/imported/happy.png-unused.ctex"):
+                      "assets/.godot/imported/happy.png-unused.ctex", "missing_active_texture"):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as work:
                 archive=Path(work)/"fixture.apk"
                 with ZipFile(archive,"w") as package:
                     for index,path in enumerate(paths):
                         texture=f".godot/imported/{Path(path).name}-fixture-{index}.ctex"
                         package.writestr("assets/assets/ui/mascot/"+path+".import",f'path="res://{texture}"\n')
-                        package.writestr("assets/"+texture,b"fixture")
-                    if extra:
+                        if extra!="missing_active_texture" or index!=0:
+                            package.writestr("assets/"+texture,b"fixture")
+                    tray=".godot/imported/sleep.png-tray.ctex"
+                    package.writestr("assets/assets/ui/tray/sleep.png.import",f'path="res://{tray}"\n')
+                    package.writestr("assets/"+tray,b"tray")
+                    if extra and extra!="missing_active_texture":
                         package.writestr(extra,b"unused")
                 if extra:
                     with self.assertRaises(RuntimeError):
