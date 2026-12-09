@@ -80,16 +80,18 @@ class FdroidPublishingTest(unittest.TestCase):
             godot.mkdir()
             (godot / "export_presets.cfg").write_text(PRESET)
             (godot / "project.godot").write_text('config/version="0.3.0"\n')
-            for name, content in (("globals/constants.gd", 'const VERSION: String = "0.3.0"\n'),
-                                  ("addons/tungo/plugin.cfg", 'version="0.3.0"\n')):
-                path = godot / name
+            for name, content in (("godot/globals/constants.gd", 'const VERSION: String = "0.3.0"\n'),
+                                  ("godot/addons/tungo/plugin.cfg", 'version="0.3.0"\n'),
+                                  ("vpn-backend/controllers/application.go", 'Version: "0.3.0",\n')):
+                path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content)
             with redirect_stdout(io.StringIO()):
                 version = publisher.reserve_android_version(root, PACKAGE, {})
             self.assertEqual(version, (401, "0.3.1"))
-            for name in ("export_presets.cfg", "project.godot", "globals/constants.gd", "addons/tungo/plugin.cfg"):
-                self.assertIn("0.3.1", (godot / name).read_text())
+            for name in ("godot/export_presets.cfg", "godot/project.godot", "godot/globals/constants.gd",
+                         "godot/addons/tungo/plugin.cfg", "vpn-backend/controllers/application.go"):
+                self.assertIn("0.3.1", (root / name).read_text())
 
     def test_catalog_config_contains_only_environment_references(self) -> None:
         with tempfile.TemporaryDirectory() as work:
