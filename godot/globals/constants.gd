@@ -12,7 +12,7 @@ enum AlertKind { INFO, SUCCESS, WARNING, ERROR }
 
 # --- Constants ---
 
-const VERSION: String = "0.3.9"
+const VERSION: String = "0.3.10"
 const UI_SCALES: Array[float] = [1.0, 1.25, 1.5]
 const PHONE_WIDTH: float = 600.0
 const DESKTOP_WIDTH: float = 1000.0

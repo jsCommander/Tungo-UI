@@ -74,7 +74,7 @@ func (c *Application) View() models.AppView {
 func (c *Application) viewLocked() models.AppView {
 	logs, revision, failure := c.journal.Snapshot()
 	return models.AppView{
-		Version: "0.3.9", Profiles: c.profiles.List(), Snapshot: c.connection.Snapshot(),
+		Version: "0.3.10", Profiles: c.profiles.List(), Snapshot: c.connection.Snapshot(),
 		Logs: logs, LogRevision: revision, JournalError: failure,
 		Routing: c.connection.RoutingView(), Settings: c.settings.Snapshot(),
 	}
