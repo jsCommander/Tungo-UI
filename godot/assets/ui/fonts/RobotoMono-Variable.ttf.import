@@ -3,12 +3,12 @@
 importer="font_data_dynamic"
 type="FontFile"
 uid="uid://bd5ixfnrp7pr4"
-path="res://.godot/imported/RobotoMono-Variable.ttf-dd06778368984d7ab957275cd66b1e29.fontdata"
+path="res://.godot/imported/RobotoMono-Variable.ttf-79d9d6796379849c8fc35e12cb818b4c.fontdata"
 
 [deps]
 
 source_file="res://assets/ui/fonts/RobotoMono-Variable.ttf"
-dest_files=["res://.godot/imported/RobotoMono-Variable.ttf-dd06778368984d7ab957275cd66b1e29.fontdata"]
+dest_files=["res://.godot/imported/RobotoMono-Variable.ttf-79d9d6796379849c8fc35e12cb818b4c.fontdata"]
 
 [params]
 

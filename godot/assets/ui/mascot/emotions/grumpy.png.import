@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cod7tyr2hyfh"
-path="res://.godot/imported/grumpy.png-ce208549386a9801a07a1f9bf2712bf6.ctex"
+path="res://.godot/imported/grumpy.png-40a31eaf13743497ebca8ab52e2b1024.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/ui/mascot/emotions/grumpy.png"
-dest_files=["res://.godot/imported/grumpy.png-ce208549386a9801a07a1f9bf2712bf6.ctex"]
+dest_files=["res://.godot/imported/grumpy.png-40a31eaf13743497ebca8ab52e2b1024.ctex"]
 
 [params]
 

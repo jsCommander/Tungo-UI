@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://p2ppxba2qgqa"
-path="res://.godot/imported/sleep_z.png-0a328438e4a758f47c9cf68e3ce3e847.ctex"
+path="res://.godot/imported/sleep_z.png-a28ee225490e580b8db8021d789a27c5.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/ui/mascot/emotions/sleep_z.png"
-dest_files=["res://.godot/imported/sleep_z.png-0a328438e4a758f47c9cf68e3ce3e847.ctex"]
+dest_files=["res://.godot/imported/sleep_z.png-a28ee225490e580b8db8021d789a27c5.ctex"]
 
 [params]
 

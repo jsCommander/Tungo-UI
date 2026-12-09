@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bxk1eh2m7ucmc"
-path="res://.godot/imported/grumpy_left_mask.png-7b595bde7c7f260f545e45b65a370862.ctex"
+path="res://.godot/imported/grumpy_left_mask.png-6d8192ec55398c9448518e4443d84732.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/ui/mascot/emotions/grumpy_left_mask.png"
-dest_files=["res://.godot/imported/grumpy_left_mask.png-7b595bde7c7f260f545e45b65a370862.ctex"]
+dest_files=["res://.godot/imported/grumpy_left_mask.png-6d8192ec55398c9448518e4443d84732.ctex"]
 
 [params]
 

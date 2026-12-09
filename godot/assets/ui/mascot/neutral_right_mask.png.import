@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://clg5c1eo64ih4"
-path="res://.godot/imported/neutral_right_mask.png-926e57489fa1e37d1b42000fa2c64675.ctex"
+path="res://.godot/imported/neutral_right_mask.png-3d982fecebaadcb5406993c27b8b6e24.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/ui/mascot/neutral_right_mask.png"
-dest_files=["res://.godot/imported/neutral_right_mask.png-926e57489fa1e37d1b42000fa2c64675.ctex"]
+dest_files=["res://.godot/imported/neutral_right_mask.png-3d982fecebaadcb5406993c27b8b6e24.ctex"]
 
 [params]
 

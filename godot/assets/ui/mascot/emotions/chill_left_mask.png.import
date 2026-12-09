@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://38usxwmobe0s"
-path="res://.godot/imported/chill_left_mask.png-ea7d301fe5387a61bce54dec065db612.ctex"
+path="res://.godot/imported/chill_left_mask.png-5efdbd521e3491751c24de9e2cdef518.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/ui/mascot/emotions/chill_left_mask.png"
-dest_files=["res://.godot/imported/chill_left_mask.png-ea7d301fe5387a61bce54dec065db612.ctex"]
+dest_files=["res://.godot/imported/chill_left_mask.png-5efdbd521e3491751c24de9e2cdef518.ctex"]
 
 [params]
 

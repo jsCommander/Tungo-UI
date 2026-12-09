@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cs8gayg56jfrn"
-path="res://.godot/imported/chill.png-c22bc4265040da902739da7c6e09d77c.ctex"
+path="res://.godot/imported/chill.png-c75d21e49f4cebf038aa23b3f5f87b3a.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/ui/mascot/emotions/chill.png"
-dest_files=["res://.godot/imported/chill.png-c22bc4265040da902739da7c6e09d77c.ctex"]
+dest_files=["res://.godot/imported/chill.png-c75d21e49f4cebf038aa23b3f5f87b3a.ctex"]
 
 [params]
 

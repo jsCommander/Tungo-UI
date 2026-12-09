@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdxsvgpkpcifk"
-path="res://.godot/imported/chill.png-7f8ab27f14342ef9ca6308ed6f687bc1.ctex"
+path="res://.godot/imported/chill.png-e28d69444cf87ade728f7c8b2d8af1d2.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/ui/mascot/rough/chill.png"
-dest_files=["res://.godot/imported/chill.png-7f8ab27f14342ef9ca6308ed6f687bc1.ctex"]
+dest_files=["res://.godot/imported/chill.png-e28d69444cf87ade728f7c8b2d8af1d2.ctex"]
 
 [params]
 
