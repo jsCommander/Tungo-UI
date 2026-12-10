@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -34,6 +35,8 @@ type VPNConnectionManager struct {
 	db             *database.Database
 	session        TunnelRunner
 	snapshot       models.VPNConnectionSnapshot
+	lastStats      models.VPNConnectionStats
+	lastStatsAt    time.Time
 	cancel         context.CancelFunc
 	done           chan struct{}
 	changed        func()
@@ -214,13 +217,39 @@ func (s *VPNConnectionManager) Close() {
 }
 
 func (s *VPNConnectionManager) setSnapshot(snapshot models.VPNConnectionSnapshot) {
-	previous := s.snapshot.State
+	previous := s.snapshot
 	s.snapshot = snapshot
-	if previous != snapshot.State {
+	if previous.State != snapshot.State {
 		if platform, ok := s.session.(sessionStateObserver); ok {
 			platform.SetState(string(snapshot.State))
 		}
+		entry := journal.NewEntry("debug", fmt.Sprintf("Статус VPN: %s → %s", previous.State, snapshot.State))
+		entry.Component, entry.SessionID = "STATUS", snapshot.SessionID
+		profileID := snapshot.ProfileID
+		if profileID == "" {
+			profileID = previous.ProfileID
+		}
+		entry.ProfileName = s.profileName(profileID)
+		s.journal.Append(entry)
 	}
+	if previous.SessionID != snapshot.SessionID {
+		s.lastStats, s.lastStatsAt = models.VPNConnectionStats{}, time.Time{}
+	}
+	finished := previous.State != snapshot.State && (snapshot.State == models.Disconnected || snapshot.State == models.ConnectionError)
+	s.logStats(snapshot, finished)
+}
+
+func (s *VPNConnectionManager) logStats(snapshot models.VPNConnectionSnapshot, finished bool) {
+	stats := snapshot.Stats
+	now := time.Now()
+	if snapshot.SessionID == "" || stats == s.lastStats || (!finished && now.Sub(s.lastStatsAt) < time.Second) {
+		return
+	}
+	s.lastStats, s.lastStatsAt = stats, now
+	entry := journal.NewEntry("debug", fmt.Sprintf("Статистика VPN: RX %d Б (%d Б/с), TX %d Б (%d Б/с), время %.1f с",
+		stats.RXBytes, stats.RXRate, stats.TXBytes, stats.TXRate, stats.Elapsed))
+	entry.Component, entry.SessionID = "STATS", snapshot.SessionID
+	s.journal.Append(entry)
 }
 
 func (s *VPNConnectionManager) setState(state models.VPNConnectionState) {

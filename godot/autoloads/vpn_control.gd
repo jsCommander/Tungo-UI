@@ -43,6 +43,7 @@ var _probe_at: int = 0
 var _socket: WebSocketPeer
 var _socket_at: int = 0
 var _socket_deadline: int = 0
+var _socket_warning: bool = false
 var _recovery_deadline: int = 0
 var _link_warning: bool = false
 var _instance: String = ""
@@ -330,9 +331,9 @@ func set_fixture_view(next: VpnView) -> void:
 
 # --- Private ---
 
-func _record_diagnostic(level: String, component: String, message: String) -> void:
-	var entry: JournalEntry = JournalEntry.local(Constants.JournalSource.IPC, level, component, message)
-	entry.event_code = "command_failed" if component == "COMMAND" else ("control_ready" if level == "INFO" else "control_unavailable")
+func _record_diagnostic(code: String, level: String, component: String, message: String) -> void:
+	var entry: JournalEntry = JournalEntry.local(Constants.JournalSource.UI, level, component, message)
+	entry.event_code = code
 	_append_local(entry)
 
 
@@ -417,7 +418,7 @@ func _complete_operation(response: VpnApiClient.Response) -> void:
 
 func _report_operation(message: String) -> void:
 	if not message.is_empty():
-		_record_diagnostic("WARN", "COMMAND", message)
+		_record_diagnostic("command_failed", "WARN", "COMMAND", "Команда интерфейса не выполнена или её результат неизвестен")
 	SB.operation_finished.emit(message)
 
 
@@ -457,7 +458,8 @@ func _probe() -> void:
 			_started = false
 			_report_link_failure("Не удалось запустить службу управления VPN. Проверьте комплектность сборки.")
 		return
-	if connection != _connection:
+	var new_connection: bool = connection != _connection
+	if new_connection:
 		_connection = connection
 		_api.set_connection(connection)
 		_close_subscription()
@@ -478,8 +480,8 @@ func _probe() -> void:
 	_api.set_synchronized(true)
 	_recovery_deadline = 0
 	_link_warning = false
-	if recovered:
-		_record_diagnostic("INFO", "TRANSPORT", "Локальный API управления VPN доступен")
+	if recovered or new_connection:
+		_record_diagnostic("control_ready", "INFO", "HTTP", "Состояние VPN получено через GET /state")
 	_apply_view(response.body, recovered or force)
 
 
@@ -487,7 +489,7 @@ func _subscribe() -> void:
 	_socket = _api.open_events()
 	_socket_deadline = Time.get_ticks_msec() + RECOVERY_MS
 	if _socket == null:
-		_close_subscription()
+		_subscription_failed()
 
 
 func _poll_subscription(now: int) -> void:
@@ -495,18 +497,29 @@ func _poll_subscription(now: int) -> void:
 		return
 	_socket.poll()
 	if _socket.get_ready_state() == WebSocketPeer.STATE_CLOSED or (_socket_deadline > 0 and now >= _socket_deadline):
-		_close_subscription()
+		_subscription_failed()
 		return
 	for _index: int in 64:
 		if _socket == null or _socket.get_available_packet_count() == 0:
 			return
 		var message: Variant = _api.read_event(_socket)
 		if not message is Dictionary or (not _is_snapshot(message) and (_socket_deadline > 0 or not message.get("stats") is Dictionary)):
-			_close_subscription()
+			_subscription_failed()
 			return
+		var first_message: bool = _socket_deadline > 0
 		_socket_deadline = 0
+		if first_message:
+			_socket_warning = false
+			_record_diagnostic("events_connected", "INFO", "WEBSOCKET", "Подписка на обновления VPN через WebSocket /events открыта")
 		if _connected:
 			_apply_view(message)
+
+
+func _subscription_failed() -> void:
+	_close_subscription()
+	if not _socket_warning:
+		_socket_warning = true
+		_record_diagnostic("events_unavailable", "WARN", "WEBSOCKET", "WebSocket /events недоступен. Состояние VPN проверяется через GET /state")
 
 
 func _close_subscription() -> void:
@@ -589,7 +602,7 @@ func _report_link_failure(message: String) -> void:
 	if _link_warning:
 		return
 	_link_warning = true
-	_record_diagnostic("WARN", "TRANSPORT", message)
+	_record_diagnostic("control_unavailable", "WARN", "HTTP", "Не удалось получить состояние VPN через GET /state")
 	_mark_view_unconfirmed(message)
 
 

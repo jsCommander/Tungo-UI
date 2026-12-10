@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdh"
 	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,13 +137,21 @@ func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 		t.Fatal("history did not confirm cleanup", err)
 	}
 	entries, _, failure := f.logs.Snapshot()
-	if failure != "" || len(entries) != 5 {
-		t.Fatal("repeated stop duplicated journal events")
+	if failure != "" || len(entries) != 10 {
+		t.Fatal("unexpected session journal entries", entries)
 	}
 	for _, entry := range entries[1:] {
-		if entry.ProfileName != p.Name || entry.SessionID != history[0].ID {
+		if entry.SessionID != history[0].ID || (entry.Component != "STATS" && entry.ProfileName != p.Name) {
 			t.Fatal("journal lost profile/session context")
 		}
+	}
+	status, err := f.logs.Query(models.JournalQuery{Component: "STATUS", Level: "debug"})
+	if err != nil || len(status.Entries) != 4 || status.Entries[0].Message != "Статус VPN: disconnecting → disconnected" {
+		t.Fatal("VPN transitions were not recorded", status, err)
+	}
+	stats, err := f.logs.Query(models.JournalQuery{Component: "STATS", Level: "debug"})
+	if err != nil || len(stats.Entries) != 1 || !strings.Contains(stats.Entries[0].Message, "RX 42 Б") {
+		t.Fatal("VPN counters were not recorded or repeated without changes", stats, err)
 	}
 }
 

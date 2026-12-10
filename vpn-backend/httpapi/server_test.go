@@ -154,9 +154,17 @@ func TestJournalDiagnosticsAreFilteredPagedAndExportedAcrossBackendRuns(t *testi
 	}
 	export := second.request(t, "GET", "/journal/export?level=DEBUG&component=HTTP&backend_run_id="+run+"&limit=1", nil)
 	text := string(export.Body)
-	if export.Status != 200 || strings.Count(text, "\n") != 2 || !strings.Contains(text, "[DEBUG] [SERVICE/HTTP") ||
+	if export.Status != 200 || strings.Count(text, "\n") != 2 || !strings.Contains(text, "[DEBUG] [HTTP ·") ||
 		!strings.Contains(text, "POST /connect") || strings.Contains(text, "private") {
 		t.Fatalf("export did not contain all safe matches: HTTP %d: %q", export.Status, text)
+	}
+	if response := second.request(t, "GET", "/state", nil); response.Status != 200 {
+		t.Fatal("state request failed", response.Status)
+	}
+	state := readPage(second, "/journal?component=HTTP&search="+url.QueryEscape("GET /state"))
+	if len(state.Entries) != 2 || !strings.Contains(state.Entries[0].Message, "HTTP 200") ||
+		state.Entries[0].RequestID == "" || state.Entries[0].RequestID != state.Entries[1].RequestID {
+		t.Fatal("background status request was not traced", state)
 	}
 }
 
@@ -289,7 +297,7 @@ func TestCoalescedEventsKeepLatestStateAndJournalRevision(t *testing.T) {
 		}
 		var view models.AppView
 		if err := json.Unmarshal(event["view"], &view); err != nil || view.Settings.ThemeMode != "dark" ||
-			view.JournalRevision != expected.View.JournalRevision || bytes.Contains(event["view"], []byte(`"journal_entries"`)) {
+			view.JournalRevision < expected.View.JournalRevision || bytes.Contains(event["view"], []byte(`"journal_entries"`)) {
 			t.Fatal("coalesced state lost an update or pushed log bodies", err)
 		}
 		break

@@ -89,7 +89,7 @@ func _run() -> void:
 			if not await story.until(func() -> bool: return story.shell.export_dialog.visible, "The journal export is loaded from the backend"):
 				return
 			await story.key(KEY_ENTER, story.shell.export_dialog)
-			tests.check(FileAccess.get_file_as_string(export_path).contains("[DEBUG] [SERVICE/HTTP"), "Export includes persisted HTTP diagnostics")
+			tests.check(FileAccess.get_file_as_string(export_path).contains("[DEBUG] [HTTP ·"), "Export includes persisted HTTP diagnostics")
 			await story.scroll_to_top(story.shell.page_scroll)
 			previous = _operations
 			await story.click(story.shell.log_clear)

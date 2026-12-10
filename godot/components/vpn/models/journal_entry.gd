@@ -48,7 +48,9 @@ static func local(origin: Constants.JournalSource, severity: String, part: Strin
 
 func line() -> String:
 	var context: String = Constants.JOURNAL_SOURCES[source]
-	if not component.is_empty():
+	if source == Constants.JournalSource.SERVICE and component == "HTTP":
+		context = component
+	elif not component.is_empty():
 		context += "/" + component
 	if not profile_name.is_empty():
 		context += " · " + profile_name

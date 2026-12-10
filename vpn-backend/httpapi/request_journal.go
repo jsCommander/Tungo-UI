@@ -12,11 +12,11 @@ import (
 func (s *Server) serveRoute(routes *http.ServeMux, w http.ResponseWriter, r *http.Request) {
 	_, pattern := routes.Handler(r)
 	switch pattern {
-	case "POST /profiles", "DELETE /profiles/{id}", "POST /connect", "POST /disconnect",
+	case "GET /state", "POST /profiles", "DELETE /profiles/{id}", "POST /connect", "POST /disconnect",
 		"PUT /settings", "PUT /routing", "POST /routing/apply", "POST /shutdown", "GET /sessions":
 	default:
-		// In particular, refreshing state or reading the journal must not create
-		// another journal update, and the WebSocket upgrade needs the raw writer.
+		// Journal reads and event batches must not create diagnostic updates.
+		// The WebSocket upgrade also needs the raw writer.
 		routes.ServeHTTP(w, r)
 		return
 	}

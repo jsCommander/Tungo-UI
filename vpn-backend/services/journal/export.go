@@ -15,7 +15,9 @@ func (j *Journal) Export(ctx context.Context, query models.JournalQuery, output 
 	clean := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
 	err := j.db.WalkJournal(ctx, query, func(entry models.JournalEntry) error {
 		component := entry.Source
-		if entry.Component != "" {
+		if entry.Source == "SERVICE" && entry.Component == "HTTP" {
+			component = entry.Component
+		} else if entry.Component != "" {
 			component += "/" + entry.Component
 		}
 		if entry.ProfileName != "" {
