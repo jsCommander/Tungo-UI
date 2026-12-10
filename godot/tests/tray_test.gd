@@ -80,8 +80,7 @@ func _run() -> void:
 
 
 func _present() -> void:
-	VPN.view = story.view
-	SB.vpn_changed.emit(story.view)
+	VpnControl.set_fixture_view(story.view)
 	await story.frames()
 
 

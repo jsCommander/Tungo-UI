@@ -1,26 +1,17 @@
-class_name AppShell extends CanvasLayer
+class_name AppView extends CanvasLayer
 
 # --- Constants ---
 
 const PROFILE_ROW: PackedScene = preload("res://components/ui/profile_row/ui_profile_row.tscn")
-
-# --- Signals ---
-
-signal import_requested
-signal connection_requested(profile_id: String)
-signal disconnection_requested
-signal profile_delete_requested(profile_id: String)
-signal logs_clear_requested
-signal logs_export_requested(content: String)
-signal journal_requested(query: JournalQuery)
-signal journal_export_requested(query: JournalQuery)
-signal mascot_petted
-signal routing_requested(settings: AppRoutingSettings, reset: bool)
-signal app_catalog_requested
+const IMPORT_DIALOG: PackedScene = preload("res://components/ui/import_dialog/ui_import_dialog.tscn")
+const CONFIRM_DIALOG: PackedScene = preload("res://components/ui/confirm_dialog/ui_confirm_dialog.tscn")
+const MASCOT_CLICK: AudioStream = preload("res://assets/audio/mascot/click_001.ogg")
 
 # --- @onready ---
 
 @onready var root: PanelContainer = %Root
+@onready var dialog_manager: DialogManager = %DialogManager
+@onready var audio: BaseAudioManager = %Audio
 @onready var tape_header: TapeHeader = %TapeHeader
 @onready var title_label: Label = tape_header.title_label
 @onready var window_header: MarginContainer = %WindowHeader
@@ -35,6 +26,7 @@ signal app_catalog_requested
 @onready var add_button: Button = %AddProfile
 @onready var profiles_import: Button = %ProfilesImport
 @onready var power: Button = %Power
+@onready var loading_label: Label = %LoadingLabel
 @onready var status_label: Label = %Status
 @onready var detail: Label = %Detail
 @onready var rates: Label = %Rates
@@ -95,7 +87,7 @@ signal app_catalog_requested
 var _view: VpnView = VpnView.new()
 var _signature: String = "initial"
 var _displayed_logs: Array[JournalEntry] = []
-var _local_logs: Array[JournalEntry] = []
+var _local_journal_entries: Array[JournalEntry] = []
 var _log_signature: String = ""
 var _navigation: Array[Button] = []
 var layout_mode: Constants.Layout = Constants.Layout.DESKTOP
@@ -138,6 +130,7 @@ func _input(event: InputEvent) -> void:
 
 func _ready() -> void:
 	_navigation = [nav_home, nav_profiles, nav_settings, nav_logs, nav_about]
+	get_window().go_back_requested.connect(_on_go_back_requested)
 	get_window().content_scale_size = Vector2i.ZERO
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_viewport().size_changed.connect(_on_viewport_resized)
@@ -150,8 +143,8 @@ func _ready() -> void:
 	section_profiles.pressed.connect(show_page.bind(Constants.Page.PROFILES))
 	section_routing.pressed.connect(show_page.bind(Constants.Page.ROUTING))
 	routing_page.back_requested.connect(show_page.bind(Constants.Page.SETTINGS))
-	routing_page.settings_requested.connect(func(settings: AppRoutingSettings, reset: bool) -> void: routing_requested.emit(settings, reset))
-	routing_page.catalog_requested.connect(func() -> void: app_catalog_requested.emit())
+	routing_page.settings_requested.connect(SB.routing_requested.emit)
+	routing_page.catalog_requested.connect(SB.app_catalog_requested.emit)
 	routing_page.scroll_reset_requested.connect(_on_scroll_reset_requested)
 	section_logs.pressed.connect(show_page.bind(Constants.Page.LOGS))
 	section_about.pressed.connect(show_page.bind(Constants.Page.ABOUT))
@@ -195,12 +188,29 @@ func _ready() -> void:
 	export_dialog.file_selected.connect(_on_logs_file_selected)
 	export_dialog.canceled.connect(_on_logs_export_canceled)
 	about_version.text = "Версия " + Constants.VERSION
+	audio.register_sfx(0, MASCOT_CLICK)
+	SB.vpn_state_changed.connect(present)
+	SB.operation_finished.connect(show_notice)
+	SB.app_notice_requested.connect(show_notice)
+	SB.journal_local_entries_changed.connect(_on_journal_local_entries_changed)
+	SB.journal_save_finished.connect(finish_journal_save)
+	SB.journal_received.connect(present_journal)
+	SB.journal_query_failed.connect(finish_journal_query)
+	SB.journal_export_ready.connect(present_journal_export)
+	SB.app_catalog_changed.connect(_on_app_catalog_changed)
+	SB.routing_saved.connect(routing_page.finish_save)
+	SD.appearance_changed.connect(apply_appearance)
 	apply_appearance()
-	present(_view)
-	_on_viewport_resized()
+	present(VpnControl.view)
+	_on_journal_local_entries_changed()
+	_on_app_catalog_changed()
 
 
 # --- Handlers ---
+
+func _on_go_back_requested() -> void:
+	SB.app_close_requested.emit()
+
 
 func _on_viewport_resized() -> void:
 	var width: float = get_viewport().get_visible_rect().size.x
@@ -230,6 +240,7 @@ func _on_viewport_resized() -> void:
 func _on_actuator_resized() -> void:
 	var available: float = actuator.size.x - actuator.get_theme_stylebox("panel").get_minimum_size().x
 	power.custom_minimum_size = UiLayout.power_size(available)
+	loading_label.custom_minimum_size.y = power.custom_minimum_size.y
 	power.add_theme_font_size_override("font_size", UiLayout.power_font_size(available))
 	actuator_column.add_theme_constant_override("separation", UiLayout.actuator_gap(available))
 
@@ -246,7 +257,8 @@ func _on_appearance_resized() -> void:
 
 
 func _on_mascot_petted() -> void:
-	mascot_petted.emit()
+	if SD.mascot_sound:
+		audio.play_sfx(0, 0.03, 0.25)
 
 
 func _on_scroll_reset_requested() -> void:
@@ -258,17 +270,21 @@ func _on_page_selected(index: int) -> void:
 
 
 func _on_import_requested() -> void:
-	import_requested.emit()
+	SB.journal_ui_event.emit("PROFILES", "Открыта форма импорта")
+	set_modal_active(true)
+	await dialog_manager.open_dialog(IMPORT_DIALOG, {})
+	set_modal_active(false)
 
 
 func _on_power_pressed() -> void:
 	power.set_pressed_no_signal(_view.snapshot.state == Constants.ConnectionState.CONNECTED)
 	if _view.snapshot.is_active():
-		disconnection_requested.emit()
+		SB.disconnection_requested.emit()
 	elif _view.profiles.is_empty():
-		import_requested.emit()
+		_on_import_requested()
 	else:
-		connection_requested.emit(SD.selected_profile_id)
+		show_notice("")
+		SB.connection_requested.emit(SD.selected_profile_id)
 
 
 func _on_profile_selected(index: int) -> void:
@@ -284,11 +300,23 @@ func _on_row_selected(profile_id: String) -> void:
 
 
 func _on_profile_delete_requested(profile_id: String) -> void:
-	profile_delete_requested.emit(profile_id)
+	set_modal_active(true)
+	var result: Dictionary = await dialog_manager.open_dialog(CONFIRM_DIALOG, {})
+	set_modal_active(false)
+	if result.get("confirmed", false):
+		SB.profile_delete_requested.emit(profile_id)
+
+
+func _on_app_catalog_changed() -> void:
+	routing_page.present_catalog(VpnControl.apps, VpnControl.apps_received, VpnControl.apps_loading, VpnControl.apps_message)
+
+
+func _on_journal_local_entries_changed() -> void:
+	present_local_journal_entries(VpnControl.local_journal_entries)
 
 
 func _on_theme_selected(index: int) -> void:
-	SB.ui_event.emit("APPEARANCE", "Выбрана тема: " + theme_picker.get_item_text(index))
+	SB.journal_ui_event.emit("APPEARANCE", "Выбрана тема: " + theme_picker.get_item_text(index))
 	SD.set_theme_mode(index as Constants.ThemeMode)
 
 
@@ -348,19 +376,19 @@ func _on_log_export() -> void:
 	_exporting = true
 	log_export.disabled = true
 	if _view.synchronized and not _view.instance_id.is_empty():
-		journal_export_requested.emit(_journal_filters())
+		SB.journal_export_requested.emit(_journal_filters())
 	else:
 		present_journal_export(log_text.get_parsed_text(), "")
 
 
 func _on_log_clear() -> void:
-	logs_clear_requested.emit()
+	SB.journal_clear_requested.emit()
 
 
 func _on_logs_file_selected(path: String) -> void:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
-		finish_logs_export("Не удалось сохранить журнал в выбранный файл.")
+		finish_journal_save("Не удалось сохранить журнал в выбранный файл.")
 		return
 	file.store_string(_export_content)
 	file.flush()
@@ -369,11 +397,11 @@ func _on_logs_file_selected(path: String) -> void:
 	if written:
 		var saved: FileAccess = FileAccess.open(path, FileAccess.READ)
 		written = saved != null and saved.get_as_text() == _export_content
-	finish_logs_export("Журнал сохранён." if written else "Не удалось записать журнал полностью. Повторите сохранение.", Constants.AlertKind.SUCCESS if written else Constants.AlertKind.ERROR)
+	finish_journal_save("Журнал сохранён." if written else "Не удалось записать журнал полностью. Повторите сохранение.", Constants.AlertKind.SUCCESS if written else Constants.AlertKind.ERROR)
 
 
 func _on_logs_export_canceled() -> void:
-	finish_logs_export("")
+	finish_journal_save("")
 
 # --- Public ---
 
@@ -384,8 +412,9 @@ func apply_appearance() -> void:
 	alert.theme = root.theme
 	bottom_navigation.present(pages.current_tab as Constants.Page)
 	export_dialog.theme = root.theme
+	dialog_manager.dialog_root.theme = root.theme
 	theme_picker.select(SD.theme_mode)
-	var display_scale: float = SD.ui_scale * VPN.display_scale()
+	var display_scale: float = SD.ui_scale * VpnControl.display_scale()
 	get_window().content_scale_factor = display_scale
 	get_window().min_size = Vector2i(Vector2(320, 480) * display_scale)
 	_log_signature = ""
@@ -395,7 +424,7 @@ func apply_appearance() -> void:
 
 func show_page(page: Constants.Page) -> void:
 	if pages.current_tab != page:
-		SB.ui_event.emit("NAVIGATION", "Открыт раздел: " + Constants.PAGE_NAMES[page])
+		SB.journal_ui_event.emit("NAVIGATION", "Открыт раздел: " + Constants.PAGE_NAMES[page])
 		page_scroll.scroll_vertical = 0
 	pages.current_tab = page
 	var navigation_page: Constants.Page = Constants.Page.SETTINGS if page in [Constants.Page.APPEARANCE, Constants.Page.ROUTING] else page
@@ -423,7 +452,7 @@ func show_notice(message: String, kind: Constants.AlertKind = Constants.AlertKin
 	alert.present(message, kind)
 
 
-func finish_logs_export(message: String, kind: Constants.AlertKind = Constants.AlertKind.ERROR) -> void:
+func finish_journal_save(message: String, kind: Constants.AlertKind = Constants.AlertKind.ERROR) -> void:
 	_export_content = ""
 	_exporting = false
 	_update_export_button()
@@ -435,11 +464,11 @@ func present_journal_export(content: String, message: String) -> void:
 	if not _exporting:
 		return
 	if not message.is_empty():
-		finish_logs_export(message)
+		finish_journal_save(message)
 	elif content.is_empty():
-		finish_logs_export("Нет записей для сохранения.", Constants.AlertKind.WARNING)
+		finish_journal_save("Нет записей для сохранения.", Constants.AlertKind.WARNING)
 	elif OS.has_feature("android"):
-		logs_export_requested.emit(content)
+		SB.journal_save_requested.emit(content)
 	else:
 		_export_content = content
 		export_dialog.popup_centered()
@@ -491,13 +520,15 @@ func present(next: VpnView) -> void:
 	power.theme_type_variation = &"DisconnectButton" if snapshot.is_active() else &"PowerButton"
 	power.set_pressed_no_signal(snapshot.state == Constants.ConnectionState.CONNECTED)
 	add_button.visible = show_picker
-	mascot.present(snapshot.state)
+	var loading: bool = not next.received and not link_failed
+	var mascot_state: Constants.ConnectionState = Constants.ConnectionState.ERROR if link_failed and not next.received else snapshot.state
+	mascot.present(mascot_state, loading)
 	picker.visible = show_picker
-	status_label.text = VpnPresentation.status(snapshot, has_profiles) if next.received else "Связь с VPN-службой…"
-	if link_failed and next.received:
-		status_label.text = "Последний статус: " + status_label.text
+	status_label.text = VpnPresentation.status(next)
 	status_label.visible = true
-	power.text = VpnPresentation.action_text(snapshot, has_profiles) if next.received else "Подождите…"
+	power.visible = next.received
+	loading_label.visible = loading
+	power.text = VpnPresentation.action_text(snapshot, has_profiles)
 	power.tooltip_text = VpnPresentation.action_tooltip(snapshot)
 	detail.text = next.sync_message if link_failed else (VpnPresentation.detail(snapshot, has_profiles) if next.received else "")
 	detail.visible = not detail.text.is_empty()
@@ -507,8 +538,8 @@ func present(next: VpnView) -> void:
 	_refresh_journal()
 
 
-func present_local_logs(entries: Array[JournalEntry]) -> void:
-	_local_logs = entries.duplicate()
+func present_local_journal_entries(entries: Array[JournalEntry]) -> void:
+	_local_journal_entries = entries.duplicate()
 	_collect_logs()
 	_render_logs()
 
@@ -552,7 +583,7 @@ func _request_journal() -> void:
 	_journal_request_reset = _view.journal_reset
 	_journal_pending = true
 	_update_journal_buttons()
-	journal_requested.emit(query)
+	SB.journal_requested.emit(query)
 
 
 func _refresh_journal() -> void:
@@ -692,6 +723,6 @@ func _collect_logs() -> void:
 			persisted[entry.client_id] = true
 	if _journal_pages.back() != 0 or (_journal_query != null and _journal_entries.size() >= _journal_query.limit):
 		return
-	for entry: JournalEntry in _local_logs:
+	for entry: JournalEntry in _local_journal_entries:
 		if not entry.submitted and not persisted.has(entry.client_id):
 			_displayed_logs.append(entry)

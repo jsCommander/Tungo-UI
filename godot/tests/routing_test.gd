@@ -121,13 +121,13 @@ func _run() -> void:
 
 
 func _prepare_catalog() -> void:
-	VPN.apps = [
+	VpnControl.apps = [
 		RoutingApp.from_wire({"package_id": "ru.sberbankmobile", "name": "СберБанк Онлайн", "launchable": true}, true),
 		RoutingApp.from_wire({"package_id": "com.example.player", "name": "Мой плеер", "launchable": true}, true),
 		RoutingApp.from_wire({"package_id": "com.example.browser", "name": "Браузер", "launchable": true}, true),
 		RoutingApp.from_wire({"package_id": "com.example.system", "name": "Системный компонент", "launchable": false, "system": true}, true),
 	]
-	VPN.apps_received = true
+	VpnControl.apps_received = true
 
 
 func _present_android() -> void:

@@ -51,27 +51,27 @@ func _run() -> void:
 			if not await story.until(func() -> bool: return FileAccess.file_exists(_directory.path_join("runtime/tungo-instance-lock.json")), "The fixture publishes its native endpoint"):
 				return
 			await story.open(Vector2i(390, 844), 0, true)
-			SB.vpn_changed.connect(_on_view)
-			VPN.stopped.connect(func() -> void: _stopped = true)
+			SB.vpn_state_changed.connect(_on_view)
+			SB.vpn_stopped.connect(func() -> void: _stopped = true)
 			_started = true
-			VPN.start_backend(_launcher, _directory)
-			if not await story.until(func() -> bool: return VPN.view.synchronized, "The local HTTP API supplies the actual service state"):
+			VpnControl.start_backend(_launcher, _directory)
+			if not await story.until(func() -> bool: return VpnControl.view.synchronized, "The local HTTP API supplies the actual service state"):
 				return
 			var known_status: String = story.shell.status_label.text
 			tests.check(not _unexpected_warning and not story.shell.alert.visible, "Ordinary startup does not flash a service warning")
 			tests.check(DirAccess.rename_absolute(_launcher + ".bin", _launcher + ".offline") == OK, "Only this fixture's backend is temporarily made unavailable")
 			tests.check(OS.kill(pid) == OK, "The failure affects only the process this test started")
-			if not await story.until(func() -> bool: return not VPN.view.synchronized, "The client detects the closed real IPC channel"):
+			if not await story.until(func() -> bool: return not VpnControl.view.synchronized, "The client detects the closed real IPC channel"):
 				return
 			await get_tree().create_timer(0.25).timeout
 			tests.check(not _unexpected_warning and not story.shell.alert.visible and story.shell.status_label.text == known_status, "A fresh recovery attempt retains the known status silently")
 			_allow_warning = true
 			if not await story.until(func() -> bool: return story.shell.alert.visible, "The unavailable service eventually produces a real failure warning", 7.0):
 				return
-			tests.check(story.shell.alert.indicator.tooltip_text == "Предупреждение" and not VPN.view.sync_message.is_empty(), "An actual failed native probe reports its cause")
+			tests.check(story.shell.alert.indicator.tooltip_text == "Предупреждение" and not VpnControl.view.sync_message.is_empty(), "An actual failed native probe reports its cause")
 			await story.capture("native-service-unavailable")
 			tests.check(DirAccess.rename_absolute(_launcher + ".offline", _launcher + ".bin") == OK, "The fixture service becomes available again")
-			if not await story.until(func() -> bool: return VPN.view.synchronized, "A real replacement backend confirms its state", 7.0):
+			if not await story.until(func() -> bool: return VpnControl.view.synchronized, "A real replacement backend confirms its state", 7.0):
 				return
 			tests.check(not story.shell.alert.visible and story.shell.status_label.text == known_status and not story.shell.power.disabled, "Recovery clears the warning and restores normal controls")
 			tests.check(story.connections == 0 and story.disconnections == 0, "Service recovery never replays Connect or Disconnect")
@@ -85,21 +85,21 @@ func _cleanup() -> void:
 	if not _launcher.is_empty() and FileAccess.file_exists(_launcher + ".offline"):
 		DirAccess.rename_absolute(_launcher + ".offline", _launcher + ".bin")
 	if _started and not _stopped:
-		if not VPN.view.synchronized:
-			await story.until(func() -> bool: return VPN.view.synchronized, "The restored fixture can be shut down safely", 8.0)
-		if VPN.view.synchronized:
-			VPN.shutdown()
+		if not VpnControl.view.synchronized:
+			await story.until(func() -> bool: return VpnControl.view.synchronized, "The restored fixture can be shut down safely", 8.0)
+		if VpnControl.view.synchronized:
+			SB.vpn_shutdown_requested.emit()
 			await story.until(func() -> bool: return _stopped, "The fixture backend acknowledges shutdown")
 		else:
 			_stop_fixture_process()
-			VPN.detach_ui()
+			SB.vpn_detach_requested.emit()
 	elif not _started:
 		_stop_fixture_process()
-	if SB.vpn_changed.is_connected(_on_view):
-		SB.vpn_changed.disconnect(_on_view)
+	if SB.vpn_state_changed.is_connected(_on_view):
+		SB.vpn_state_changed.disconnect(_on_view)
 	await story.cleanup()
 	if not _directory.is_empty():
-		for relative: String in ["runtime/tungo-instance-lock.json", "runtime/control.lock", "data/tungo.db", "data/tungo.db-journal", "ui-view.cfg", "ui-view.cfg.tmp", "tungo-backend.pid", "tungo-backend.bin", "tungo-backend.offline", "tungo-backend", "data", "runtime", ""]:
+		for relative: String in ["runtime/tungo-instance-lock.json", "runtime/control.lock", "data/tungo.db", "data/tungo.db-journal", "tungo-backend.pid", "tungo-backend.bin", "tungo-backend.offline", "tungo-backend", "data", "runtime", ""]:
 			var path: String = _directory.path_join(relative)
 			if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
 				tests.check(DirAccess.remove_absolute(path) == OK, "Clean only this backend fixture's path")

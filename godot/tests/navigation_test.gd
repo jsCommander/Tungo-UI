@@ -19,14 +19,14 @@ func _run() -> void:
 			await story.open(Vector2i(390, 844), 0)
 			tests.check(story.shell.power.text == "Добавить профиль" and story.shell.status_label.text == "Добавьте профиль", "An empty store offers import, not a fictional server or connection")
 			await story.click(story.shell.power)
-			tests.check(story.app.dialog_manager.is_open, "The primary action opens profile import")
-			await story.click(story.app.dialog_manager.current_dialog.get_node("%Cancel") as Button)
-			tests.check(not story.app.dialog_manager.is_open and story.shell.power.text == "Добавить профиль" and story.connections == 0, "Cancel returns to the unchanged empty Home page")
+			tests.check(story.shell.dialog_manager.is_open, "The primary action opens profile import")
+			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Cancel") as Button)
+			tests.check(not story.shell.dialog_manager.is_open and story.shell.power.text == "Добавить профиль" and story.connections == 0, "Cancel returns to the unchanged empty Home page")
 		)
 
 		await tests.it("opens every phone section from Settings and returns Home", func() -> void:
 			await story.open()
-			var shell: AppShell = story.shell
+			var shell: AppView = story.shell
 			var navigation: BottomNavigation = shell.bottom_navigation
 			await story.click(navigation.settings_button)
 			tests.check(shell.settings_sections.is_visible_in_tree() and not shell.theme_picker.is_visible_in_tree(), "Settings show section links, not an inline theme form")
@@ -64,10 +64,10 @@ func _run() -> void:
 			await story.capture("appearance-dark")
 			await story.click(story.shell.nav_home)
 			await story.click(story.shell.add_button)
-			var name_field: LineEdit = story.app.dialog_manager.current_dialog.get_node("%ProfileName") as LineEdit
+			var name_field: LineEdit = story.shell.dialog_manager.current_dialog.get_node("%ProfileName") as LineEdit
 			tests.check(story.fits(name_field) and name_field.get_theme_color("font_color").get_luminance() > 0.6, "Subsequent dialogs remain readable in the chosen dark theme")
 			await story.key(KEY_ESCAPE)
-			tests.check(not story.app.dialog_manager.is_open and story.shell.picker.get_item_text(story.shell.picker.selected) == "Тестовый профиль 1" and story.connections == 0, "Theme changes and dialog navigation preserve the profile without requesting VPN")
+			tests.check(not story.shell.dialog_manager.is_open and story.shell.picker.get_item_text(story.shell.picker.selected) == "Тестовый профиль 1" and story.connections == 0, "Theme changes and dialog navigation preserve the profile without requesting VPN")
 		)
 	)
 	await tests.finish()

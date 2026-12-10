@@ -21,7 +21,7 @@ func _run() -> void:
 			for size: Vector2i in [Vector2i(320, 480), Vector2i(390, 844), Vector2i(768, 1024), Vector2i(1280, 800), Vector2i(320, 480)]:
 				get_window().size = size
 				await story.frames()
-				var shell: AppShell = story.shell
+				var shell: AppView = story.shell
 				tests.check(story.fits(shell.power) and story.fits(shell.mascot) and story.fits(shell.picker), "The frog, profile picker and Connect fit at %s" % size)
 				tests.check(story.fits(shell.bottom_navigation.home_button) or story.fits(shell.nav_home), "Home navigation remains reachable after resizing")
 				if shell.bottom_navigation.is_visible_in_tree():
@@ -118,26 +118,17 @@ func _run() -> void:
 			await story.capture("resumed-existing-session")
 		)
 
-		await tests.it("reopens with saved profiles and the known status without a warning before the service replies", func() -> void:
-			await story.open()
-			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
-			var directory: String = ProjectSettings.globalize_path("res://temp/ui-review/cache-reopen-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
-			var path: String = directory.path_join("view.cfg")
-			var cache: VpnViewCache = VpnViewCache.new(path)
-			if not tests.check(cache.write(story.view) == OK, "The last confirmed UI view can be saved in this fixture's directory"):
-				return
-			await story.cleanup()
-			VPN.view = cache.read()
+		await tests.it("shows loading instead of the connection button before the first service response", func() -> void:
 			await story.open(Vector2i(390, 844), 0, true)
-			tests.check(story.shell.picker.get_item_text(story.shell.picker.selected) == "Тестовый профиль 1" and story.shell.status_label.text == "Подключено" and not story.shell.alert.visible and not story.shell.detail.visible, "Reopening immediately shows the saved profile and previous state without a warning")
-			await story.click(story.shell.power)
-			tests.check(story.connections == 0 and story.disconnections == 0 and story.shell.power.disabled, "Quietly checking an old state cannot trigger a duplicate connection or a false disconnect")
-			await story.click(story.shell.bottom_navigation.settings_button)
-			await story.click(story.shell.bottom_navigation.home_button)
-			tests.check(story.shell.status_label.text == "Подключено" and not story.shell.alert.visible, "Navigation preserves the remembered connection without warning about a routine state check")
-			await story.capture("restored-before-service")
-			DirAccess.remove_absolute(path)
-			DirAccess.remove_absolute(directory)
+			tests.check(story.shell.status_label.text == "Связь с VPN-службой…" and not story.shell.alert.visible, "Home displays loading instead of a previous connection status")
+			tests.check(not story.shell.power.visible and not story.shell.picker.visible and story.shell.loading_label.visible and story.shell.loading_label.text == "Загрузка", "Loading appears as a label without VPN controls")
+			await story.capture("waiting-for-service")
+			var confirmed: VpnView = VpnView.new()
+			confirmed.received = true
+			confirmed.synchronized = true
+			VpnControl.set_fixture_view(confirmed)
+			await story.frames()
+			tests.check(story.shell.power.visible and story.shell.power.text == "Добавить профиль" and not story.shell.power.disabled and not story.shell.loading_label.visible, "The first confirmed status replaces loading with the profile action")
 		)
 
 		await tests.it("warns about the service only after a failed state check and clears the warning on recovery", func() -> void:

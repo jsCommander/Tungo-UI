@@ -24,7 +24,7 @@ func _run() -> void:
 	await tests.describe("Native application routing", func() -> void:
 		await tests.it("adds personal checkboxes independently of the Russian toggle and restores both through IPC", func() -> void:
 			_directory = ProjectSettings.globalize_path("res://temp/ui-review/routing-journey-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
-			VPN.apps = [
+			VpnControl.apps = [
 				RoutingApp.from_wire({"package_id": "ru.sberbankmobile", "name": "СберБанк Онлайн", "launchable": true}, true),
 				RoutingApp.from_wire({"package_id": "com.example.player", "name": "Мой плеер", "launchable": true}, true),
 				RoutingApp.from_wire({"package_id": "com.idamob.tinkoff.android", "name": "Т-Банк", "launchable": true}, true),
@@ -36,12 +36,12 @@ func _run() -> void:
 				RoutingApp.from_wire({"package_id": "ru.ozon.app.android", "name": "Ozon", "launchable": true}, true),
 				RoutingApp.from_wire({"package_id": "com.wildberries.ru", "name": "Wildberries", "launchable": true}, true),
 			]
-			VPN.apps_received = true
+			VpnControl.apps_received = true
 			await story.open(Vector2i(390, 844), 0)
-			VPN.stopped.connect(func() -> void: _stopped = true)
+			SB.vpn_stopped.connect(func() -> void: _stopped = true)
 			_started = true
-			VPN.start_backend(story.backend_executable(), _directory, true)
-			if not await story.until(func() -> bool: return VPN.view.synchronized and story.shell.section_routing.visible, "The isolated native backend advertises the Android routing contract"):
+			VpnControl.start_backend(story.backend_executable(), _directory, true)
+			if not await story.until(func() -> bool: return VpnControl.view.synchronized and story.shell.section_routing.visible, "The isolated native backend advertises the Android routing contract"):
 				return
 			await story.click(story.shell.bottom_navigation.settings_button)
 			await story.click(story.shell.section_routing)
@@ -113,12 +113,12 @@ func _run() -> void:
 
 func _cleanup() -> void:
 	if _started and not _stopped:
-		VPN.shutdown()
+		SB.vpn_shutdown_requested.emit()
 		await story.until(func() -> bool: return _stopped, "The routing fixture backend acknowledges shutdown")
 	await story.cleanup()
 	if not _directory.is_empty():
 		await story.until(func() -> bool: return not FileAccess.file_exists(_directory.path_join("runtime/tungo-instance-lock.json")), "The routing fixture releases its endpoint")
-		for path: String in ["data/tungo.db", "data/tungo.db-journal", "runtime/control.lock", "ui-view.cfg", "ui-view.cfg.tmp", "data", "runtime", ""]:
+		for path: String in ["data/tungo.db", "data/tungo.db-journal", "runtime/control.lock", "data", "runtime", ""]:
 			var target: String = _directory.path_join(path)
 			if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
 				tests.check(DirAccess.remove_absolute(target) == OK, "Clean this fixture's path: " + path)

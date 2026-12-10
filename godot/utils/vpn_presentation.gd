@@ -1,4 +1,4 @@
-class_name VpnPresentation extends RefCounted
+class_name VpnPresentation
 
 # --- Constants ---
 
@@ -6,8 +6,13 @@ const STATUS: Array[String] = ["Не подключено", "Подключен�
 
 # --- Public ---
 
-static func status(snapshot: ConnectionSnapshot, has_profiles: bool) -> String:
-	return STATUS[snapshot.state] if has_profiles else "Добавьте профиль"
+static func status(view: VpnView) -> String:
+	if not view.received:
+		return "Связь с VPN-службой…" if view.sync_message.is_empty() else "Нет связи с VPN-службой"
+	var current: String = STATUS[view.snapshot.state] if not view.profiles.is_empty() else "Добавьте профиль"
+	if not view.synchronized and not view.sync_message.is_empty():
+		return "Последний статус: " + current
+	return current
 
 
 static func detail(snapshot: ConnectionSnapshot, has_profiles: bool) -> String:

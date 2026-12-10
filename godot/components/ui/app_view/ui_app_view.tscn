@@ -1,6 +1,6 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=16 format=3]
 
-[ext_resource type="Script" path="res://components/ui/app_shell/ui_app_shell.gd" id="script"]
+[ext_resource type="Script" path="res://components/ui/app_view/ui_app_view.gd" id="script"]
 [ext_resource type="ButtonGroup" path="res://resources/themes/navigation.tres" id="navigation"]
 [ext_resource type="PackedScene" path="res://components/ui/mascot_stage/ui_mascot_stage.tscn" id="mascot"]
 [ext_resource type="Material" path="res://resources/themes/industrial_grid.tres" id="grid"]
@@ -13,9 +13,19 @@
 [ext_resource type="Texture2D" path="res://assets/ui/journal/copy.png" id="copy_icon"]
 [ext_resource type="Texture2D" path="res://assets/ui/journal/save.png" id="save_icon"]
 [ext_resource type="Texture2D" path="res://assets/ui/journal/clear.png" id="clear_icon"]
+[ext_resource type="PackedScene" path="res://game_kit/components/ui/dialog_manager/ui_dialog_manager.tscn" id="dialogs"]
+[ext_resource type="Script" path="res://game_kit/autoloads/audio_manager/base_audio_manager.gd" id="audio"]
 
-[node name="AppShell" type="CanvasLayer"]
+[node name="AppView" type="CanvasLayer"]
 script = ExtResource("script")
+
+[node name="DialogManager" parent="." instance=ExtResource("dialogs")]
+unique_name_in_owner = true
+
+[node name="Audio" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("audio")
+sfx_pool_size = 2
 
 [node name="Root" type="PanelContainer" parent="."]
 unique_name_in_owner = true
@@ -197,6 +207,7 @@ layout_mode = 2
 
 [node name="Power" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/Actuator/ActuatorColumn/PowerCenter"]
 unique_name_in_owner = true
+visible = false
 mouse_filter = 1
 custom_minimum_size = Vector2(240, 84)
 layout_mode = 2
@@ -204,6 +215,14 @@ theme_type_variation = &"PowerButton"
 toggle_mode = true
 text = "Подключить"
 tooltip_text = "Подключить VPN"
+
+[node name="LoadingLabel" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid/Actuator/ActuatorColumn/PowerCenter"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "Загрузка"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="SessionPanel" parent="Root/Layout/Workspace/Content/Column/Pages/Home/Column/HomeGrid" instance=ExtResource("panel")]
 unique_name_in_owner = true

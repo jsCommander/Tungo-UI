@@ -18,7 +18,7 @@ func _run() -> void:
 		await tests.it("returns Home and scrolls over panels, the frog and Connect without activating them", func() -> void:
 			story.touch_mode()
 			await story.open(Vector2i(390, 568))
-			var shell: AppShell = story.shell
+			var shell: AppView = story.shell
 			await story.tap(shell.bottom_navigation.settings_button)
 			await story.tap(shell.bottom_navigation.home_button)
 			tests.check(story.fits(shell.power), "Returning Home exposes the connection action before scrolling")
@@ -80,7 +80,7 @@ func _run() -> void:
 			story.touch_mode()
 			await story.open(Vector2i(320, 480))
 			await story.tap(story.shell.add_button)
-			var dialog: BaseDialog = story.app.dialog_manager.current_dialog
+			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
 			await story.tap(dialog.get_node("%Manual") as Button)
 			var column: VBoxContainer = dialog.get_node("%Column") as VBoxContainer
 			var scroll: ScrollContainer = column.get_parent() as ScrollContainer
@@ -90,7 +90,7 @@ func _run() -> void:
 			if not await story.until(func() -> bool: return story.fits(cancel), "The fling brings the import actions into reach"):
 				return
 			await story.tap(cancel)
-			tests.check(not story.app.dialog_manager.is_open and story.shell.picker.get_item_text(story.shell.picker.selected) == "Тестовый профиль 1" and story.connections == 0, "Cancel closes the form without changing the displayed profile or VPN")
+			tests.check(not story.shell.dialog_manager.is_open and story.shell.picker.get_item_text(story.shell.picker.selected) == "Тестовый профиль 1" and story.connections == 0, "Cancel closes the form without changing the displayed profile or VPN")
 		)
 	)
 	await tests.finish()

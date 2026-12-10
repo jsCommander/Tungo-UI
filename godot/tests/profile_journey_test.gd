@@ -45,29 +45,17 @@ func _run() -> void:
 	await tests.describe("Profile lifecycle", func() -> void:
 		await tests.it("imports through the form, reports a rejected connection and deletes only after confirmation", func() -> void:
 			_directory = ProjectSettings.globalize_path("res://temp/ui-review/profile-journey-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
-			await story.open(Vector2i(1280, 800), 0)
-			SB.vpn_changed.connect(_on_view)
+			await story.open(Vector2i(1280, 800), 0, true)
+			SB.vpn_state_changed.connect(_on_view)
 			SB.operation_finished.connect(_on_operation)
-			VPN.stopped.connect(_on_stopped)
-			var remembered: VpnView = VpnView.new()
-			remembered.received = true
-			remembered.synchronized = true
-			remembered.snapshot.state = Constants.ConnectionState.CONNECTED
-			var old_profile: ProfileInfo = ProfileInfo.new()
-			old_profile.id = "previous-fixture-profile"
-			old_profile.name = "Сохранённый профиль"
-			old_profile.endpoint = "example.invalid:443"
-			remembered.profiles.append(old_profile)
-			var cache: VpnViewCache = VpnViewCache.new(_directory.path_join("ui-view.cfg"))
-			if not tests.check(cache.write(remembered) == OK, "This fixture has a previous UI view before reopening"):
-				return
+			SB.vpn_stopped.connect(_on_stopped)
+			tests.check(story.shell.status_label.text == "Связь с VPN-службой…" and not story.shell.power.visible and not story.shell.picker.visible, "Startup waits for the service before showing profiles or VPN controls")
 			_started = true
-			VPN.start_backend(story.backend_executable(), _directory)
-			tests.check(story.shell.picker.get_item_text(0) == "Сохранённый профиль" and story.shell.status_label.text == "Подключено" and story.shell.power.disabled and not story.shell.alert.visible, "Startup quietly restores the previous profile and status while waiting for native Hello")
-			if not await story.until(func() -> bool: return _received and VPN.view.synchronized and story.shell.power.text == "Добавить профиль", "The real service replaces stale cached metadata with its actual empty store"):
+			VpnControl.start_backend(story.backend_executable(), _directory)
+			if not await story.until(func() -> bool: return _received and VpnControl.view.synchronized and story.shell.power.text == "Добавить профиль", "The first response from the service displays its empty profile store"):
 				return
 			await story.click(story.shell.power)
-			var dialog: BaseDialog = story.app.dialog_manager.current_dialog
+			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
 			await story.type_text(dialog.get_node("%ProfileName") as LineEdit, "Тестовый профиль")
 			await story.click(dialog.get_node("%Manual") as Button)
 			var content: TextEdit = dialog.get_node("%Content") as TextEdit
@@ -79,7 +67,7 @@ func _run() -> void:
 			tests.check(story.fits(content) and story.fits(error) and not error.text.is_empty() and not error.text.contains("do-not-echo"), "Invalid input stays editable and reports an error without exposing its contents")
 			await story.type_text(content, PROFILE.content(), true)
 			await story.click(dialog.get_node("%Import") as Button)
-			if not await story.until(func() -> bool: return not story.app.dialog_manager.is_open and story.shell.power.text == "Подключить", "A valid profile is confirmed by the backend and closes import"):
+			if not await story.until(func() -> bool: return not story.shell.dialog_manager.is_open and story.shell.power.text == "Подключить", "A valid profile is confirmed by the backend and closes import"):
 				return
 			tests.check(story.shell.picker.get_item_text(0) == "Тестовый профиль" and story.shell.power.text == "Подключить", "Home shows the imported profile and offers connection")
 			await story.cleanup()
@@ -111,12 +99,12 @@ func _run() -> void:
 			var row: ProfileRow = story.shell.profile_rows.get_child(0) as ProfileRow
 			if not await story.menu_item(row.actions, 1):
 				return
-			tests.check(story.fits(story.app.dialog_manager.current_dialog.get_node("%Confirm") as Button), "Requesting deletion first shows a confirmation action")
-			await story.click(story.app.dialog_manager.current_dialog.get_node("%Cancel") as Button)
-			tests.check(story.fits(row.select_button) and not story.app.dialog_manager.is_open, "Cancel preserves the profile on screen")
+			tests.check(story.fits(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button), "Requesting deletion first shows a confirmation action")
+			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Cancel") as Button)
+			tests.check(story.fits(row.select_button) and not story.shell.dialog_manager.is_open, "Cancel preserves the profile on screen")
 			if not await story.menu_item(row.actions, 1):
 				return
-			await story.click(story.app.dialog_manager.current_dialog.get_node("%Confirm") as Button)
+			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button)
 			await story.until(func() -> bool: return story.shell.profiles_empty.is_visible_in_tree(), "Confirmed deletion restores the empty profile list")
 			await story.click(story.shell.nav_home)
 			tests.check(story.shell.power.text == "Добавить профиль" and not story.shell.picker.is_visible_in_tree(), "Deleting the last profile restores the empty Home page")
@@ -127,12 +115,12 @@ func _run() -> void:
 
 func _cleanup() -> void:
 	if _started and not _stopped:
-		VPN.shutdown()
+		SB.vpn_shutdown_requested.emit()
 		await story.until(func() -> bool: return _stopped, "The fixture's backend acknowledges shutdown")
 	await story.cleanup()
 	if not _directory.is_empty():
 		await story.until(func() -> bool: return not FileAccess.file_exists(_directory.path_join("runtime/tungo-instance-lock.json")), "The fixture's runtime endpoint is released")
-		for path: String in ["exported-journal.log", "data/tungo.db", "data/tungo.db-journal", "runtime/control.lock", "ui-view.cfg", "ui-view.cfg.tmp", "data", "runtime", ""]:
+		for path: String in ["exported-journal.log", "data/tungo.db", "data/tungo.db-journal", "runtime/control.lock", "data", "runtime", ""]:
 			var target: String = _directory.path_join(path)
 			if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
 				var result: Error = DirAccess.remove_absolute(target)

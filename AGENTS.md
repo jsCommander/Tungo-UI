@@ -74,8 +74,8 @@
   the kit, never the reverse. Keep the kit application-agnostic.
 - Reuse the signal bus, dialog, audio and data-registry infrastructure when
   needed. Do not build parallel managers or autoload scene-local behavior.
-- Assemble scenes from small child components. Preserve the shallow `BaseLevel`,
-  `BaseDialog` and kit extension contracts instead of duplicating orchestration.
+- Assemble scenes from small child components. Preserve `BaseDialog` and kit
+  extension contracts instead of duplicating orchestration.
 - Children emit signals; parents connect and react. Siblings do not reach into
   each other's internals. Cross-system requests and events go through `SB`.
 - Keep modal focus, duplicate-open protection and cleanup in `DialogManager`.
@@ -98,7 +98,7 @@
 - Explicitly type variables, constants, arguments, return values and collections.
   Use typed models in UI; `Dictionary`/`Variant` are for heterogeneous boundary data.
 - Put shared enums and constants in `Constants`. Keep calculations and formatting
-  in stateless `globals/` helpers that receive inputs rather than read autoloads.
+  in stateless helpers that receive inputs rather than read autoloads.
 
 ## Data and Validation
 
@@ -141,8 +141,9 @@ Omit empty sections and use these exact headers in order:
 - Keep application UI under `components/ui/` and reusable kit UI under
   `game_kit/components/ui/`. Prefix scene/script filenames with `ui_` and preserve
   script `.uid` sidecars when moving files.
-- Keep `levels/` for thin scene assembly, `components/vpn/models/` for typed
-  runtime representations, `components/vpn/` for adapters, `resources/` for
+- Keep `app/` for main scene assembly, `components/vpn/models/` for typed
+  runtime representations, `components/vpn/` for platform adapters,
+  `utils/` for the API transport and VPN display formatting, `resources/` for
   themes/styles and `assets/` for artwork/audio.
 - Preserve existing images, audio, fonts, styles and original application artwork,
   including assets under `unused/`. Do not delete them without explicit approval.

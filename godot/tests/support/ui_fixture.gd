@@ -2,7 +2,7 @@ class_name UiTestFixture extends Node
 
 # --- Constants ---
 
-const APP: PackedScene = preload("res://levels/app/app.tscn")
+const APP: PackedScene = preload("res://app/app.tscn")
 
 # --- @onready ---
 
@@ -11,8 +11,8 @@ const APP: PackedScene = preload("res://levels/app/app.tscn")
 # --- State ---
 
 var safe: bool = false
-var app: BaseLevel
-var shell: AppShell
+var app: TunGoApp
+var shell: AppView
 var view: VpnView
 var journal_entries: Array[JournalEntry] = []
 var connections: int = 0
@@ -40,6 +40,8 @@ func _ready() -> void:
 	tests.suite_name = str(get_parent().name)
 	tests.before_each = reset
 	tests.after_each = cleanup
+	SB.connection_requested.connect(func(_id: String) -> void: connections += 1)
+	SB.disconnection_requested.connect(func() -> void: disconnections += 1)
 
 # --- Handlers ---
 
@@ -80,12 +82,12 @@ func reset() -> void:
 	SD.set_theme_mode(Constants.ThemeMode.DARK)
 	SD.set_ui_scale(1.0)
 	SD.select_profile("")
-	VPN.view = VpnView.new()
-	VPN.local_logs.clear()
-	VPN.apps.clear()
-	VPN.apps_received = false
-	VPN.apps_loading = false
-	VPN.apps_message = ""
+	VpnControl.set_fixture_view(VpnView.new())
+	VpnControl.local_journal_entries.clear()
+	VpnControl.apps.clear()
+	VpnControl.apps_received = false
+	VpnControl.apps_loading = false
+	VpnControl.apps_message = ""
 	view = VpnView.new()
 	view.received = true
 	view.synchronized = true
@@ -93,14 +95,12 @@ func reset() -> void:
 
 func open(size: Vector2i = Vector2i(390, 844), profile_count: int = 1, from_backend: bool = false) -> void:
 	get_window().size = size
-	app = APP.instantiate() as BaseLevel
+	app = APP.instantiate() as TunGoApp
 	add_child(app)
-	shell = app.get_node("UI") as AppShell
-	shell.connection_requested.connect(func(_id: String) -> void: connections += 1)
-	shell.disconnection_requested.connect(func() -> void: disconnections += 1)
-	shell.mascot_petted.connect(func() -> void: pets += 1)
+	shell = app.get_node("AppView") as AppView
+	shell.mascot_stage.petted.connect(func() -> void: pets += 1)
 	if from_backend:
-		view = VPN.view
+		view = VpnControl.view
 		await frames()
 		return
 	for index: int in profile_count:
@@ -116,9 +116,11 @@ func open(size: Vector2i = Vector2i(390, 844), profile_count: int = 1, from_back
 
 
 func cleanup() -> void:
+	if SB.journal_requested.is_connected(_on_journal_requested):
+		SB.journal_requested.disconnect(_on_journal_requested)
 	if is_instance_valid(app):
-		if app.dialog_manager.is_open:
-			app.dialog_manager.close_dialog()
+		if shell.dialog_manager.is_open:
+			shell.dialog_manager.close_dialog()
 		app.queue_free()
 		await frames()
 	app = null
@@ -128,8 +130,8 @@ func cleanup() -> void:
 
 
 func present_journal() -> void:
-	if not shell.journal_requested.is_connected(_on_journal_requested):
-		shell.journal_requested.connect(_on_journal_requested)
+	if not SB.journal_requested.is_connected(_on_journal_requested):
+		SB.journal_requested.connect(_on_journal_requested)
 	view.journal_revision += 1
 	shell.present(view)
 

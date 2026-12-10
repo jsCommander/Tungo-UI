@@ -4,7 +4,7 @@ class_name VpnPlatformHost extends RefCounted
 
 signal permission_result(profile_id: String, granted: bool)
 signal apps_received(apps: Array[RoutingApp], message: String)
-signal logs_exported(message: String, kind: Constants.AlertKind)
+signal journal_save_finished(message: String, kind: Constants.AlertKind)
 
 # --- State ---
 
@@ -89,11 +89,12 @@ func request_apps() -> void:
 		apps_received.emit([], "Выбор приложений доступен только на Android.")
 
 
-func export_logs(content: String) -> void:
+func save_journal(content: String) -> void:
 	if _android != null:
+		# Keep the native plugin method name at the Android boundary.
 		_android.call("export_logs", content)
 	else:
-		logs_exported.emit("Системное сохранение журнала недоступно.", Constants.AlertKind.ERROR)
+		journal_save_finished.emit("Системное сохранение журнала недоступно.", Constants.AlertKind.ERROR)
 
 
 func close() -> void:
@@ -107,7 +108,7 @@ func close() -> void:
 # --- Handlers ---
 
 func _on_logs_exported(message: String, success: bool) -> void:
-	logs_exported.emit(message, Constants.AlertKind.SUCCESS if success else Constants.AlertKind.ERROR)
+	journal_save_finished.emit(message, Constants.AlertKind.SUCCESS if success else Constants.AlertKind.ERROR)
 
 
 func _on_permission_result(profile_id: String, granted: bool) -> void:

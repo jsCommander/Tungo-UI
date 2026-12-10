@@ -1,0 +1,12 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/app_view/ui_app_view.tscn" id="ui"]
+[ext_resource type="Script" path="res://app/app.gd" id="script"]
+[ext_resource type="PackedScene" path="res://components/ui/desktop_tray/ui_desktop_tray.tscn" id="tray"]
+
+[node name="App" type="Node2D" groups=["level"]]
+script = ExtResource("script")
+app_view = ExtResource("ui")
+
+[node name="Tray" parent="." instance=ExtResource("tray")]
+unique_name_in_owner = true

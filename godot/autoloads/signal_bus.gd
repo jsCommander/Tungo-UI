@@ -2,23 +2,66 @@ extends BaseSignalBus
 
 # --- Signals ---
 
+# Подключение: команды интерфейса и трея для VpnControl.
 signal connection_requested(profile_id: String)
 signal disconnection_requested
+
+# Состояние VPN: VpnControl уведомляет интерфейс.
+## Снимок или статус синхронизации изменился. Текущее значение доступно в VpnControl.view.
+signal vpn_state_changed(view: VpnView)
+
+# Жизненный цикл службы и интерфейса.
+## Завершить службу и сетевой сеанс.
+signal vpn_shutdown_requested
+## Отсоединить интерфейс от службы без остановки VPN.
+signal vpn_detach_requested
+## Служба завершилась или уже недоступна при завершении.
+signal vpn_stopped
+
+# Профили: импорт из файла, импорт из текста и удаление по ID.
 signal profile_file_requested(path: String, profile_name: String)
 signal profile_import_requested(content: String, profile_name: String)
 signal profile_delete_requested(profile_id: String)
-signal vpn_changed(view: VpnView)
-signal operation_finished(message: String)
-signal ui_event(component: String, message: String)
-signal local_logs_changed
-signal logs_exported(message: String, kind: Constants.AlertKind)
-signal journal_received(page: JournalPage)
-signal journal_query_failed(query: JournalQuery, message: String)
-signal journal_export_ready(content: String, message: String)
+
+# Маршрутизация: сохранить или сбросить правила, запросить каталог приложений.
 signal routing_requested(settings: AppRoutingSettings, reset: bool)
+## Результат сохранения или сброса. Пустое сообщение означает успех.
 signal routing_saved(message: String)
 signal app_catalog_requested
+## Изменились данные каталога, ошибка или статус загрузки.
 signal app_catalog_changed
+
+# Общий результат операции для интерфейса.
+## Пустое сообщение означает успех; непустое содержит описание проблемы.
+signal operation_finished(message: String)
+
+# Интерфейс приложения.
+## Заменить текущий интерфейс сценой Godot по пути к ресурсу.
+signal app_view_requested(scene_path: String)
+## Интерфейс просит закрыть окно. App применяет правила платформы.
+signal app_close_requested
+## Сообщение от приложения, например при завершении или восстановлении окна из трея.
+signal app_notice_requested(message: String, kind: Constants.AlertKind)
+
+# Журнал: события интерфейса, страницы из SQLite и сохранение в файл.
+## Событие для журнала. VpnControl отправляет службе только известные коды событий.
+signal journal_ui_event(component: String, message: String)
+## Изменился локальный буфер записей журнала Godot.
+signal journal_local_entries_changed
+## Очистить журнал в службе и локальный буфер после подтверждения.
+signal journal_clear_requested
+## Запросить одну страницу; ответ или ошибка относятся к исходному запросу.
+signal journal_requested(query: JournalQuery)
+signal journal_received(page: JournalPage)
+signal journal_query_failed(query: JournalQuery, message: String)
+## Получить текст всех записей по фильтру, без ограничения размером страницы.
+signal journal_export_requested(query: JournalQuery)
+## Служба вернула текст экспорта или сообщение об ошибке.
+signal journal_export_ready(content: String, message: String)
+## Сохранить уже полученный текст через системный диалог Android.
+signal journal_save_requested(content: String)
+## Результат сохранения файла через Android.
+signal journal_save_finished(message: String, kind: Constants.AlertKind)
 
 # --- Lifecycle ---
 
