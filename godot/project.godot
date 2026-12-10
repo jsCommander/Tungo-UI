@@ -40,9 +40,9 @@ window/size/viewport_width=1040
 window/size/viewport_height=700
 window/size/window_width_override=1040
 window/size/window_height_override=700
+window/handheld/orientation=1
 window/size/min_width=320
 window/size/min_height=480
-window/handheld/orientation=1
 
 [editor_plugins]
 
@@ -50,8 +50,8 @@ enabled=PackedStringArray("res://addons/tungo/plugin.cfg")
 
 [gui]
 
-theme/custom="res://resources/themes/light.tres"
 common/default_scroll_deadzone=12
+theme/custom="res://resources/themes/light.tres"
 
 [rendering]
 
