@@ -59,7 +59,7 @@ export FONTCONFIG_PATH=/opt/TunGo
 backend=$!
 trap 'kill "$backend" 2>/dev/null || true' EXIT
 attempt=0
-while [ ! -f /tmp/tungo-fixture/runtime/runtime.json ]; do
+while [ ! -f /tmp/tungo-fixture/runtime/tungo-instance-lock.json ]; do
     attempt=$((attempt + 1))
     test "$attempt" -lt 50
     sleep 0.1

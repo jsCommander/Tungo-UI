@@ -1,38 +1,42 @@
-class_name VpnLogEntry extends RefCounted
+class_name JournalEntry extends RefCounted
 
 # --- State ---
 
 var time: String = ""
 var id: int = 0
 var level: String = "INFO"
-var source: Constants.LogSource = Constants.LogSource.SERVICE
+var source: Constants.JournalSource = Constants.JournalSource.SERVICE
 var component: String = ""
 var message: String = ""
 var profile_name: String = ""
 var session_id: String = ""
+var backend_run_id: String = ""
+var request_id: String = ""
 var client_id: String = ""
 var event_code: String = ""
 var submitted: bool = false
 
 # --- Public ---
 
-static func from_wire(data: Dictionary) -> VpnLogEntry:
-	var entry: VpnLogEntry = VpnLogEntry.new()
+static func from_wire(data: Dictionary) -> JournalEntry:
+	var entry: JournalEntry = JournalEntry.new()
 	entry.id = int(data.get("id", 0))
 	entry.time = data["time"]
 	entry.level = str(data["level"]).to_upper()
-	var source_index: int = Constants.LOG_SOURCES.find(str(data.get("source", "SERVICE")))
-	entry.source = source_index as Constants.LogSource if source_index >= 0 else Constants.LogSource.SERVICE
+	var source_index: int = Constants.JOURNAL_SOURCES.find(str(data.get("source", "SERVICE")))
+	entry.source = source_index as Constants.JournalSource if source_index >= 0 else Constants.JournalSource.SERVICE
 	entry.component = str(data.get("component", ""))
 	entry.message = data["message"]
 	entry.profile_name = str(data.get("profile_name", ""))
 	entry.session_id = str(data.get("session_id", ""))
+	entry.backend_run_id = str(data.get("backend_run_id", ""))
+	entry.request_id = str(data.get("request_id", ""))
 	entry.client_id = str(data.get("client_id", ""))
 	return entry
 
 
-static func local(origin: Constants.LogSource, severity: String, part: String, text: String) -> VpnLogEntry:
-	var entry: VpnLogEntry = VpnLogEntry.new()
+static func local(origin: Constants.JournalSource, severity: String, part: String, text: String) -> JournalEntry:
+	var entry: JournalEntry = JournalEntry.new()
 	var now: float = Time.get_unix_time_from_system()
 	entry.time = Time.get_datetime_string_from_unix_time(int(now)) + ".%03dZ" % int(fmod(now, 1.0) * 1000.0)
 	entry.source = origin
@@ -43,12 +47,15 @@ static func local(origin: Constants.LogSource, severity: String, part: String, t
 
 
 func line() -> String:
-	var context: String = Constants.LOG_SOURCES[source]
+	var context: String = Constants.JOURNAL_SOURCES[source]
 	if not component.is_empty():
 		context += "/" + component
 	if not profile_name.is_empty():
 		context += " · " + profile_name
+	if not backend_run_id.is_empty():
+		context += " · запуск " + backend_run_id.left(8)
 	if not session_id.is_empty():
 		context += " · сеанс " + session_id.left(8)
-	# A record is always one visible line; untrusted names cannot forge origins.
-	return "%s  %s  [%s] %s" % [time, level, context.replace("\n", " ").replace("\r", " "), message.replace("\n", " ").replace("\r", " ")]
+	if not request_id.is_empty():
+		context += " · запрос " + request_id
+	return Log.format_line(time, level, context, message)

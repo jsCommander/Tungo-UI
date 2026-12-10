@@ -91,7 +91,7 @@ try:
         except dbus.exceptions.DBusException:
             return False
     until(registered, "frog registered in actual desktop panel")
-    runtime_file = Path("/home/fixture/session/runtime/runtime.json")
+    runtime_file = Path("/home/fixture/session/runtime/tungo-instance-lock.json")
     until(runtime_file.exists, "isolated real backend started")
     original_runtime = runtime_file.read_text()
     original_backend = backend_processes()
@@ -151,7 +151,7 @@ try:
                                       "--disable-vsync", "--", "--test-profile", "--test-tray",
                                       "--fixture-backend=/bundle/tungo-backend",
                                       "--fixture-directory=/home/fixture/no-tray-session"])
-    runtime_file = Path("/home/fixture/no-tray-session/runtime/runtime.json")
+    runtime_file = Path("/home/fixture/no-tray-session/runtime/tungo-instance-lock.json")
     until(runtime_file.exists, "new isolated backend started without a tray")
     daemon = dbus.Interface(bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus"),
                             "org.freedesktop.DBus")

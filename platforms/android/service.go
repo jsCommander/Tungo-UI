@@ -15,15 +15,15 @@ import (
 	"sync"
 	"unsafe"
 
-	"tungo-app/vpn-backend/controllers"
 	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/httpapi"
 	"tungo-app/vpn-backend/services/journal"
-	"tungo-app/vpn-backend/websocket"
+	"tungo-app/vpn-backend/utils"
 )
 
 var stateMu sync.Mutex
-var server *websocket.Server
-var application *controllers.Application
+var server *httpapi.Server
+var application *httpapi.Application
 var cancelServer context.CancelFunc
 var releaseRuntime func()
 var applicationDB *database.Database
@@ -52,7 +52,7 @@ func TungoAndroidStart(root *C.char) C.int {
 		return 1
 	}
 	path := C.GoString(root)
-	unlock, err := websocket.LockInstance(path)
+	unlock, err := utils.LockTungoInstance(path)
 	if err != nil {
 		return 0
 	}
@@ -71,14 +71,14 @@ func TungoAndroidStart(root *C.char) C.int {
 	// VpnService excludes this application, so Android's resolver uses the
 	// underlying network, including when a tunnel is already established.
 	net.DefaultResolver = &net.Resolver{PreferGo: false}
-	controller, err := controllers.New(db, Runner{}, false)
+	controller, err := httpapi.NewApplication(db, Runner{}, false)
 	if err != nil {
 		db.Close()
 		l.Close()
 		unlock()
 		return 0
 	}
-	s, err := websocket.New(controller)
+	s, err := httpapi.New(controller)
 	if err != nil {
 		controller.Close()
 		db.Close()
@@ -86,7 +86,7 @@ func TungoAndroidStart(root *C.char) C.int {
 		unlock()
 		return 0
 	}
-	cleanup, err := websocket.PublishConnection(path, s.Manifest(l))
+	cleanup, err := utils.WriteTungoInstanceLockInfo(path, s.InstanceLockInfo(l))
 	if err != nil {
 		s.Close()
 		db.Close()

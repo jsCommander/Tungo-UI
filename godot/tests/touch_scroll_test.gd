@@ -61,16 +61,16 @@ func _run() -> void:
 			story.touch_mode()
 			await story.open(Vector2i(390, 568))
 			for index: int in 100:
-				story.view.logs.append(VpnLogEntry.from_wire({"time": "00:00", "level": "info", "source": "SERVICE", "message": "Synthetic log entry %d" % index}))
-			story.shell.present(story.view)
+				story.journal_entries.append(JournalEntry.from_wire({"time": "00:00", "level": "info", "source": "SERVICE", "message": "Synthetic log entry %d" % index}))
+			story.present_journal()
 			await story.tap(story.shell.bottom_navigation.settings_button)
 			await story.tap(story.shell.section_logs)
 			var end_position: int = story.shell.page_scroll.scroll_vertical
 			await story.swipe(story.shell.page_scroll.get_global_rect().get_center(), 180.0)
 			var reading_position: int = story.shell.page_scroll.scroll_vertical
 			tests.check(reading_position < end_position and not story.shell.log_follow.button_pressed, "A finger scroll reaches older records and disables auto-follow (end: %d, reading: %d, follow: %s)" % [end_position, reading_position, story.shell.log_follow.button_pressed])
-			story.view.logs.append(VpnLogEntry.from_wire({"time": "00:01", "level": "info", "source": "SERVICE", "message": "Later backend entry"}))
-			story.shell.present(story.view)
+			story.journal_entries.append(JournalEntry.from_wire({"time": "00:01", "level": "info", "source": "SERVICE", "message": "Later backend entry"}))
+			story.present_journal()
 			await story.frames()
 			tests.check(story.shell.page_scroll.scroll_vertical == reading_position and story.shell.log_text.get_parsed_text().contains("Later backend entry"), "Incoming records stay live without moving a manually scrolled reader (before: %d, after: %d)" % [reading_position, story.shell.page_scroll.scroll_vertical])
 			await story.capture("journal-scrolled")

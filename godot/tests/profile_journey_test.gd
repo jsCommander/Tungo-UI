@@ -90,8 +90,19 @@ func _run() -> void:
 			await story.until(func() -> bool: return _operations > previous, "Connect receives the native test-profile refusal")
 			tests.check(not _message.is_empty() and story.shell.alert.message_label.text == _message and story.shell.status_label.text == "Не подключено" and not story.shell.power.button_pressed, "A rejected request shows its reason without falsely claiming VPN is connected")
 			await story.click(story.shell.nav_logs)
-			tests.check(story.shell.log_text.get_parsed_text().contains("SERVICE · Тестовый профиль"), "The journal identifies the service and the profile behind its entries")
+			await story.until(func() -> bool: return story.shell.log_text.get_parsed_text().contains("SERVICE/PROFILES") and story.shell.log_text.get_parsed_text().contains("Тестовый профиль"), "The journal identifies the service and the profile behind its entries")
+			await story.scroll_to_top(story.shell.page_scroll)
 			await story.capture("service-journal")
+			var export_path: String = _directory.path_join("exported-journal.log")
+			story.shell.export_dialog.use_native_dialog = false
+			story.shell.export_dialog.current_dir = _directory
+			story.shell.export_dialog.current_file = "exported-journal.log"
+			await story.click(story.shell.log_export)
+			if not await story.until(func() -> bool: return story.shell.export_dialog.visible, "The journal export is loaded from the backend"):
+				return
+			await story.key(KEY_ENTER, story.shell.export_dialog)
+			tests.check(FileAccess.get_file_as_string(export_path).contains("[DEBUG] [SERVICE/HTTP"), "Export includes persisted HTTP diagnostics")
+			await story.scroll_to_top(story.shell.page_scroll)
 			previous = _operations
 			await story.click(story.shell.log_clear)
 			await story.until(func() -> bool: return _operations > previous and story.shell.log_text.text.is_empty(), "Clear journal is confirmed by the native backend")
@@ -120,8 +131,8 @@ func _cleanup() -> void:
 		await story.until(func() -> bool: return _stopped, "The fixture's backend acknowledges shutdown")
 	await story.cleanup()
 	if not _directory.is_empty():
-		await story.until(func() -> bool: return not FileAccess.file_exists(_directory.path_join("runtime/runtime.json")), "The fixture's runtime endpoint is released")
-		for path: String in ["data/tungo.db", "data/tungo.db-journal", "runtime/control.lock", "ui-view.cfg", "ui-view.cfg.tmp", "data", "runtime", ""]:
+		await story.until(func() -> bool: return not FileAccess.file_exists(_directory.path_join("runtime/tungo-instance-lock.json")), "The fixture's runtime endpoint is released")
+		for path: String in ["exported-journal.log", "data/tungo.db", "data/tungo.db-journal", "runtime/control.lock", "ui-view.cfg", "ui-view.cfg.tmp", "data", "runtime", ""]:
 			var target: String = _directory.path_join(path)
 			if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
 				var result: Error = DirAccess.remove_absolute(target)

@@ -48,14 +48,14 @@ func _run() -> void:
 			var pid: int = OS.create_process(_launcher, ["--test-profile", "--runtime", _directory.path_join("runtime"), "--data", _directory.path_join("data")])
 			if not tests.check(pid > 0, "The test-only backend starts without a real VPN"):
 				return
-			if not await story.until(func() -> bool: return FileAccess.file_exists(_directory.path_join("runtime/runtime.json")), "The fixture publishes its native endpoint"):
+			if not await story.until(func() -> bool: return FileAccess.file_exists(_directory.path_join("runtime/tungo-instance-lock.json")), "The fixture publishes its native endpoint"):
 				return
 			await story.open(Vector2i(390, 844), 0, true)
 			SB.vpn_changed.connect(_on_view)
 			VPN.stopped.connect(func() -> void: _stopped = true)
 			_started = true
 			VPN.start_backend(_launcher, _directory)
-			if not await story.until(func() -> bool: return VPN.view.synchronized, "Native Hello supplies the actual service state"):
+			if not await story.until(func() -> bool: return VPN.view.synchronized, "The local HTTP API supplies the actual service state"):
 				return
 			var known_status: String = story.shell.status_label.text
 			tests.check(not _unexpected_warning and not story.shell.alert.visible, "Ordinary startup does not flash a service warning")
@@ -99,7 +99,7 @@ func _cleanup() -> void:
 		SB.vpn_changed.disconnect(_on_view)
 	await story.cleanup()
 	if not _directory.is_empty():
-		for relative: String in ["runtime/runtime.json", "runtime/control.lock", "data/tungo.db", "data/tungo.db-journal", "ui-view.cfg", "ui-view.cfg.tmp", "tungo-backend.pid", "tungo-backend.bin", "tungo-backend.offline", "tungo-backend", "data", "runtime", ""]:
+		for relative: String in ["runtime/tungo-instance-lock.json", "runtime/control.lock", "data/tungo.db", "data/tungo.db-journal", "ui-view.cfg", "ui-view.cfg.tmp", "tungo-backend.pid", "tungo-backend.bin", "tungo-backend.offline", "tungo-backend", "data", "runtime", ""]:
 			var path: String = _directory.path_join(relative)
 			if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
 				tests.check(DirAccess.remove_absolute(path) == OK, "Clean only this backend fixture's path")

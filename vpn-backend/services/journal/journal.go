@@ -2,6 +2,9 @@
 package journal
 
 import (
+	"crypto/rand"
+	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"sync"
@@ -9,89 +12,126 @@ import (
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/utils"
 )
 
-func NewEntry(level, message string) models.LogEntry {
-	return models.LogEntry{Time: time.Now().UTC().Format(time.RFC3339Nano), Level: level, Source: "SERVICE", Message: message}
+func NewEntry(level, message string) models.JournalEntry {
+	return models.JournalEntry{Time: utils.UTCTimestamp(time.Now()), Level: level, Source: "SERVICE", Message: message}
 }
 
 type Journal struct {
 	mu       sync.Mutex
 	db       *database.Database
-	entries  []models.LogEntry
+	entries  []models.JournalEntry
 	revision uint64
+	reset    uint64
 	failure  error
+	runID    string
 }
 
 func New(db *database.Database) (*Journal, error) {
-	page, err := db.QueryLogs(models.LogQuery{Limit: 500})
+	page, err := db.QueryJournal(models.JournalQuery{Limit: 500})
 	if err != nil {
 		return nil, err
 	}
 	slices.Reverse(page.Entries)
-	return &Journal{db: db, entries: page.Entries, revision: 1}, nil
+	return &Journal{db: db, entries: page.Entries, revision: 1, runID: rand.Text()}, nil
 }
 
 // Append runs outside the packet path. A storage failure remains visible while
 // the bounded in-memory journal continues to work; it never stops VPN cleanup.
-func (j *Journal) Append(entry models.LogEntry) {
+func (j *Journal) Append(entry models.JournalEntry) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.prune()
-	saved, err := j.db.AppendLog(entry)
+	entry.BackendRunID = j.runID
+	saved, err := j.db.AppendJournalEntry(entry)
 	if err != nil {
-		j.failure = err
+		j.recordStorageFailure(err)
 	} else {
 		if saved.ID == 0 {
 			return
 		}
 		entry = saved
 	}
-	j.entries = append(j.entries, entry)
-	if len(j.entries) > 500 {
-		j.entries = j.entries[len(j.entries)-500:]
+	j.remember(entry)
+	j.revision++
+}
+
+func (j *Journal) RecordDiagnostics(entries ...models.JournalEntry) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for i := range entries {
+		entries[i].BackendRunID = j.runID
+	}
+	if err := j.db.AppendJournalDiagnostics(entries); err != nil {
+		j.recordStorageFailure(err)
+		for _, entry := range entries {
+			j.remember(entry)
+		}
 	}
 	j.revision++
 }
 
-func (j *Journal) Snapshot() ([]models.LogEntry, uint64, string) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.prune()
-	message := ""
-	if j.failure != nil {
-		message = "Не все события удалось сохранить в журнале. Проверьте доступ к данным приложения."
+func (j *Journal) remember(entry models.JournalEntry) {
+	j.entries = append(j.entries, entry)
+	if len(j.entries) > 500 {
+		j.entries = j.entries[len(j.entries)-500:]
 	}
-	return append([]models.LogEntry{}, j.entries...), j.revision, message
 }
 
-func (j *Journal) prune() {
-	cutoff := time.Now().UTC().Add(-database.LogRetention)
-	before := len(j.entries)
-	j.entries = slices.DeleteFunc(j.entries, func(entry models.LogEntry) bool {
-		timestamp, err := time.Parse(time.RFC3339Nano, entry.Time)
-		return err != nil || timestamp.Before(cutoff)
-	})
-	if len(j.entries) != before {
-		j.revision++
+func (j *Journal) Snapshot() ([]models.JournalEntry, uint64, string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return append([]models.JournalEntry{}, j.entries...), j.revision, j.failureMessage()
+}
+
+func (j *Journal) Status() (revision, reset uint64, failure string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.revision, j.reset, j.failureMessage()
+}
+
+func (j *Journal) failureMessage() string {
+	if j.failure != nil {
+		return "Не все события удалось сохранить в журнале. Проверьте доступ к данным приложения."
+	}
+	return ""
+}
+
+func (j *Journal) recordStorageFailure(err error) {
+	firstFailure := j.failure == nil
+	j.failure = err
+	if firstFailure {
+		fmt.Fprintf(os.Stderr, "[%s] [WARN] [JOURNAL] %s\n", utils.UTCTimestamp(time.Now()), j.failureMessage())
 	}
 }
 
 func (j *Journal) Clear() error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if err := j.db.ClearLogs(); err != nil {
-		j.failure = err
+	if err := j.db.ClearJournal(); err != nil {
+		j.recordStorageFailure(err)
 		return err
 	}
-	j.entries = []models.LogEntry{}
+	j.entries = []models.JournalEntry{}
 	j.revision++
+	j.reset++
 	j.failure = nil
 	return nil
 }
 
-func (j *Journal) Query(query models.LogQuery) (models.LogPage, error) {
-	return j.db.QueryLogs(query)
+func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	page, err := j.db.QueryJournal(query)
+	if err == nil && query.BeforeID == 0 && j.failure != nil {
+		for _, entry := range j.entries {
+			if entry.ID == 0 {
+				page.Unsaved = append(page.Unsaved, entry)
+			}
+		}
+	}
+	return page, err
 }
 
 var clientID = regexp.MustCompile(`^[a-zA-Z0-9._:-]{1,128}$`)
@@ -118,7 +158,7 @@ func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 	entry := NewEntry(item.level, item.message)
 	entry.ClientID, entry.Source, entry.Component = event.ID, item.source, item.component
 	j.Append(entry)
-	_, _, failure := j.Snapshot()
+	_, _, failure := j.Status()
 	if failure != "" {
 		return models.NewError("journal_storage", failure)
 	}
@@ -139,7 +179,7 @@ var clientEvents = map[string]clientEventText{
 	"profile_file_requested":   {"UI", "info", "PROFILES", "Запрошен импорт профиля из файла"},
 	"profile_text_requested":   {"UI", "info", "PROFILES", "Запрошен импорт профиля из текста"},
 	"profile_delete_requested": {"UI", "info", "PROFILES", "Пользователь подтвердил удаление профиля"},
-	"control_ready":            {"IPC", "info", "TRANSPORT", "WebSocket открыт. Версия управления VPN подтверждена"},
+	"control_ready":            {"IPC", "info", "TRANSPORT", "Локальный API управления VPN доступен"},
 	"control_unavailable":      {"IPC", "warn", "TRANSPORT", "Связь со службой управления VPN недоступна"},
 	"command_failed":           {"IPC", "warn", "COMMAND", "Команда интерфейса не выполнена или её результат неизвестен"},
 	"page_home":                {"UI", "info", "NAVIGATION", "Открыт раздел: Главная"},

@@ -184,7 +184,7 @@ func RunTunnelProcess(endpoint string, _ int) error {
 	defer cancel()
 	go func() { var stop string; _ = decoder.Decode(&stop); cancel() }()
 	send := vpnconnection.NewTunnelSender(c)
-	ctx = journal.WithSessionLogs(ctx, func(entry models.LogEntry) {
+	ctx = journal.WithSessionLogs(ctx, func(entry models.JournalEntry) {
 		if send(vpnconnection.TunnelEvent{Log: &entry}) != nil {
 			cancel()
 		}

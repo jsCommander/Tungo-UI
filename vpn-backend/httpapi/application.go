@@ -1,6 +1,4 @@
-// Package controllers coordinates application services for external adapters.
-// It has no dependency on WebSocket, HTTP, Godot or platform implementations.
-package controllers
+package httpapi
 
 import (
 	"sync"
@@ -22,12 +20,13 @@ type Application struct {
 	connection *vpnconnection.VPNConnectionManager
 	test       bool
 	closing    bool
+	closed     bool
 	changed    chan struct{}
 }
 
-// New explicitly imports legacy data before constructing services.
+// NewApplication explicitly imports legacy data before constructing services.
 // The caller owns the database lifetime.
-func New(db *database.Database, runner vpnconnection.TunnelRunner, test bool) (*Application, error) {
+func NewApplication(db *database.Database, runner vpnconnection.TunnelRunner, test bool) (*Application, error) {
 	if err := profiles.MigrateJSON(db); err != nil {
 		return nil, err
 	}
@@ -52,7 +51,9 @@ func New(db *database.Database, runner vpnconnection.TunnelRunner, test bool) (*
 		test: test, changed: make(chan struct{}, 1),
 	}
 	c.connection = vpnconnection.NewManager(profileService, routing.New(db), logs, db, runner, c.notify)
-	logs.Append(journal.NewEntry("info", "TunGo готов к работе"))
+	entry := journal.NewEntry("info", "Бэкенд TunGo запущен")
+	entry.Component = "BACKEND"
+	logs.Append(entry)
 	return c, nil
 }
 
@@ -72,10 +73,10 @@ func (c *Application) View() models.AppView {
 }
 
 func (c *Application) viewLocked() models.AppView {
-	logs, revision, failure := c.journal.Snapshot()
+	revision, reset, failure := c.journal.Status()
 	return models.AppView{
 		Version: "0.3.10", Profiles: c.profiles.List(), Snapshot: c.connection.Snapshot(),
-		Logs: logs, LogRevision: revision, JournalError: failure,
+		JournalRevision: revision, JournalReset: reset, JournalError: failure,
 		Routing: c.connection.RoutingView(), Settings: c.settings.Snapshot(),
 	}
 }
@@ -89,6 +90,13 @@ func (c *Application) Disconnect() {
 func (c *Application) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.closed {
+		return
+	}
+	c.closed = true
 	c.closing = true
 	c.connection.Close()
+	entry := journal.NewEntry("info", "Бэкенд TunGo остановлен")
+	entry.Component = "BACKEND"
+	c.journal.Append(entry)
 }

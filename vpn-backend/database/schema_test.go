@@ -10,11 +10,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/utils"
 )
 
 func schemaTestDB(t *testing.T) *gorm.DB {
@@ -37,21 +39,63 @@ func schemaTestDB(t *testing.T) *gorm.DB {
 func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 	db := schemaTestDB(t)
 	migrator := schemaMigrator(db, schemaMigrations())
+	if err := migrator.MigrateTo("20261209000000"); err != nil {
+		t.Fatal("migrate to previous schema", err)
+	}
+	timestamp := utils.UTCTimestamp(time.Now())
+	if err := db.Exec(`INSERT INTO log_entries
+		(id, client_id, time, level, source, component, message, search_text, profile_name, session_id)
+		VALUES (42, 'existing-event', ?, 'info', 'UI', 'APP', 'Preserved', 'preserved', '', ''),
+		       (99, NULL, ?, 'info', 'UI', 'APP', 'Removed', 'removed', '', '');
+		DELETE FROM log_entries WHERE id = 99`, timestamp, timestamp).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := migrator.Migrate(); err != nil {
 		t.Fatal("migrate", err)
 	}
 	var count int64
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 1 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 3 {
 		t.Fatal("migration status was not recorded exactly once", err)
+	}
+	if db.Migrator().HasTable("log_entries") ||
+		!db.Migrator().HasIndex(&journalRow{}, "journal_entries_time") ||
+		!db.Migrator().HasIndex(&journalRow{}, "journal_entries_source_id") {
+		t.Fatal("journal table or indexes were not renamed")
+	}
+	journalDB := &Database{db: db}
+	page, err := journalDB.QueryJournal(models.JournalQuery{Search: "preserved"})
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].ID != 42 || page.Entries[0].ClientID != "existing-event" {
+		t.Fatal("journal entry was not preserved", err)
+	}
+	entry, err := journalDB.AppendJournalEntry(models.JournalEntry{Time: timestamp, Source: "UI", Message: "New entry"})
+	if err != nil || entry.ID != 100 {
+		t.Fatal("journal ID sequence was not preserved", entry.ID, err)
 	}
 	if err := migrator.Migrate(); err != nil {
 		t.Fatal("applied schema ran again", err)
 	}
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 1 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 3 {
 		t.Fatal("reopening duplicated migration status", err)
 	}
 	if err := migrator.RollbackLast(); err != nil {
 		t.Fatal("rollback", err)
+	}
+	if db.Migrator().HasColumn(&journalRow{}, "backend_run_id") {
+		t.Fatal("rollback left backend run metadata behind")
+	}
+	if err := migrator.RollbackLast(); err != nil {
+		t.Fatal("rollback journal rename", err)
+	}
+	if db.Migrator().HasTable("journal_entries") ||
+		!db.Migrator().HasIndex("log_entries", "log_entries_time") ||
+		!db.Migrator().HasIndex("log_entries", "log_entries_source_id") {
+		t.Fatal("rollback did not restore the journal table and indexes")
+	}
+	if err := db.Table("log_entries").Where("id IN ?", []int64{42, 100}).Count(&count).Error; err != nil || count != 2 {
+		t.Fatal("rollback did not preserve both journal entries", err)
+	}
+	if err := migrator.RollbackLast(); err != nil {
+		t.Fatal("rollback initial schema", err)
 	}
 	if db.Migrator().HasTable("profiles") {
 		t.Fatal("schema rollback left application tables behind")
@@ -122,7 +166,7 @@ func TestSchemaAndAppliedMarkerShareOneTransaction(t *testing.T) {
 	if err := migrator.RollbackLast(); err == nil {
 		t.Fatal("rollback status failure did not fail migration")
 	}
-	if !db.Migrator().HasTable("profiles") {
+	if !db.Migrator().HasTable("journal_entries") || db.Migrator().HasTable("log_entries") {
 		t.Fatal("rollback dropped the schema without updating its marker")
 	}
 	if err := db.Exec("DROP TRIGGER reject_rollback").Error; err != nil {
@@ -274,8 +318,8 @@ func TestGORMAdoptsExistingSQLiteWithoutRewritingData(t *testing.T) {
 		t.Fatal("existing profile order changed", err)
 	}
 	var count int
-	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 1 {
-		t.Fatal("existing SQLite schema was not adopted", err)
+	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 3 {
+		t.Fatal("existing SQLite schema was not adopted and upgraded", err)
 	}
 }
 

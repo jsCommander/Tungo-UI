@@ -54,7 +54,7 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	if err := restored.Clear(); err != nil {
 		t.Fatal(err)
 	}
-	page, err := restored.Query(models.LogQuery{})
+	page, err := restored.Query(models.JournalQuery{})
 	if err != nil || len(page.Entries) != 0 {
 		t.Fatal("clear did not affect database")
 	}

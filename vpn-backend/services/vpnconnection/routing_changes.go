@@ -70,7 +70,9 @@ func (s *VPNConnectionManager) SaveRouting(settings models.AppRoutingSettings, r
 	if err := s.routes.Save(next); err != nil {
 		return err
 	}
-	s.journal.Append(journal.NewEntry("info", "Настройки маршрутизации сохранены"))
+	entry := journal.NewEntry("info", "Настройки маршрутизации сохранены")
+	entry.Component, entry.SessionID = "ROUTING", s.snapshot.SessionID
+	s.journal.Append(entry)
 	if s.cancel != nil && !slices.Equal(routing.ExcludedPackages(s.routingSession, routing.Preset()), routing.ExcludedPackages(next, routing.Preset())) && (s.snapshot.State != "disconnecting" || s.routingRestart != "") {
 		s.routingRestart = s.snapshot.ProfileID
 		if s.snapshot.State != "disconnecting" {

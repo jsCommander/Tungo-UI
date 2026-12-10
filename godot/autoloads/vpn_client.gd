@@ -24,7 +24,7 @@ signal stopped
 # --- State ---
 
 var view: VpnView = VpnView.new()
-var local_logs: Array[VpnLogEntry] = []
+var local_logs: Array[JournalEntry] = []
 var _backend: VpnControlClient
 var _stopping: bool = false
 var _cache: VpnViewCache
@@ -200,8 +200,7 @@ func _on_synchronizing() -> void:
 
 
 func _on_ui_event(component: String, message: String) -> void:
-	Log.log_info("UI/" + component, message)
-	var entry: VpnLogEntry = VpnLogEntry.local(Constants.LogSource.UI, "INFO", component, message)
+	var entry: JournalEntry = JournalEntry.local(Constants.JournalSource.UI, "INFO", component, message)
 	entry.event_code = UI_EVENT_CODES.get(component + "\n" + message, "")
 	if component == "NAVIGATION":
 		var index: int = Constants.PAGE_NAMES.find(message.trim_prefix("Открыт раздел: "))
@@ -211,7 +210,7 @@ func _on_ui_event(component: String, message: String) -> void:
 
 
 func _on_diagnostic_recorded(level: String, component: String, message: String) -> void:
-	var entry: VpnLogEntry = VpnLogEntry.local(Constants.LogSource.IPC, level, component, message)
+	var entry: JournalEntry = JournalEntry.local(Constants.JournalSource.IPC, level, component, message)
 	entry.event_code = "command_failed" if component == "COMMAND" else ("control_ready" if level == "INFO" else "control_unavailable")
 	_append_local(entry)
 
@@ -220,7 +219,7 @@ func _on_client_events_saved(ids: Array[String], message: String) -> void:
 	_events_inflight = false
 	if not message.is_empty():
 		_events_failed = true
-		for entry: VpnLogEntry in local_logs:
+		for entry: JournalEntry in local_logs:
 			if ids.has(entry.client_id):
 				entry.submitted = false
 		return
@@ -275,6 +274,7 @@ func start_backend(executable: String, fixture_directory: String = "", test_rout
 	_backend.settings_saved.connect(_on_settings_saved)
 	_backend.journal_received.connect(SB.journal_received.emit)
 	_backend.journal_query_failed.connect(SB.journal_query_failed.emit)
+	_backend.journal_export_ready.connect(SB.journal_export_ready.emit)
 	_backend.routing_saved.connect(SB.routing_saved.emit)
 	add_child(_backend)
 	_backend.start(executable, fixture_directory, test_routing)
@@ -310,7 +310,14 @@ func query_journal(query: JournalQuery) -> void:
 	if _backend != null and view.synchronized:
 		_backend.query_journal(query)
 	else:
-		SB.journal_query_failed.emit("")
+		SB.journal_query_failed.emit(query, "")
+
+
+func export_journal(query: JournalQuery) -> void:
+	if _backend != null and view.synchronized:
+		_backend.export_journal(query)
+	else:
+		SB.journal_export_ready.emit("", "Журнал VPN-службы недоступен.")
 
 
 func display_scale() -> float:
@@ -318,7 +325,7 @@ func display_scale() -> float:
 
 # --- Private ---
 
-func _append_local(entry: VpnLogEntry) -> void:
+func _append_local(entry: JournalEntry) -> void:
 	_event_sequence += 1
 	entry.client_id = "%s-%d" % [_event_prefix, _event_sequence]
 	local_logs.append(entry)
@@ -332,7 +339,7 @@ func _flush_events() -> void:
 	if _backend == null or not view.synchronized or _events_inflight or _events_failed or _clearing_logs:
 		return
 	var events: Array[Dictionary] = []
-	for entry: VpnLogEntry in local_logs:
+	for entry: JournalEntry in local_logs:
 		if not entry.submitted and not entry.event_code.is_empty():
 			events.append({"id": entry.client_id, "code": entry.event_code})
 			entry.submitted = true

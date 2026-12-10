@@ -50,55 +50,55 @@ func TestJournalQueriesArePagedFilteredUnicodeAwareAndPersistent(t *testing.T) {
 	dir := t.TempDir()
 	db := openDB(t, dir)
 	for i, source := range []string{"CORE", "SERVICE", "CORE", "UI"} {
-		_, err := db.AppendLog(models.LogEntry{Time: time.Now().UTC().Format(time.RFC3339Nano), Level: "info", Source: source, Message: "ПОДКЛЮЧЕНИЕ проверено", ClientID: []string{"a", "b", "c", "d"}[i]})
+		_, err := db.AppendJournalEntry(models.JournalEntry{Time: time.Now().UTC().Format(time.RFC3339Nano), Level: "info", Source: source, Message: "ПОДКЛЮЧЕНИЕ проверено", ClientID: []string{"a", "b", "c", "d"}[i]})
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	query := models.LogQuery{Limit: 1, Search: "подключение", Source: "CORE"}
-	first, err := db.QueryLogs(query)
+	query := models.JournalQuery{Limit: 1, Search: "подключение", Source: "CORE"}
+	first, err := db.QueryJournal(query)
 	if err != nil || len(first.Entries) != 1 || !first.HasMore {
 		t.Fatal("incorrect first page", err)
 	}
 	query.BeforeID = first.NextBeforeID
-	second, err := db.QueryLogs(query)
+	second, err := db.QueryJournal(query)
 	if err != nil || len(second.Entries) != 1 || second.HasMore || second.Entries[0].ID >= first.Entries[0].ID {
 		t.Fatal("cursor skipped or repeated records", err)
 	}
-	if _, err := db.QueryLogs(models.LogQuery{Limit: 501}); err == nil {
+	if _, err := db.QueryJournal(models.JournalQuery{Limit: 501}); err == nil {
 		t.Fatal("unbounded query allowed")
 	}
 	db.Close()
 	reopened := openDB(t, dir)
-	page, err := reopened.QueryLogs(models.LogQuery{})
+	page, err := reopened.QueryJournal(models.JournalQuery{})
 	if err != nil || len(page.Entries) != 4 {
 		t.Fatal("journal did not survive restart", err)
 	}
-	if err := reopened.ClearLogs(); err != nil {
+	if err := reopened.ClearJournal(); err != nil {
 		t.Fatal(err)
 	}
-	page, err = openDB(t, dir).QueryLogs(models.LogQuery{})
+	page, err = openDB(t, dir).QueryJournal(models.JournalQuery{})
 	if err != nil || len(page.Entries) != 0 {
 		t.Fatal("journal clear did not persist")
 	}
 }
 
-func TestJournalDeduplicatesClientEventsAndPrunesExpiredRecords(t *testing.T) {
+func TestJournalDeduplicatesClientEventsAndKeepsOldRecords(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	entry := models.LogEntry{ClientID: "same-id", Time: time.Now().UTC().Format(time.RFC3339Nano), Level: "info", Source: "UI", Message: "Safe"}
+	entry := models.JournalEntry{ClientID: "same-id", Time: time.Now().UTC().Format(time.RFC3339Nano), Level: "info", Source: "UI", Message: "Safe"}
 	for range 2 {
-		if _, err := db.AppendLog(entry); err != nil {
+		if _, err := db.AppendJournalEntry(entry); err != nil {
 			t.Fatal(err)
 		}
 	}
-	entry.ClientID = "expired"
+	entry.ClientID = "older"
 	entry.Time = time.Now().UTC().Add(-8 * 24 * time.Hour).Format(time.RFC3339Nano)
-	if _, err := db.AppendLog(entry); err != nil {
+	if _, err := db.AppendJournalEntry(entry); err != nil {
 		t.Fatal(err)
 	}
-	page, err := db.QueryLogs(models.LogQuery{})
-	if err != nil || len(page.Entries) != 1 || page.Entries[0].ClientID != "same-id" {
-		t.Fatal("deduplication/retention failed", err)
+	page, err := db.QueryJournal(models.JournalQuery{})
+	if err != nil || len(page.Entries) != 2 || page.Entries[0].ClientID != "older" || page.Entries[1].ClientID != "same-id" {
+		t.Fatal("deduplication or recording old events failed", err)
 	}
 }
 
@@ -180,9 +180,9 @@ func TestClosedDatabaseReturnsSafeErrors(t *testing.T) {
 
 func TestJournalModelRoundTripsQuotesAndDoesNotDeduplicateServiceEvents(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	message := "O'Brien: '); DROP TABLE log_entries; -- Проверено"
+	message := "O'Brien: '); DROP TABLE journal_entries; -- Проверено"
 	for range 2 {
-		saved, err := db.AppendLog(models.LogEntry{
+		saved, err := db.AppendJournalEntry(models.JournalEntry{
 			Time: time.Now().UTC().Format(time.RFC3339Nano), Level: "info",
 			Source: "SERVICE", Message: message,
 		})
@@ -190,7 +190,7 @@ func TestJournalModelRoundTripsQuotesAndDoesNotDeduplicateServiceEvents(t *testi
 			t.Fatal("service event not stored", err)
 		}
 	}
-	page, err := db.QueryLogs(models.LogQuery{Search: "O'Brien"})
+	page, err := db.QueryJournal(models.JournalQuery{Search: "O'Brien"})
 	if err != nil || len(page.Entries) != 2 {
 		t.Fatal("quoted search failed or NULL client IDs were deduplicated", err)
 	}
@@ -199,7 +199,7 @@ func TestJournalModelRoundTripsQuotesAndDoesNotDeduplicateServiceEvents(t *testi
 			t.Fatal("journal model changed stored values")
 		}
 	}
-	page, err = db.QueryLogs(models.LogQuery{Search: "' OR 1=1 --"})
+	page, err = db.QueryJournal(models.JournalQuery{Search: "' OR 1=1 --"})
 	if err != nil || len(page.Entries) != 0 {
 		t.Fatal("search text was interpreted as SQL", err)
 	}

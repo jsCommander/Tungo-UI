@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package websocket
+package utils
 
 import (
 	"errors"
@@ -11,7 +11,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func LockInstance(root string) (func(), error) {
+// LockTungoInstance allows one backend to own the runtime directory.
+func LockTungoInstance(root string) (func(), error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}

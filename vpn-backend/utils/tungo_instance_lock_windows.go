@@ -1,4 +1,4 @@
-package websocket
+package utils
 
 import (
 	"crypto/sha256"
@@ -9,7 +9,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func LockInstance(root string) (func(), error) {
+// LockTungoInstance allows one backend to own the runtime directory.
+func LockTungoInstance(root string) (func(), error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}

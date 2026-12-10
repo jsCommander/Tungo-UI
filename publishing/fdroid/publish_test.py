@@ -82,7 +82,7 @@ class FdroidPublishingTest(unittest.TestCase):
             (godot / "project.godot").write_text('config/version="0.3.0"\n')
             for name, content in (("godot/globals/constants.gd", 'const VERSION: String = "0.3.0"\n'),
                                   ("godot/addons/tungo/plugin.cfg", 'version="0.3.0"\n'),
-                                  ("vpn-backend/controllers/application.go", 'Version: "0.3.0",\n')):
+                                  ("vpn-backend/httpapi/application.go", 'Version: "0.3.0",\n')):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content)
@@ -90,7 +90,7 @@ class FdroidPublishingTest(unittest.TestCase):
                 version = publisher.reserve_android_version(root, PACKAGE, {})
             self.assertEqual(version, (401, "0.3.1"))
             for name in ("godot/export_presets.cfg", "godot/project.godot", "godot/globals/constants.gd",
-                         "godot/addons/tungo/plugin.cfg", "vpn-backend/controllers/application.go"):
+                         "godot/addons/tungo/plugin.cfg", "vpn-backend/httpapi/application.go"):
                 self.assertIn("0.3.1", (root / name).read_text())
 
     def test_catalog_config_contains_only_environment_references(self) -> None:

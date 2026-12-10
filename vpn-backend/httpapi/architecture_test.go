@@ -1,4 +1,4 @@
-package controllers_test
+package httpapi_test
 
 import (
 	"go/parser"
@@ -13,11 +13,11 @@ import (
 // Keep the layer boundary executable: moving files alone is not sufficient.
 func TestBackendLayerDependencies(t *testing.T) {
 	allowed := map[string][]string{
-		"models":      {"models"},
-		"database":    {"models", "database"},
-		"services":    {"models", "database", "services"},
-		"controllers": {"models", "database", "services", "controllers"},
-		"websocket":   {"models", "controllers", "websocket"},
+		"models":   {"models"},
+		"database": {"models", "database", "utils"},
+		"services": {"models", "database", "services", "utils"},
+		"httpapi":  {"models", "database", "services", "httpapi", "utils"},
+		"utils":    {"utils"},
 	}
 	const prefix = "tungo-app/vpn-backend/"
 	for layer, dependencies := range allowed {

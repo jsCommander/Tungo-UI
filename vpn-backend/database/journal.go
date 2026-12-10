@@ -1,95 +1,93 @@
 package database
 
 import (
+	"context"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/utils"
 )
 
-const MaxLogEntries = 10000
-const LogRetention = 7 * 24 * time.Hour
-
-func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
-
-type logRow struct {
-	models.LogEntry `gorm:"embedded"`
-	ClientID        *string
-	SearchText      string
+type journalRow struct {
+	models.JournalEntry `gorm:"embedded"`
+	ClientID            *string
+	SearchText          string
 }
 
-func (logRow) TableName() string { return "log_entries" }
+func (journalRow) TableName() string { return "journal_entries" }
 
-func (d *Database) AppendLog(entry models.LogEntry) (models.LogEntry, error) {
-	ctx, cancel := operation()
-	defer cancel()
-	row := logRow{
-		LogEntry: entry,
+func makeJournalRow(entry models.JournalEntry) journalRow {
+	row := journalRow{
+		JournalEntry: entry,
 		SearchText: strings.ToLower(strings.Join([]string{
 			entry.Time, entry.Level, "[" + entry.Source + "/" + entry.Component + "]",
 			entry.Source, entry.Component, entry.Message, entry.ProfileName, entry.SessionID,
+			entry.BackendRunID, entry.RequestID,
 		}, " ")),
 	}
 	row.ID = 0
 	if entry.ClientID != "" {
 		row.ClientID = &entry.ClientID
 	}
-	err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		insert := tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "client_id"}}, DoNothing: true,
-		}).Create(&row)
-		if insert.Error != nil {
-			return insert.Error
-		}
-		if insert.RowsAffected == 0 {
-			return nil
-		}
-		recent := tx.Model(&logRow{}).Select("id").Order("id DESC").Limit(MaxLogEntries)
-		return tx.
-			Where("time < ?", time.Now().UTC().Add(-LogRetention).Format(time.RFC3339Nano)).
-			Or("id NOT IN (?)", recent).Delete(&logRow{}).Error
-	})
-	if err != nil {
+	return row
+}
+
+func (d *Database) AppendJournalEntry(entry models.JournalEntry) (models.JournalEntry, error) {
+	ctx, cancel := operation()
+	defer cancel()
+	row := makeJournalRow(entry)
+	insert := d.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "client_id"}}, DoNothing: true,
+	}).Create(&row)
+	if insert.Error != nil {
 		return entry, storageError()
 	}
-	if row.ID == 0 {
-		return models.LogEntry{}, nil
+	if insert.RowsAffected == 0 {
+		return models.JournalEntry{}, nil
 	}
 	entry.ID = row.ID
 	return entry, nil
 }
 
-func (d *Database) QueryLogs(query models.LogQuery) (models.LogPage, error) {
-	page := models.LogPage{Entries: []models.LogEntry{}}
-	if query.Limit == 0 {
-		query.Limit = 100
-	}
-	if query.Limit < 1 || query.Limit > 500 || query.BeforeID < 0 || len(query.Search) > 256 {
-		return page, models.NewError("journal_query", "Недопустимый запрос журнала.")
-	}
-	switch query.Source {
-	case "", "CORE", "SERVICE", "UI", "IPC":
-	default:
-		return page, models.NewError("journal_query", "Неизвестный источник журнала.")
+// AppendJournalDiagnostics commits a batch of backend-only diagnostics together.
+func (d *Database) AppendJournalDiagnostics(entries []models.JournalEntry) error {
+	if len(entries) == 0 {
+		return nil
 	}
 	ctx, cancel := operation()
 	defer cancel()
-	selectLogs := d.db.WithContext(ctx).Model(&logRow{}).
-		Select("id, COALESCE(client_id, '') AS client_id, time, level, source, component, message, profile_name, session_id").
-		Where("time >= ?", time.Now().UTC().Add(-LogRetention).Format(time.RFC3339Nano)).
-		Order("id DESC").Limit(query.Limit + 1)
+	rows := make([]journalRow, 0, len(entries))
+	for _, entry := range entries {
+		rows = append(rows, makeJournalRow(entry))
+	}
+	if err := d.db.WithContext(ctx).CreateInBatches(&rows, 100).Error; err != nil {
+		return storageError()
+	}
+	return nil
+}
+
+func (d *Database) QueryJournal(query models.JournalQuery) (models.JournalPage, error) {
+	page := models.JournalPage{Entries: []models.JournalEntry{}}
+	if query.Limit == 0 {
+		query.Limit = 100
+	}
+	if query.Limit < 1 || query.Limit > 500 || query.BeforeID < 0 {
+		return page, models.NewError("journal_query", "Недопустимый запрос журнала.")
+	}
+	ctx, cancel := operation()
+	defer cancel()
+	selectEntries, err := filteredJournal(d.db.WithContext(ctx), query)
+	if err != nil {
+		return page, err
+	}
+	selectEntries = selectEntries.Order("id DESC").Limit(query.Limit + 1)
 	if query.BeforeID != 0 {
-		selectLogs = selectLogs.Where("id < ?", query.BeforeID)
+		selectEntries = selectEntries.Where("id < ?", query.BeforeID)
 	}
-	if query.Source != "" {
-		selectLogs = selectLogs.Where("source = ?", query.Source)
-	}
-	if query.Search != "" {
-		selectLogs = selectLogs.Where("instr(search_text, ?) > 0", strings.ToLower(query.Search))
-	}
-	if err := selectLogs.Scan(&page.Entries).Error; err != nil {
+	if err := selectEntries.Scan(&page.Entries).Error; err != nil {
 		return page, storageError()
 	}
 	if len(page.Entries) > query.Limit {
@@ -102,10 +100,95 @@ func (d *Database) QueryLogs(query models.LogQuery) (models.LogPage, error) {
 	return page, nil
 }
 
-func (d *Database) ClearLogs() error {
+func (d *Database) WalkJournal(ctx context.Context, query models.JournalQuery, visit func(models.JournalEntry) error) error {
+	selectEntries, err := filteredJournal(d.db.WithContext(ctx), query)
+	if err != nil {
+		return err
+	}
+	rows, err := selectEntries.Order("julianday(time), id").Rows()
+	if err != nil {
+		return storageError()
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var entry models.JournalEntry
+		if err := d.db.ScanRows(rows, &entry); err != nil {
+			return storageError()
+		}
+		if err := visit(entry); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return storageError()
+	}
+	return nil
+}
+
+func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
+	if len(query.Search) > 256 || len(query.Component) > 64 || len(query.BackendRunID) > 128 || len(query.SessionID) > 128 {
+		return nil, models.NewError("journal_query", "Недопустимый запрос журнала.")
+	}
+	switch query.Source {
+	case "", "CORE", "SERVICE", "UI", "IPC":
+	default:
+		return nil, models.NewError("journal_query", "Неизвестный источник журнала.")
+	}
+	level := strings.ToLower(query.Level)
+	switch level {
+	case "", "debug", "info", "warn", "error":
+	default:
+		return nil, models.NewError("journal_query", "Неизвестный уровень журнала.")
+	}
+	selection := db.Model(&journalRow{}).
+		Select("id, COALESCE(client_id, '') AS client_id, time, level, source, component, message, profile_name, session_id, backend_run_id, request_id")
+	if query.Source != "" {
+		selection = selection.Where("source = ?", query.Source)
+	}
+	if level != "" {
+		selection = selection.Where("LOWER(level) = ?", level)
+	}
+	if query.Component != "" {
+		selection = selection.Where("LOWER(component) = ?", strings.ToLower(query.Component))
+	}
+	if query.BackendRunID != "" {
+		selection = selection.Where("instr(LOWER(backend_run_id), ?) = 1", strings.ToLower(query.BackendRunID))
+	}
+	if query.SessionID != "" {
+		selection = selection.Where("instr(LOWER(session_id), ?) = 1", strings.ToLower(query.SessionID))
+	}
+	if query.Search != "" {
+		selection = selection.Where("instr(search_text, ?) > 0", strings.ToLower(query.Search))
+	}
+	from, fromErr := journalTimeBound(query.From)
+	until, untilErr := journalTimeBound(query.Until)
+	if fromErr != nil || untilErr != nil || (!from.IsZero() && !until.IsZero() && !from.Before(until)) {
+		return nil, models.NewError("journal_query", "Укажите интервал журнала в формате даты или RFC3339.")
+	}
+	if !from.IsZero() {
+		selection = selection.Where("julianday(time) >= julianday(?)", utils.UTCTimestamp(from))
+	}
+	if !until.IsZero() {
+		selection = selection.Where("julianday(time) < julianday(?)", utils.UTCTimestamp(until))
+	}
+	return selection, nil
+}
+
+func journalTimeBound(value string) (time.Time, error) {
+	switch len(value) {
+	case 0:
+		return time.Time{}, nil
+	case len(time.DateOnly):
+		return time.Parse(time.DateOnly, value)
+	default:
+		return time.Parse(time.RFC3339, value)
+	}
+}
+
+func (d *Database) ClearJournal() error {
 	ctx, cancel := operation()
 	defer cancel()
-	if err := d.db.WithContext(ctx).Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&logRow{}).Error; err != nil {
+	if err := d.db.WithContext(ctx).Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&journalRow{}).Error; err != nil {
 		return storageError()
 	}
 	return nil

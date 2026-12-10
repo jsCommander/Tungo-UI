@@ -17,8 +17,8 @@ import (
 )
 
 func TestCoreJournalPreservesActualRecordsWithoutSensitiveAttributes(t *testing.T) {
-	var entries []models.LogEntry
-	logger := slog.New(journal.NewCoreLogHandler(func(entry models.LogEntry) { entries = append(entries, entry) }))
+	var entries []models.JournalEntry
+	logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { entries = append(entries, entry) }))
 	logger.Info("starting client", "configuration", "private-config-do-not-copy", "key", "secret-key")
 	logger.Warn("session error, reconnecting", "err", fmt.Errorf("private URL wss://user:password@example.invalid: %w", syscall.ECONNREFUSED))
 	logger.Error("write to TCP failed", "err", errors.New("private-key-do-not-copy"))
@@ -70,8 +70,8 @@ func TestCoreJournalShowsConnectionStageWithoutSensitiveErrorPayloads(t *testing
 		{"no fallback", client.ErrNoFailoverCandidates, "no failover candidate"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var entries []models.LogEntry
-			logger := slog.New(journal.NewCoreLogHandler(func(entry models.LogEntry) { entries = append(entries, entry) }))
+			var entries []models.JournalEntry
+			logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { entries = append(entries, entry) }))
 			logger.Warn("session error, reconnecting", "err", fmt.Errorf("private endpoint and keys: %w", tc.err))
 			want := "session error, reconnecting · error=" + tc.want
 			if len(entries) != 1 || entries[0].Message != want {

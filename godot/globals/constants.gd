@@ -7,7 +7,7 @@ enum ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCON
 enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING }
 enum Transport { WSS }
 enum Layout { PHONE, TABLET, DESKTOP }
-enum LogSource { UI, CORE, SERVICE, IPC }
+enum JournalSource { UI, CORE, SERVICE, IPC }
 enum AlertKind { INFO, SUCCESS, WARNING, ERROR }
 
 # --- Constants ---
@@ -27,5 +27,5 @@ const FROG_GRUMBLE_BURST_INTERVAL: float = 0.10
 const FROG_GRUMBLE_FLIGHT_SECONDS: float = 1.55
 const THEME_MODES: Array[String] = ["system", "light", "dark"]
 const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error"]
-const LOG_SOURCES: Array[String] = ["UI", "CORE", "SERVICE", "IPC"]
+const JOURNAL_SOURCES: Array[String] = ["UI", "CORE", "SERVICE", "IPC"]
 const PAGE_NAMES: Array[String] = ["Главная", "Профили", "Настройки", "Журнал", "О программе", "Внешний вид", "Маршрутизация"]

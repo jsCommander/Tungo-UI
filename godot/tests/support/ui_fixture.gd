@@ -14,6 +14,7 @@ var safe: bool = false
 var app: BaseLevel
 var shell: AppShell
 var view: VpnView
+var journal_entries: Array[JournalEntry] = []
 var connections: int = 0
 var disconnections: int = 0
 var pets: int = 0
@@ -40,6 +41,24 @@ func _ready() -> void:
 	tests.before_each = reset
 	tests.after_each = cleanup
 
+# --- Handlers ---
+
+func _on_journal_requested(query: JournalQuery) -> void:
+	var page: JournalPage = JournalPage.new()
+	page.query = query
+	var matches: Array[JournalEntry] = JournalFilter.select(journal_entries, query.search, query.source)
+	matches.reverse()
+	for entry: JournalEntry in matches:
+		if query.before_id > 0 and entry.id >= query.before_id:
+			continue
+		if page.entries.size() == query.limit:
+			page.has_more = true
+			break
+		page.entries.append(entry)
+	if not page.entries.is_empty():
+		page.next_before_id = page.entries.back().id
+	SB.journal_received.emit(page)
+
 # --- Public ---
 
 func backend_executable() -> String:
@@ -57,6 +76,7 @@ func reset() -> void:
 	connections = 0
 	disconnections = 0
 	pets = 0
+	journal_entries.clear()
 	SD.set_theme_mode(Constants.ThemeMode.DARK)
 	SD.set_ui_scale(1.0)
 	SD.select_profile("")
@@ -105,6 +125,13 @@ func cleanup() -> void:
 	shell = null
 	Input.emulate_touch_from_mouse = _touch_from_mouse
 	Input.emulate_mouse_from_touch = _mouse_from_touch
+
+
+func present_journal() -> void:
+	if not shell.journal_requested.is_connected(_on_journal_requested):
+		shell.journal_requested.connect(_on_journal_requested)
+	view.journal_revision += 1
+	shell.present(view)
 
 
 func frames(count: int = 8) -> void:
@@ -156,6 +183,22 @@ func move_pointer(point: Vector2) -> void:
 	event.position = point
 	event.global_position = point
 	get_viewport().push_input(event, true)
+
+
+func scroll_to_top(area: ScrollContainer) -> void:
+	var point: Vector2 = area.get_global_rect().get_center()
+	for _attempt: int in 20:
+		if area.scroll_vertical == 0:
+			return
+		for pressed: bool in [true, false]:
+			var event: InputEventMouseButton = InputEventMouseButton.new()
+			event.position = point
+			event.global_position = point
+			event.button_index = MOUSE_BUTTON_WHEEL_UP
+			event.factor = 8.0
+			event.pressed = pressed
+			get_viewport().push_input(event, true)
+		await frames(2)
 
 
 func key(code: Key, target: Viewport = null, command: bool = false) -> void:

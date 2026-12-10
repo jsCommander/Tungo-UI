@@ -36,7 +36,7 @@ class TunGoVpnService : VpnService() {
         if (message.what == 1) {
             val reply = Message.obtain(null, 1)
             val discovery = if (ready) try {
-                File(root, "runtime.json").readText()
+                File(root, "tungo-instance-lock.json").readText()
             } catch (_: java.io.IOException) { "" } else ""
             reply.data = Bundle().apply { putString("connection", discovery) }
             try { message.replyTo?.send(reply) } catch (_: android.os.RemoteException) { }

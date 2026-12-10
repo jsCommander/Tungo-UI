@@ -38,15 +38,16 @@ func connection() -> Dictionary:
 	if _android != null:
 		content = String(_android.call("get_connection"))
 	elif not _runtime.is_empty():
-		var file: FileAccess = FileAccess.open(_runtime.path_join("runtime.json"), FileAccess.READ)
+		var file: FileAccess = FileAccess.open(_runtime.path_join("tungo-instance-lock.json"), FileAccess.READ)
 		if file != null:
 			content = file.get_as_text()
 	if content.is_empty():
 		return {}
 	var data: Variant = JSON.parse_string(content)
-	if data is Dictionary and data.get("api_version") == 2 and data.get("endpoint") is String and data.get("token") is String:
+	if data is Dictionary and data.get("endpoint") is String and data.get("token") is String:
 		var endpoint: String = data["endpoint"]
-		if endpoint.begins_with("ws://127.0.0.1:") and endpoint.ends_with("/control") and String(data["token"]).length() == 64:
+		var port: String = endpoint.trim_prefix("http://127.0.0.1:")
+		if endpoint.begins_with("http://127.0.0.1:") and port.is_valid_int() and str(port.to_int()) == port and port.to_int() > 0 and port.to_int() <= 65535 and String(data["token"]).length() == 64:
 			return data
 	return {}
 

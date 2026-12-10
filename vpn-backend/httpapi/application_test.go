@@ -1,4 +1,4 @@
-package controllers_test
+package httpapi_test
 
 import (
 	"context"
@@ -11,21 +11,21 @@ import (
 	"testing"
 	"time"
 
-	"tungo-app/vpn-backend/controllers"
 	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/httpapi"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo/vpn"
 )
 
-func newApplication(t *testing.T, runner vpnconnection.TunnelRunner, test bool) *controllers.Application {
+func newApplication(t *testing.T, runner vpnconnection.TunnelRunner, test bool) *httpapi.Application {
 	t.Helper()
 	db, err := database.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	app, err := controllers.New(db, runner, test)
+	app, err := httpapi.NewApplication(db, runner, test)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func fixture(t *testing.T) string {
 		`","WSSettings":{"TunName":"tun0","Server":{"Domain":"example.invalid"},"Port":443,"IPv4Subnet":"10.42.0.0/24","DialTimeout":"5s"}}`
 }
 
-func requireFailure(t *testing.T, result controllers.Result, code string) {
+func requireFailure(t *testing.T, result httpapi.Result, code string) {
 	t.Helper()
 	safe, ok := result.Value.(*models.AppError)
 	if result.Status != "failed" || !ok || safe.Code != code || result.Shutdown {
@@ -57,7 +57,7 @@ func requireFailure(t *testing.T, result controllers.Result, code string) {
 
 func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 	app := newApplication(t, nil, true)
-	imported := app.Execute("import_profile", controllers.Arguments{Name: "Fixture", Content: fixture(t)})
+	imported := app.Execute("import_profile", httpapi.Arguments{Name: "Fixture", Content: fixture(t)})
 	if imported.Status != "ok" {
 		t.Fatal("profile import rejected", imported.Value)
 	}
@@ -66,39 +66,39 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 		t.Fatal("service state not composed")
 	}
 	id := view.Profiles[0].ID
-	requireFailure(t, app.Execute("connect", controllers.Arguments{ProfileID: id}), "test_profile")
-	requireFailure(t, app.Execute("apply_routing", controllers.Arguments{}), "test_profile")
-	events := controllers.Arguments{Events: []models.ClientEvent{{ID: "event-1", Code: "app_opened"}}}
+	requireFailure(t, app.Execute("connect", httpapi.Arguments{ProfileID: id}), "test_profile")
+	requireFailure(t, app.Execute("apply_routing", httpapi.Arguments{}), "test_profile")
+	events := httpapi.Arguments{Events: []models.ClientEvent{{ID: "event-1", Code: "app_opened"}}}
 	for range 2 {
 		if result := app.Execute("record_events", events); result.Status != "ok" {
 			t.Fatal("event rejected", result.Value)
 		}
 	}
-	result := app.Execute("query_logs", controllers.Arguments{Query: models.LogQuery{Source: "UI"}})
-	page, ok := result.Value.(models.LogPage)
+	result := app.Execute("query_journal", httpapi.Arguments{Query: models.JournalQuery{Source: "UI"}})
+	page, ok := result.Value.(models.JournalPage)
 	if result.Status != "ok" || !ok || len(page.Entries) != 1 || page.Entries[0].ClientID != "event-1" {
 		t.Fatal("safe event deduplication changed")
 	}
-	requireFailure(t, app.Execute("record_events", controllers.Arguments{Events: make([]models.ClientEvent, 33)}), "journal_event")
-	requireFailure(t, app.Execute("record_events", controllers.Arguments{Events: []models.ClientEvent{{ID: "unsafe", Code: "private-payload"}}}), "journal_event")
-	requireFailure(t, app.Execute("set_settings", controllers.Arguments{}), "settings_invalid")
-	requireFailure(t, app.Execute("set_routing", controllers.Arguments{}), "routing_invalid")
-	requireFailure(t, app.Execute("unknown-private-command", controllers.Arguments{}), "command")
+	requireFailure(t, app.Execute("record_events", httpapi.Arguments{Events: make([]models.ClientEvent, 33)}), "journal_event")
+	requireFailure(t, app.Execute("record_events", httpapi.Arguments{Events: []models.ClientEvent{{ID: "unsafe", Code: "private-payload"}}}), "journal_event")
+	requireFailure(t, app.Execute("set_settings", httpapi.Arguments{}), "settings_invalid")
+	requireFailure(t, app.Execute("set_routing", httpapi.Arguments{}), "routing_invalid")
+	requireFailure(t, app.Execute("unknown-private-command", httpapi.Arguments{}), "command")
 
 	next := view.Settings
 	next.ThemeMode = "dark"
 	next.SelectedProfileID = id
-	result = app.Execute("set_settings", controllers.Arguments{Settings: &next})
+	result = app.Execute("set_settings", httpapi.Arguments{Settings: &next})
 	if result.Status != "ok" || app.View().Settings.ThemeMode != "dark" {
 		t.Fatal("saved preferences missing from view")
 	}
-	requireFailure(t, app.Execute("set_settings", controllers.Arguments{Settings: &next}), "settings_conflict")
-	result = app.Execute("get_sessions", controllers.Arguments{})
+	requireFailure(t, app.Execute("set_settings", httpapi.Arguments{Settings: &next}), "settings_conflict")
+	result = app.Execute("get_sessions", httpapi.Arguments{})
 	history, ok := result.Value.([]models.VPNSessionRecord)
 	if result.Status != "ok" || !ok || len(history) != 0 {
 		t.Fatal("test commands started a network session")
 	}
-	result = app.Execute("get_view", controllers.Arguments{})
+	result = app.Execute("get_view", httpapi.Arguments{})
 	if _, ok := result.Value.(models.AppView); result.Status != "ok" || !ok {
 		t.Fatal("controller returned a transport-specific view")
 	}
@@ -111,17 +111,18 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 	default:
 		t.Fatal("adapter cannot observe service changes")
 	}
-	if app.Execute("delete_profile", controllers.Arguments{ProfileID: id}).Status != "ok" || len(app.View().Profiles) != 0 {
+	if app.Execute("delete_profile", httpapi.Arguments{ProfileID: id}).Status != "ok" || len(app.View().Profiles) != 0 {
 		t.Fatal("profile deletion failed")
 	}
-	if app.Execute("clear_logs", controllers.Arguments{}).Status != "ok" || len(app.View().Logs) != 0 {
+	if app.Execute("clear_journal", httpapi.Arguments{}).Status != "ok" ||
+		len(app.Execute("query_journal", httpapi.Arguments{}).Value.(models.JournalPage).Entries) != 0 {
 		t.Fatal("journal clear failed")
 	}
 	app.Close()
-	requireFailure(t, app.Execute("get_view", controllers.Arguments{}), "closing")
+	requireFailure(t, app.Execute("get_view", httpapi.Arguments{}), "closing")
 }
 
-func TestCommandsFromMultipleAdaptersAreSerialized(t *testing.T) {
+func TestConcurrentRequestsAreSerialized(t *testing.T) {
 	app := newApplication(t, nil, true)
 	next := app.View().Settings
 	next.ThemeMode = "dark"
@@ -131,7 +132,7 @@ func TestCommandsFromMultipleAdaptersAreSerialized(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			result := app.Execute("set_settings", controllers.Arguments{Settings: &next})
+			result := app.Execute("set_settings", httpapi.Arguments{Settings: &next})
 			if result.Status == "ok" {
 				saved.Add(1)
 			} else {
@@ -148,7 +149,7 @@ func TestCommandsFromMultipleAdaptersAreSerialized(t *testing.T) {
 
 func TestFailedEventBatchNotifiesAboutAlreadyCommittedEvents(t *testing.T) {
 	app := newApplication(t, nil, true)
-	requireFailure(t, app.Execute("record_events", controllers.Arguments{
+	requireFailure(t, app.Execute("record_events", httpapi.Arguments{
 		Events: []models.ClientEvent{
 			{ID: "committed-event", Code: "app_opened"},
 			{ID: "rejected-event", Code: "unsafe-payload"},
@@ -159,8 +160,8 @@ func TestFailedEventBatchNotifiesAboutAlreadyCommittedEvents(t *testing.T) {
 	default:
 		t.Fatal("failed command hid an already committed event from adapters")
 	}
-	page := app.Execute("query_logs", controllers.Arguments{Query: models.LogQuery{Source: "UI"}})
-	entries, ok := page.Value.(models.LogPage)
+	page := app.Execute("query_journal", httpapi.Arguments{Query: models.JournalQuery{Source: "UI"}})
+	entries, ok := page.Value.(models.JournalPage)
 	if !ok || len(entries.Entries) != 1 || entries.Entries[0].ClientID != "committed-event" {
 		t.Fatal("batch changed the existing per-event confirmation contract")
 	}
@@ -186,11 +187,11 @@ func TestActiveProfileAndShutdownCleanupAreCoordinated(t *testing.T) {
 				runner.err = models.NewError("cleanup", "Не удалось восстановить DNS")
 			}
 			app := newApplication(t, runner, false)
-			if app.Execute("import_profile", controllers.Arguments{Name: "Fixture", Content: fixture(t)}).Status != "ok" {
+			if app.Execute("import_profile", httpapi.Arguments{Name: "Fixture", Content: fixture(t)}).Status != "ok" {
 				t.Fatal("import failed")
 			}
 			id := app.View().Profiles[0].ID
-			if result := app.Execute("connect", controllers.Arguments{ProfileID: id}); result.Status != "accepted" {
+			if result := app.Execute("connect", httpapi.Arguments{ProfileID: id}); result.Status != "accepted" {
 				t.Fatal("fake session not accepted")
 			}
 			select {
@@ -198,11 +199,11 @@ func TestActiveProfileAndShutdownCleanupAreCoordinated(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("fake session not started")
 			}
-			requireFailure(t, app.Execute("delete_profile", controllers.Arguments{ProfileID: id}), "busy")
-			result := app.Execute("shutdown", controllers.Arguments{})
+			requireFailure(t, app.Execute("delete_profile", httpapi.Arguments{ProfileID: id}), "busy")
+			result := app.Execute("shutdown", httpapi.Arguments{})
 			if cleanupFailure {
 				requireFailure(t, result, "cleanup")
-				if app.Execute("get_view", controllers.Arguments{}).Status != "ok" {
+				if app.Execute("get_view", httpapi.Arguments{}).Status != "ok" {
 					t.Fatal("failed cleanup incorrectly closed the controller")
 				}
 			} else if result.Status != "ok" || !result.Shutdown || app.View().Snapshot.State != models.Disconnected {

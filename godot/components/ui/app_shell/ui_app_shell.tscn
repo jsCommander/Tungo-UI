@@ -77,7 +77,7 @@ layout_mode = 2
 theme_type_variation = &"NavButton"
 toggle_mode = true
 button_group = ExtResource("navigation")
-text = "Логи"
+text = "Журнал"
 alignment = 0
 
 [node name="AboutNav" type="Button" parent="Root/Layout/Sidebar/Column"]
@@ -379,7 +379,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 custom_minimum_size = Vector2(0, 44)
-placeholder_text = "Поиск в логах"
+placeholder_text = "Поиск в журнале"
 
 [node name="LogCopy" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/SearchRow"]
 unique_name_in_owner = true
@@ -430,6 +430,86 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Источник журнала"
+
+[node name="JournalAdvancedToggle" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/Filters"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Фильтры"
+
+[node name="JournalAdvanced" type="HFlowContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="JournalLevel" type="OptionButton" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalAdvanced"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Уровень записи"
+
+[node name="JournalComponent" type="LineEdit" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalAdvanced"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "Компонент"
+tooltip_text = "Например, HTTP, ROUTING или CLIENT"
+max_length = 64
+
+[node name="JournalBackendRun" type="LineEdit" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalAdvanced"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "ID запуска"
+tooltip_text = "Полный ID запуска бэкенда или его начало"
+max_length = 128
+
+[node name="JournalSession" type="LineEdit" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalAdvanced"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "ID VPN-сеанса"
+tooltip_text = "Полный ID VPN-сеанса или его начало"
+max_length = 128
+
+[node name="JournalFrom" type="LineEdit" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalAdvanced"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "С даты (ГГГГ-ММ-ДД)"
+tooltip_text = "Начало интервала в UTC, включительно"
+max_length = 35
+
+[node name="JournalUntil" type="LineEdit" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalAdvanced"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "До даты (ГГГГ-ММ-ДД)"
+tooltip_text = "Конец интервала в UTC, не включая эту дату"
+max_length = 35
+
+[node name="JournalPagination" type="HFlowContainer" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="JournalPageSize" type="OptionButton" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalPagination"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Записей на страницу"
+
+[node name="JournalNewer" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalPagination"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Свежее"
+
+[node name="JournalOlder" type="Button" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalPagination"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Старее"
+
+[node name="JournalPageNumber" type="Label" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar/JournalPagination"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Страница 1"
 
 [node name="LogFollow" type="CheckButton" parent="Root/Layout/Workspace/Content/Column/Pages/Logs/Scroll/Column/Toolbar"]
 unique_name_in_owner = true
@@ -560,7 +640,7 @@ layout_mode = 2
 
 [node name="ExportLogsDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
-title = "Экспорт безопасных логов"
+title = "Экспорт журнала"
 size = Vector2i(800, 500)
 file_mode = 4
 access = 2

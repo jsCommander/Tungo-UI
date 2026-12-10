@@ -1,4 +1,4 @@
-package websocket
+package utils
 
 import (
 	"encoding/json"
@@ -6,13 +6,20 @@ import (
 	"path/filepath"
 )
 
-// PublishConnection requires LockInstance until its cleanup function is called.
-func PublishConnection(root string, manifest Manifest) (func(), error) {
-	data, err := json.Marshal(manifest)
+// TungoInstanceLockInfo contains the connection details published by the lock
+// holder. The file is private to the local user. Send Token only as a bearer header.
+type TungoInstanceLockInfo struct {
+	Endpoint string `json:"endpoint"`
+	Token    string `json:"token"`
+}
+
+// WriteTungoInstanceLockInfo requires the instance lock until cleanup.
+func WriteTungoInstanceLockInfo(root string, instance TungoInstanceLockInfo) (func(), error) {
+	data, err := json.Marshal(instance)
 	if err != nil {
 		return nil, err
 	}
-	file, err := os.CreateTemp(root, "runtime-*.json")
+	file, err := os.CreateTemp(root, "tungo-instance-lock-*.json")
 	if err != nil {
 		return nil, err
 	}
@@ -27,7 +34,7 @@ func PublishConnection(root string, manifest Manifest) (func(), error) {
 	if closeErr != nil {
 		return nil, closeErr
 	}
-	path := filepath.Join(root, "runtime.json")
+	path := filepath.Join(root, "tungo-instance-lock.json")
 	// Windows cannot rename over an existing file. Readers retry discovery
 	// during this brief gap; the lock prevents another writer.
 	if err = os.Remove(path); err != nil && !os.IsNotExist(err) {

@@ -14,6 +14,7 @@ import (
 	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/profiles"
 	"tungo-app/vpn-backend/services/routing"
+	"tungo-app/vpn-backend/utils"
 	"tungo/vpn"
 )
 
@@ -102,7 +103,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 	}
 	sessionID := hex.EncodeToString(random[:])
 	record := models.VPNSessionRecord{ID: sessionID, ProfileID: id, ProfileName: s.profileName(id),
-		StartedAt: time.Now().UTC().Format(time.RFC3339Nano), State: models.Connecting}
+		StartedAt: utils.UTCTimestamp(time.Now()), State: models.Connecting}
 	if err := s.db.SaveSession(record); err != nil {
 		return err
 	}
@@ -110,7 +111,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 	selection := s.routes.Settings()
 	ctx = context.WithValue(ctx, routingContextKey{}, selection)
 	s.routingSession, s.routingApplied = selection, 0
-	ctx = journal.WithSessionLogs(ctx, func(entry models.LogEntry) {
+	ctx = journal.WithSessionLogs(ctx, func(entry models.JournalEntry) {
 		entry.ProfileName, entry.SessionID = record.ProfileName, sessionID
 		s.journal.Append(entry)
 		s.changed()
@@ -154,7 +155,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 			snapshot.Error = nil
 			s.logProfile("info", "VPN отключён. Сетевые ресурсы освобождены", id, sessionID)
 		}
-		record.EndedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		record.EndedAt = utils.UTCTimestamp(time.Now())
 		record.State, record.Stats, record.Error = snapshot.State, snapshot.Stats, snapshot.Error
 		if saveErr := s.db.SaveSession(record); saveErr != nil {
 			s.journal.Append(journal.NewEntry("error", "Не удалось сохранить результат VPN-сеанса."))
@@ -239,6 +240,7 @@ func (s *VPNConnectionManager) profileName(id string) string {
 
 func (s *VPNConnectionManager) logProfile(level, message, id, session string) {
 	entry := journal.NewEntry(level, message)
+	entry.Component = "VPN"
 	entry.ProfileName, entry.SessionID = s.profileName(id), session
 	s.journal.Append(entry)
 }

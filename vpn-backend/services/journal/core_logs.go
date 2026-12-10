@@ -25,12 +25,12 @@ func SilenceCoreLogs() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
-func WithSessionLogs(ctx context.Context, emit func(models.LogEntry)) context.Context {
+func WithSessionLogs(ctx context.Context, emit func(models.JournalEntry)) context.Context {
 	return context.WithValue(ctx, sessionLogKey{}, emit)
 }
 
-func ForwardSessionLog(ctx context.Context, entry models.LogEntry) {
-	if emit, ok := ctx.Value(sessionLogKey{}).(func(models.LogEntry)); ok {
+func ForwardSessionLog(ctx context.Context, entry models.JournalEntry) {
+	if emit, ok := ctx.Value(sessionLogKey{}).(func(models.JournalEntry)); ok {
 		emit(entry)
 	}
 }
@@ -42,7 +42,7 @@ var coreLogCapture sync.Mutex
 func CaptureCoreLogs(ctx context.Context) func() {
 	coreLogCapture.Lock()
 	previous := slog.Default()
-	queue := make(chan models.LogEntry, 128)
+	queue := make(chan models.JournalEntry, 128)
 	var dropped atomic.Uint64
 	var finished sync.WaitGroup
 	finished.Add(1)
@@ -56,7 +56,7 @@ func CaptureCoreLogs(ctx context.Context) func() {
 	closed := false
 	var second int64
 	var count int
-	slog.SetDefault(slog.New(NewCoreLogHandler(func(entry models.LogEntry) {
+	slog.SetDefault(slog.New(NewCoreLogHandler(func(entry models.JournalEntry) {
 		gate.Lock()
 		defer gate.Unlock()
 		if closed {
@@ -98,12 +98,12 @@ func CaptureCoreLogs(ctx context.Context) func() {
 // NewCoreLogHandler forwards real core records, not reconstructed state messages.
 // Only audited literal messages cross the GUI boundary. Arbitrary attributes,
 // error strings, URLs, configuration names and LogValuers are never serialized.
-func NewCoreLogHandler(emit func(models.LogEntry)) slog.Handler {
+func NewCoreLogHandler(emit func(models.JournalEntry)) slog.Handler {
 	return &coreLogHandler{emit: emit}
 }
 
 type coreLogHandler struct {
-	emit  func(models.LogEntry)
+	emit  func(models.JournalEntry)
 	attrs []slog.Attr
 	group string
 }

@@ -1,0 +1,170 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"strconv"
+	"time"
+
+	"tungo-app/vpn-backend/models"
+)
+
+const maxBody = 4 << 20
+
+func (s *Server) routes() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.publish())
+	})
+	mux.Handle("GET /events", s.events)
+	mux.HandleFunc("GET /journal", s.queryJournal)
+	mux.HandleFunc("GET /journal/export", s.exportJournal)
+	mux.HandleFunc("GET /sessions", s.sessions)
+	mux.HandleFunc("DELETE /journal", s.command("clear_journal", false))
+	mux.HandleFunc("POST /journal/events", s.command("record_events", true))
+	mux.HandleFunc("POST /profiles", s.command("import_profile", true))
+	mux.HandleFunc("DELETE /profiles/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.execute(w, "delete_profile", Arguments{ProfileID: r.PathValue("id")})
+	})
+	mux.HandleFunc("POST /connect", s.command("connect", true))
+	mux.HandleFunc("POST /disconnect", s.command("disconnect", false))
+	mux.HandleFunc("PUT /settings", s.command("set_settings", true))
+	mux.HandleFunc("PUT /routing", s.command("set_routing", true))
+	mux.HandleFunc("POST /routing/apply", s.command("apply_routing", false))
+	mux.HandleFunc("POST /shutdown", s.command("shutdown", false))
+	return mux
+}
+
+func (s *Server) queryJournal(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	limit, limitErr := optionalInt(query.Get("limit"))
+	before, beforeErr := optionalInt(query.Get("before_id"))
+	if limitErr != nil || beforeErr != nil || limit < 0 || limit > 500 {
+		writeError(w, http.StatusBadRequest, "journal_query", "Недопустимый запрос журнала.")
+		return
+	}
+	filters := journalFilters(r)
+	filters.BeforeID, filters.Limit = before, int(limit)
+	s.execute(w, "query_journal", Arguments{Query: filters})
+}
+
+func journalFilters(r *http.Request) models.JournalQuery {
+	query := r.URL.Query()
+	return models.JournalQuery{
+		Search: query.Get("search"), Source: query.Get("source"), Level: query.Get("level"),
+		Component: query.Get("component"), BackendRunID: query.Get("backend_run_id"), SessionID: query.Get("session_id"),
+		From: query.Get("from"), Until: query.Get("until"),
+	}
+}
+
+func (s *Server) exportJournal(w http.ResponseWriter, r *http.Request) {
+	temp, err := os.CreateTemp("", "tungo-journal-export-*.txt")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "journal_export", "Не удалось подготовить экспорт журнала.")
+		return
+	}
+	defer os.Remove(temp.Name())
+	defer temp.Close()
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if err := s.app.journal.Export(ctx, journalFilters(r), temp); err != nil {
+		var failure *models.AppError
+		if errors.As(err, &failure) && failure.Code == "journal_query" {
+			writeJSON(w, http.StatusBadRequest, failure)
+		} else {
+			writeError(w, http.StatusInternalServerError, "journal_export", "Не удалось прочитать журнал для экспорта.")
+		}
+		return
+	}
+	if _, err := temp.Seek(0, io.SeekStart); err != nil {
+		writeError(w, http.StatusInternalServerError, "journal_export", "Не удалось прочитать подготовленный экспорт.")
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="TunGo.log"`)
+	http.ServeContent(w, r, "TunGo.log", time.Time{}, temp)
+}
+
+func (s *Server) sessions(w http.ResponseWriter, r *http.Request) {
+	limit, err := optionalInt(r.URL.Query().Get("limit"))
+	if err != nil || int64(int(limit)) != limit {
+		writeError(w, http.StatusBadRequest, "session_query", "Недопустимый запрос истории подключений.")
+		return
+	}
+	s.execute(w, "get_sessions", Arguments{Limit: int(limit)})
+}
+
+func optionalInt(value string) (int64, error) {
+	if value == "" {
+		return 0, nil
+	}
+	return strconv.ParseInt(value, 10, 64)
+}
+
+func (s *Server) command(command string, body bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !body {
+			s.execute(w, command, Arguments{})
+			return
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+		var args *Arguments
+		err := decoder.Decode(&args)
+		if err == nil && args != nil {
+			err = decoder.Decode(new(json.RawMessage))
+			if err == io.EOF {
+				s.execute(w, command, *args)
+				return
+			}
+		}
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "body_size", "Запрос слишком большой.")
+			return
+		}
+		writeError(w, http.StatusBadRequest, "json", "Некорректный JSON запроса.")
+	}
+}
+
+func (s *Server) execute(w http.ResponseWriter, command string, args Arguments) {
+	result := s.app.Execute(command, args)
+	switch result.Status {
+	case "failed":
+		failure := result.Value.(*models.AppError)
+		status := http.StatusBadRequest
+		switch failure.Code {
+		case "internal", "storage", "journal_storage", "cleanup", "cleanup_timeout", "helper_lost":
+			status = http.StatusInternalServerError
+		case "closing":
+			status = http.StatusServiceUnavailable
+		case "busy", "settings_conflict", "routing_conflict":
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, failure)
+	case "accepted":
+		writeJSON(w, http.StatusAccepted, result.Value)
+	default:
+		if command == "set_routing" {
+			result.Value = s.publish()
+		}
+		writeJSON(w, http.StatusOK, result.Value)
+		if result.Shutdown {
+			// Graceful HTTP shutdown waits for this handler to send the response.
+			go s.Close()
+		}
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, models.NewError(code, message))
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}

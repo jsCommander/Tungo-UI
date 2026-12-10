@@ -1,4 +1,4 @@
-package controllers
+package httpapi
 
 import (
 	"errors"
@@ -15,7 +15,7 @@ type Arguments struct {
 	Routing      *models.AppRoutingSettings `json:"routing"`
 	ResetRouting bool                       `json:"reset_routing"`
 	Events       []models.ClientEvent       `json:"events"`
-	Query        models.LogQuery            `json:"query"`
+	Query        models.JournalQuery        `json:"query"`
 	Settings     *models.AppSettings        `json:"settings"`
 	Limit        int                        `json:"limit"`
 }
@@ -26,8 +26,8 @@ type Result struct {
 	Shutdown bool
 }
 
-// Execute serializes commands from all adapters. Services own validation and
-// persistence; the controller owns their coordination and safe public results.
+// Execute serializes requests from the HTTP routes. Services own validation and
+// persistence; the API coordinates their calls and returns safe public results.
 func (c *Application) Execute(command string, args Arguments) Result {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -47,6 +47,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		profile, err = c.profiles.Import(args.Name, []byte(args.Content))
 		if err == nil {
 			entry := journal.NewEntry("info", "Профиль добавлен")
+			entry.Component = "PROFILES"
 			entry.ProfileName = profile.Name
 			c.journal.Append(entry)
 		}
@@ -67,6 +68,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		err = c.profiles.Delete(args.ProfileID)
 		if err == nil {
 			entry := journal.NewEntry("info", "Профиль удалён")
+			entry.Component = "PROFILES"
 			entry.ProfileName = name
 			c.journal.Append(entry)
 		}
@@ -82,9 +84,9 @@ func (c *Application) Execute(command string, args Arguments) Result {
 			result.Status = "accepted"
 		}
 		c.connection.Disconnect()
-	case "clear_logs":
+	case "clear_journal":
 		err = c.journal.Clear()
-	case "query_logs":
+	case "query_journal":
 		result.Value, err = c.journal.Query(args.Query)
 	case "record_events":
 		err = c.journal.RecordClientEvents(args.Events)
@@ -95,6 +97,11 @@ func (c *Application) Execute(command string, args Arguments) Result {
 			err = models.NewError("settings_invalid", "Не переданы настройки приложения.")
 		} else {
 			result.Value, err = c.settings.Save(*args.Settings)
+			if err == nil {
+				entry := journal.NewEntry("info", "Настройки приложения сохранены")
+				entry.Component = "SETTINGS"
+				c.journal.Append(entry)
+			}
 		}
 	case "set_routing":
 		if args.Routing == nil {

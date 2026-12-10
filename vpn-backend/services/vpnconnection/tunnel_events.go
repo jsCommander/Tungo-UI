@@ -15,7 +15,7 @@ import (
 // not the GUI WebSocket API or the public VPN library.
 type TunnelEvent struct {
 	Snapshot *models.VPNConnectionSnapshot `json:"snapshot,omitempty"`
-	Log      *models.LogEntry              `json:"log,omitempty"`
+	Log      *models.JournalEntry          `json:"log,omitempty"`
 	Done     bool                          `json:"done,omitempty"`
 	Error    *models.AppError              `json:"error,omitempty"`
 }

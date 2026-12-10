@@ -10,13 +10,14 @@
 - Keep application data structures in `vpn-backend/models/`, SQLite/GORM and schema
   migrations in `vpn-backend/database/`, business logic in `vpn-backend/services/`
   (grouped by profiles, journal, routing, settings and vpnconnection), and
-  application command coordination in `vpn-backend/controllers/`.
-  Keep `websocket/` a transport adapter: authentication, JSON, queues and delivery;
-  call controllers, not database or services. Controllers compose services and
-  public views without depending on WebSocket or platform implementations.
+  HTTP routes, controllers, authorization and service coordination in `vpn-backend/httpapi/`.
+  Keep the shared runtime file and backend instance lock in `vpn-backend/utils/`.
+  Keep the WebSocket handler in `httpapi/` focused on JSON event delivery,
+  without direct calls to the database or services. HTTP controllers compose services and public views
+  without depending on platform implementations.
   Models contain data contracts, not defaults, validation or routing decisions.
-  Services depend on models/database, never controllers or WebSocket.
-  Database does not depend on services/controllers. Do not add catch-all
+  Services depend on models/database, never HTTP API or WebSocket.
+  Database does not depend on services or the API. Do not add catch-all
   app/types packages, SQL outside database, or duplicate models.
   Use GORM for database operations and Gormigrate for versioned schema changes
   in `vpn-backend/database/`. Keep migration IDs immutable, enable transactions
@@ -28,7 +29,7 @@
   JSON files are migration inputs only, never a runtime storage backend or
   fallback. Run data migrations explicitly before constructing the services.
 - Keep the elevated desktop entry point in `vpn-backend/tunnel-process/`.
-  The connection manager, WebSocket server and database run without elevation.
+  The connection manager, local HTTP server and database run without elevation.
 - Keep runtime integration in explicit OS directories: `platforms/linux/`,
   `platforms/macos/`, `platforms/windows/` and `platforms/android/`. Do not group
   different operating systems under a synthetic desktop platform or root facade.

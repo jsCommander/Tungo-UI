@@ -4,19 +4,25 @@ class_name JournalQuery extends RefCounted
 
 var search: String = ""
 var source: String = ""
+var level: String = ""
+var component: String = ""
+var backend_run_id: String = ""
+var session_id: String = ""
+var from: String = ""
+var until: String = ""
 var before_id: int = 0
-var limit: int = 500
+var limit: int = 100
 
 # --- Public ---
 
-func to_wire() -> Dictionary:
-	return {"search": search, "source": source, "before_id": before_id, "limit": limit}
-
-
-static func from_wire(data: Dictionary) -> JournalQuery:
-	var result: JournalQuery = JournalQuery.new()
-	result.search = str(data.get("search", ""))
-	result.source = str(data.get("source", ""))
-	result.before_id = int(data.get("before_id", 0))
-	result.limit = int(data.get("limit", 500))
-	return result
+func parameters() -> String:
+	var filters: Dictionary = {
+		"search": search, "source": source, "level": level, "component": component,
+		"backend_run_id": backend_run_id, "session_id": session_id, "from": from, "until": until,
+		"before_id": str(before_id), "limit": str(limit),
+	}
+	var parts: PackedStringArray = []
+	for key: String in filters:
+		if not String(filters[key]).is_empty():
+			parts.append(key + "=" + String(filters[key]).uri_encode())
+	return "?" + "&".join(parts)

@@ -195,7 +195,7 @@ func RunTunnelProcess(socket string, uid int) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	defer cancel()
-	ctx = journal.WithSessionLogs(ctx, func(entry models.LogEntry) {
+	ctx = journal.WithSessionLogs(ctx, func(entry models.JournalEntry) {
 		if send(vpnconnection.TunnelEvent{Log: &entry}) != nil {
 			cancel()
 		}

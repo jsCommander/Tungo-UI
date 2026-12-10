@@ -2,9 +2,11 @@ package database
 
 import (
 	_ "embed"
+	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
+	"tungo-app/vpn-backend/utils"
 )
 
 //go:embed migrations/20261209000000_initial.up.sql
@@ -13,6 +15,18 @@ var initialSchema string
 //go:embed migrations/20261209000000_initial.down.sql
 var initialSchemaRollback string
 
+//go:embed migrations/20261210000000_rename_journal.up.sql
+var renameJournal string
+
+//go:embed migrations/20261210000000_rename_journal.down.sql
+var renameJournalRollback string
+
+//go:embed migrations/20261210000001_journal_context.up.sql
+var journalContext string
+
+//go:embed migrations/20261210000001_journal_context.down.sql
+var journalContextRollback string
+
 const schemaMigrationsTable = "schema_migrations"
 
 func schemaMigrations() []*gormigrate.Migration {
@@ -20,6 +34,14 @@ func schemaMigrations() []*gormigrate.Migration {
 		ID:       "20261209000000",
 		Migrate:  func(tx *gorm.DB) error { return tx.Exec(initialSchema).Error },
 		Rollback: func(tx *gorm.DB) error { return tx.Exec(initialSchemaRollback).Error },
+	}, {
+		ID:       "20261210000000",
+		Migrate:  func(tx *gorm.DB) error { return tx.Exec(renameJournal).Error },
+		Rollback: func(tx *gorm.DB) error { return tx.Exec(renameJournalRollback).Error },
+	}, {
+		ID:       "20261210000001",
+		Migrate:  func(tx *gorm.DB) error { return tx.Exec(journalContext).Error },
+		Rollback: func(tx *gorm.DB) error { return tx.Exec(journalContextRollback).Error },
 	}}
 }
 
@@ -49,7 +71,7 @@ func (d *Database) initialize() error {
 	}
 	// A process restart cannot restore a live network session from a DB row.
 	if err := db.Table("vpn_sessions").Where("ended_at = ?", "").
-		Updates(map[string]any{"state": "interrupted", "ended_at": now()}).Error; err != nil {
+		Updates(map[string]any{"state": "interrupted", "ended_at": utils.UTCTimestamp(time.Now())}).Error; err != nil {
 		return storageError()
 	}
 	return nil

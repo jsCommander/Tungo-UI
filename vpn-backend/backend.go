@@ -12,11 +12,11 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"tungo-app/vpn-backend/controllers"
 	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/httpapi"
 	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/vpnconnection"
-	"tungo-app/vpn-backend/websocket"
+	"tungo-app/vpn-backend/utils"
 )
 
 type options struct {
@@ -65,7 +65,7 @@ func serve(o options, session vpnconnection.TunnelRunner) error {
 	if err = os.Chmod(o.runtimeRoot, 0700); err != nil {
 		return err
 	}
-	unlock, err := websocket.LockInstance(o.runtimeRoot)
+	unlock, err := utils.LockTungoInstance(o.runtimeRoot)
 	if err != nil {
 		return err
 	}
@@ -87,12 +87,12 @@ func serve(o options, session vpnconnection.TunnelRunner) error {
 	if o.testRouting {
 		session = routingFixture{session}
 	}
-	controller, err := controllers.New(db, session, o.test)
+	controller, err := httpapi.NewApplication(db, session, o.test)
 	if err != nil {
 		return err
 	}
 	defer controller.Close()
-	s, err := websocket.New(controller)
+	s, err := httpapi.New(controller)
 	if err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func serve(o options, session vpnconnection.TunnelRunner) error {
 		return err
 	}
 	defer l.Close()
-	cleanup, err := websocket.PublishConnection(o.runtimeRoot, s.Manifest(l))
+	cleanup, err := utils.WriteTungoInstanceLockInfo(o.runtimeRoot, s.InstanceLockInfo(l))
 	if err != nil {
 		return err
 	}

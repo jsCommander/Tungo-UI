@@ -10,10 +10,11 @@ class_name VpnView extends Resource
 
 # --- State ---
 
-var logs: Array[VpnLogEntry] = []
 var routing: AppRoutingView = AppRoutingView.new()
 var settings: ApplicationSettings = ApplicationSettings.new()
-var log_revision: int = 0
+var instance_id: String = ""
+var journal_revision: int = 0
+var journal_reset: int = 0
 var journal_error: String = ""
 
 # --- Public ---
@@ -28,9 +29,8 @@ static func from_wire(data: Dictionary) -> VpnView:
 	result.snapshot = ConnectionSnapshot.from_wire(data["snapshot"])
 	if data.has("routing"):
 		result.routing = AppRoutingView.from_wire(data["routing"])
-	for entry: Dictionary in data.get("logs", []):
-		result.logs.append(VpnLogEntry.from_wire(entry))
 	result.settings = ApplicationSettings.from_wire(data.get("settings", {}))
-	result.log_revision = int(data.get("log_revision", 0))
+	result.journal_revision = int(data.get("journal_revision", 0))
+	result.journal_reset = int(data.get("journal_reset", 0))
 	result.journal_error = str(data.get("journal_error", ""))
 	return result

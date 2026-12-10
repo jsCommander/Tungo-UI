@@ -9,8 +9,12 @@ const DEBUG_SETTING: StringName = &"debug/logs/enabled"
 # --- Public ---
 
 static func get_log_message(type: String, component_name: String, message: String) -> String:
-	var timestamp: String = get_timestamp()
-	return "[%s] [%s] (%s) %s" % [timestamp, type, component_name, message]
+	return format_line(get_timestamp(), type, component_name, message)
+
+static func format_line(timestamp: String, level: String, subsystem: String, message: String) -> String:
+	var component: String = subsystem.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+	var text: String = message.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+	return "[%s] [%s] [%s] %s" % [timestamp, level, component, text]
 
 static func log_debug(component_name: String, message: String) -> void:
 	if not is_debug_enabled():
@@ -33,7 +37,7 @@ static func log_error(component_name: String, message: String) -> void:
 	push_error(log_message)
 
 static func get_timestamp() -> String:
-	return Time.get_datetime_string_from_system(true)
+	return Time.get_datetime_string_from_system(true) + "Z"
 
 
 static func is_debug_enabled() -> bool:

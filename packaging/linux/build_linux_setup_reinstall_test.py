@@ -52,7 +52,7 @@ start_backend() {
         > /evidence/backend.log 2>&1 &
     backend=$!
     attempt=0
-    while [ ! -f /tmp/fixture/runtime/runtime.json ]; do
+    while [ ! -f /tmp/fixture/runtime/tungo-instance-lock.json ]; do
         attempt=$((attempt + 1))
         test "$attempt" -lt 100
         sleep 0.05
@@ -128,7 +128,7 @@ start_application() {
         --fixture-directory=/tmp/fixture > /evidence/application.log 2>&1 &
     application=$!
     attempt=0
-    while [ ! -f /tmp/fixture/runtime/runtime.json ]; do
+    while [ ! -f /tmp/fixture/runtime/tungo-instance-lock.json ]; do
         attempt=$((attempt + 1))
         test "$attempt" -lt 100
         sleep 0.05
@@ -164,7 +164,7 @@ echo 'PASS declined GUI closure preserves running installation'
 timeout 90 /bin/sh /input/setup.run --verbose --script /input/accept.qs > /evidence/gui-accepted.log 2>&1
 wait "$application"
 check_application_log
-test ! -f /tmp/fixture/runtime/runtime.json
+test ! -f /tmp/fixture/runtime/tungo-instance-lock.json
 test -x /opt/TunGo/TunGo
 test ! -e /opt/TunGo.previous
 grep -q 'PASS GUI accepted' /evidence/gui-accepted.log

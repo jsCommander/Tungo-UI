@@ -245,7 +245,7 @@ def synchronize_project_version(root: Path, version: str) -> None:
     old = re.search(r'^config/version="([^"]+)"$', text, re.M)[1]
     project.write_text(text.replace(f'config/version="{old}"', f'config/version="{version}"'))
     for relative in ("godot/export_presets.cfg", "godot/globals/constants.gd",
-                     "godot/addons/tungo/plugin.cfg", "vpn-backend/controllers/application.go"):
+                      "godot/addons/tungo/plugin.cfg", "vpn-backend/httpapi/application.go"):
         path = root / relative
         path.write_text(path.read_text().replace(old, version))
 

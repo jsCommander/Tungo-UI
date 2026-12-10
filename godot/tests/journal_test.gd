@@ -15,19 +15,39 @@ func _ready() -> void:
 
 func _run() -> void:
 	await tests.describe("Journal", func() -> void:
+		await tests.it("chooses a page size and navigates to older and newer records", func() -> void:
+			await story.open(Vector2i(1280, 800))
+			for index: int in range(1, 106):
+				story.journal_entries.append(JournalEntry.from_wire({
+					"id": index, "time": "%03d" % index, "level": "info",
+					"source": "SERVICE", "message": "Запись журнала %03d" % index,
+				}))
+			story.present_journal()
+			await story.click(story.shell.nav_logs)
+			await story.scroll_to_top(story.shell.page_scroll)
+			await story.choose(story.shell.journal_page_size, 0)
+			var text: String = story.shell.log_text.get_parsed_text()
+			tests.check(text.contains("Запись журнала 105") and text.contains("Запись журнала 056") and not text.contains("Запись журнала 055"), "The first page shows the latest 50 matching records")
+			await story.click(story.shell.journal_older)
+			text = story.shell.log_text.get_parsed_text()
+			tests.check(text.contains("Запись журнала 055") and text.contains("Запись журнала 006") and not text.contains("Запись журнала 056") and story.shell.journal_page_number.text == "Страница 2", "Older loads a separate page without repeating the boundary")
+			await story.click(story.shell.journal_newer)
+			tests.check(story.shell.log_text.get_parsed_text().contains("Запись журнала 105") and story.shell.journal_newer.disabled, "Newer returns to the first page")
+		)
+
 		await tests.it("combines typed search with the selected source without hiding severity levels", func() -> void:
 			await story.open(Vector2i(1280, 800))
-			story.view.logs = [
-				VpnLogEntry.from_wire({"time": "00:00", "level": "info", "source": "CORE", "message": "Connected"}),
-				VpnLogEntry.from_wire({"time": "00:01", "level": "error", "source": "CORE", "message": "Server unavailable"}),
-				VpnLogEntry.from_wire({"time": "00:02", "level": "info", "source": "CORE", "message": "Server retry"}),
-				VpnLogEntry.from_wire({"time": "00:03", "level": "info", "source": "SERVICE", "message": "Server status received"}),
+			story.journal_entries = [
+				JournalEntry.from_wire({"time": "00:00", "level": "info", "source": "CORE", "message": "Connected"}),
+				JournalEntry.from_wire({"time": "00:01", "level": "error", "source": "CORE", "message": "Server unavailable"}),
+				JournalEntry.from_wire({"time": "00:02", "level": "info", "source": "CORE", "message": "Server retry"}),
+				JournalEntry.from_wire({"time": "00:03", "level": "info", "source": "SERVICE", "message": "Server status received"}),
 			]
-			story.shell.present(story.view)
+			story.present_journal()
 			await story.click(story.shell.nav_logs)
 			await story.choose(story.shell.log_source, 2)
 			await story.type_text(story.shell.log_search, "SERVER")
-			tests.check(story.shell.log_text.get_parsed_text() == "00:01  ERROR  [CORE] Server unavailable\n00:02  INFO  [CORE] Server retry", "Search and CORE source preserve order while excluding SERVICE and UI entries")
+			tests.check(story.shell.log_text.get_parsed_text() == "[00:01] [ERROR] [CORE] Server unavailable\n[00:02] [INFO] [CORE] Server retry", "Search and CORE source preserve order while excluding SERVICE and UI entries")
 			await story.type_text(story.shell.log_search, " missing")
 			tests.check(story.shell.log_text.get_parsed_text().is_empty(), "A query with no matches shows no invented entries")
 		)
@@ -39,15 +59,15 @@ func _run() -> void:
 			tests.check(story.shell.log_follow.button_pressed, "Following is enabled by default")
 			await story.click(story.shell.log_follow)
 			for index: int in 120:
-				story.view.logs.append(VpnLogEntry.from_wire({"time": "%03d" % index, "level": "info", "source": "SERVICE", "message": "Journal entry %d" % index}))
-			story.shell.present(story.view)
+				story.journal_entries.append(JournalEntry.from_wire({"time": "%03d" % index, "level": "info", "source": "SERVICE", "message": "Journal entry %d" % index}))
+			story.present_journal()
 			await story.frames()
 			tests.check(story.shell.log_text.get_parsed_text().contains("Journal entry 119") and story.shell.page_scroll.scroll_vertical == 0, "New records arrive while following is off without moving the reader")
 			await story.click(story.shell.log_follow)
 			var bar: VScrollBar = story.shell.page_scroll.get_v_scroll_bar()
 			tests.check(absf(bar.value - (bar.max_value - bar.page)) <= 1.0, "Enabling follow reaches the actual end of the shared page")
-			story.view.logs.append(VpnLogEntry.from_wire({"time": "121", "level": "info", "source": "SERVICE", "message": "Latest entry"}))
-			story.shell.present(story.view)
+			story.journal_entries.append(JournalEntry.from_wire({"time": "121", "level": "info", "source": "SERVICE", "message": "Latest entry"}))
+			story.present_journal()
 			await story.frames()
 			tests.check(absf(bar.value - (bar.max_value - bar.page)) <= 1.0 and story.shell.log_text.get_parsed_text().ends_with("Latest entry"), "Following advances after another backend update")
 		)
@@ -61,18 +81,18 @@ func _run() -> void:
 			story.shell.export_dialog.use_native_dialog = false
 			story.shell.export_dialog.current_dir = directory
 			story.shell.export_dialog.current_file = "journal.log"
-			story.view.logs = [
-				VpnLogEntry.from_wire({"time": "00:00", "level": "info", "source": "CORE", "message": "Тестовая запись ядра"}),
-				VpnLogEntry.from_wire({"time": "00:01", "level": "info", "source": "SERVICE", "message": "Другая запись"}),
+			story.journal_entries = [
+				JournalEntry.from_wire({"time": "00:00", "level": "info", "source": "CORE", "message": "Тестовая запись ядра"}),
+				JournalEntry.from_wire({"time": "00:01", "level": "info", "source": "SERVICE", "message": "Другая запись"}),
 			]
-			story.shell.present(story.view)
+			story.present_journal()
 			await story.click(story.shell.nav_logs)
 			await story.choose(story.shell.log_source, 2)
 			var expected: String = story.shell.log_text.get_parsed_text()
 			await story.click(story.shell.log_export)
 			# Incoming entries cannot change the snapshot selected for this save.
-			story.view.logs.append(VpnLogEntry.from_wire({"time": "00:02", "level": "info", "source": "CORE", "message": "Запись после открытия диалога"}))
-			story.shell.present(story.view)
+			story.journal_entries.append(JournalEntry.from_wire({"time": "00:02", "level": "info", "source": "CORE", "message": "Запись после открытия диалога"}))
+			story.present_journal()
 			await story.key(KEY_ENTER, story.shell.export_dialog)
 			tests.check(FileAccess.file_exists(path) and FileAccess.get_file_as_string(path) == expected and FileAccess.get_file_as_bytes(path).size() > 0, "Save writes the exact non-empty filtered UTF-8 snapshot")
 			tests.check(story.fits(story.shell.alert) and story.shell.alert.message_label.text == "Журнал сохранён." and story.shell.alert.indicator.tooltip_text == "Готово", "Only a verified write produces a success alert")
@@ -129,6 +149,7 @@ func _run() -> void:
 			await story.click(story.shell.bottom_navigation.settings_button)
 			await story.click(story.shell.section_logs)
 			await story.click(story.shell.log_follow)
+			await story.scroll_to_top(story.shell.page_scroll)
 			for button: Button in [story.shell.log_copy, story.shell.log_export, story.shell.log_clear]:
 				tests.check(story.fits(button) and button.text.is_empty() and button.icon != null and button.size.x >= 44 and button.size.y >= 44 and not button.tooltip_text.is_empty() and not button.accessibility_name.is_empty(), "The icon action is identifiable and has a reachable 44px touch target: " + button.tooltip_text)
 			await story.type_text(story.shell.log_search, "APP")
@@ -148,14 +169,14 @@ func _run() -> void:
 			await story.click(story.shell.bottom_navigation.settings_button)
 			await story.click(story.shell.section_logs)
 			await story.click(story.shell.log_follow)
-			story.view.logs = [
-				VpnLogEntry.from_wire({"time": "00:00", "level": "info", "source": "CORE", "component": "CLIENT", "message": "starting client"}),
-				VpnLogEntry.from_wire({"time": "00:01", "level": "info", "source": "SERVICE", "message": "Запрошено подключение"}),
-				VpnLogEntry.from_wire({"time": "00:02", "level": "warn", "source": "CORE", "message": "session error, reconnecting"}),
-				VpnLogEntry.from_wire({"time": "00:03", "level": "error", "source": "CORE", "message": "[color=green]literal error[/color]"}),
-				VpnLogEntry.from_wire({"time": "00:04", "level": "info", "source": "IPC", "message": "Локальный канал открыт"}),
+			story.journal_entries = [
+				JournalEntry.from_wire({"time": "00:00", "level": "info", "source": "CORE", "component": "CLIENT", "message": "starting client"}),
+				JournalEntry.from_wire({"time": "00:01", "level": "info", "source": "SERVICE", "message": "Запрошено подключение"}),
+				JournalEntry.from_wire({"time": "00:02", "level": "warn", "source": "CORE", "message": "session error, reconnecting"}),
+				JournalEntry.from_wire({"time": "00:03", "level": "error", "source": "CORE", "message": "[color=green]literal error[/color]"}),
+				JournalEntry.from_wire({"time": "00:04", "level": "info", "source": "IPC", "message": "Локальный канал открыт"}),
 			]
-			story.shell.present(story.view)
+			story.present_journal()
 			await story.frames()
 			var text: String = story.shell.log_text.get_parsed_text()
 			tests.check(text.contains("[UI/") and text.contains("[CORE/CLIENT]") and text.contains("[SERVICE]") and text.contains("[color=green]literal error[/color]"), "Origins are labeled and log text cannot inject color markup")
