@@ -75,7 +75,7 @@ func (c *Application) View() models.AppView {
 func (c *Application) viewLocked() models.AppView {
 	revision, reset, failure := c.journal.Status()
 	return models.AppView{
-		Version: "0.3.10", Profiles: c.profiles.List(), Snapshot: c.connection.Snapshot(),
+		Version: "0.3.11", Profiles: c.profiles.List(), Snapshot: c.connection.Snapshot(),
 		JournalRevision: revision, JournalReset: reset, JournalError: failure,
 		Routing: c.connection.RoutingView(), Settings: c.settings.Snapshot(),
 	}
