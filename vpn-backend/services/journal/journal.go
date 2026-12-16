@@ -191,4 +191,5 @@ var clientEvents = map[string]clientEventText{
 	"page_about":               {"UI", "info", "NAVIGATION", "Открыт раздел: О программе"},
 	"page_appearance":          {"UI", "info", "NAVIGATION", "Открыт раздел: Внешний вид"},
 	"page_routing":             {"UI", "info", "NAVIGATION", "Открыт раздел: Маршрутизация"},
+	"page_sound":               {"UI", "info", "NAVIGATION", "Открыт раздел: Звук"},
 }

@@ -81,6 +81,7 @@ func reset() -> void:
 	journal_entries.clear()
 	SD.set_theme_mode(Constants.ThemeMode.SYSTEM)
 	SD.set_ui_scale(1.0)
+	SD.set_sfx_muted(false)
 	SD.select_profile("")
 	VpnControl.set_fixture_view(VpnView.new())
 	VpnControl.local_journal_entries.clear()

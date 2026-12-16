@@ -34,8 +34,8 @@ func _run() -> void:
 			tests.check(not shell.home.home_header.is_visible_in_tree(), "The TunGo header only appears on Home")
 			tests.check(shell.settings_sections.is_visible_in_tree() and not shell.scale_picker.is_visible_in_tree(), "Settings show section links, not an inline theme form")
 			tests.check(shell.section_profiles.global_position.y < shell.section_logs.global_position.y and shell.section_logs.global_position.y < shell.section_appearance.global_position.y and shell.section_routing.global_position.y < shell.section_about.global_position.y, "Phone Settings follow the sidebar order, with About last")
-			var links: Array[Button] = [shell.section_appearance, shell.section_profiles, shell.section_logs, shell.section_about]
-			var contents: Array[Control] = [shell.scale_picker, shell.profiles_import, shell.log_search, shell.about_version]
+			var links: Array[Button] = [shell.section_appearance, shell.section_profiles, shell.section_logs, shell.section_sound, shell.section_about]
+			var contents: Array[Control] = [shell.scale_picker, shell.profiles_import, shell.log_search, shell.sfx_toggle, shell.about_version]
 			for index: int in links.size():
 				await story.click(links[index])
 				if links[index] == shell.section_logs:
@@ -45,6 +45,14 @@ func _run() -> void:
 					tests.check(story.fits(contents[index]) and shell.nav_settings.button_pressed, "The chosen section is readable while Settings stays active")
 				if links[index] == shell.section_appearance:
 					tests.check(shell.theme_field.global_position.y >= shell.scale_field.get_global_rect().end.y, "Phone Appearance shows one selector per row")
+				if links[index] == shell.section_sound:
+					tests.check(shell.page_title.text == "Звук" and shell.sfx_toggle.button_pressed, "Sound effects start enabled")
+					await story.click(shell.sfx_toggle)
+					await story.click(shell.back)
+					await story.click(shell.section_sound)
+					tests.check(not shell.sfx_toggle.button_pressed, "Turning effects off survives leaving and reopening Sound")
+					await story.click(shell.sfx_toggle)
+					tests.check(shell.sfx_toggle.button_pressed, "Sound effects can be turned back on")
 				if links[index] == shell.section_profiles:
 					var row: ProfileRow = shell.profile_rows.get_child(0) as ProfileRow
 					tests.check(story.fits(shell.back) and story.fits(row.edit_button) and story.fits(row.delete_button) and shell.profiles_import.position.x > shell.page_title.position.x, "Profiles show a reachable back arrow, header add button and row actions")
@@ -62,7 +70,7 @@ func _run() -> void:
 				if links[index] == shell.section_about:
 					tests.check(shell.about_version.text == "Версия " + str(ProjectSettings.get_setting("application/config/version")), "About shows the current application version")
 					await story.capture("about")
-				if links[index] in [shell.section_appearance, shell.section_profiles, shell.section_logs]:
+				if links[index] in [shell.section_appearance, shell.section_profiles, shell.section_logs, shell.section_sound]:
 					await story.click(shell.back)
 					tests.check(shell.settings_sections.is_visible_in_tree() and not shell.profiles_import.is_visible_in_tree(), "The back arrow returns to Settings and hides the profile action")
 				else:

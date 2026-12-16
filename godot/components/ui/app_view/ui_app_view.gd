@@ -54,6 +54,8 @@ const JOURNAL_INLINE_FILTER_WIDTH: float = 900.0
 @onready var scroll_lane: KitPageScroll = %ScrollLane
 @onready var settings_sections: VBoxContainer = %SettingsSections
 @onready var section_appearance: Button = %SectionAppearance
+@onready var section_sound: Button = %SectionSound
+@onready var sfx_toggle: KitSwitch = %SfxToggle
 @onready var section_profiles: Button = %SectionProfiles
 @onready var section_routing: Button = %SectionRouting
 @onready var routing_page: RoutingPage = %RoutingPage
@@ -121,6 +123,10 @@ func _ready() -> void:
 	nav_settings.pressed.connect(show_page.bind(Constants.Page.SETTINGS))
 	back.pressed.connect(show_page.bind(Constants.Page.SETTINGS))
 	section_appearance.pressed.connect(show_page.bind(Constants.Page.APPEARANCE))
+	section_sound.pressed.connect(show_page.bind(Constants.Page.SOUND))
+	sfx_toggle.toggled.connect(_on_sfx_toggled)
+	SD.sfx_mute_changed.connect(_on_sfx_mute_changed)
+	_on_sfx_mute_changed(SD.sfx_muted)
 	section_profiles.pressed.connect(show_page.bind(Constants.Page.PROFILES))
 	section_routing.pressed.connect(show_page.bind(Constants.Page.ROUTING))
 	routing_page.back_requested.connect(show_page.bind(Constants.Page.SETTINGS))
@@ -254,6 +260,16 @@ func _on_button_added(node: Node) -> void:
 
 func _on_switch_toggled(enabled: bool) -> void:
 	audio.play_sfx(Constants.Sfx.SWITCH_ON if enabled else Constants.Sfx.SWITCH_OFF, 0.02, 0.40)
+
+
+func _on_sfx_toggled(enabled: bool) -> void:
+	SD.set_sfx_muted(not enabled)
+
+
+func _on_sfx_mute_changed(muted: bool) -> void:
+	audio.set_sfx_muted(muted)
+	sfx_toggle.set_pressed_no_signal(not muted)
+	sfx_toggle.queue_redraw()
 
 
 func _on_scroll_reset_requested() -> void:
@@ -576,7 +592,7 @@ func _present_navigation() -> void:
 	var page: Constants.Page = pages.current_tab as Constants.Page
 	var is_home: bool = page == Constants.Page.HOME
 	var compact: bool = _density == Constants.UiDensity.COMPACT
-	var nested: bool = page in [Constants.Page.ABOUT, Constants.Page.APPEARANCE, Constants.Page.ROUTING] or (compact and page in [Constants.Page.PROFILES, Constants.Page.LOGS])
+	var nested: bool = page in [Constants.Page.ABOUT, Constants.Page.APPEARANCE, Constants.Page.ROUTING, Constants.Page.SOUND] or (compact and page in [Constants.Page.PROFILES, Constants.Page.LOGS])
 	nav_home.set_current(is_home)
 	nav_profiles.set_current(page == Constants.Page.PROFILES and not compact)
 	nav_logs.set_current(page == Constants.Page.LOGS and not compact)

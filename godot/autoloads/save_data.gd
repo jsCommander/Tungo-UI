@@ -8,6 +8,7 @@ const DARK: Theme = preload("res://resources/themes/dark.tres")
 # --- Signals ---
 
 signal appearance_changed
+signal sfx_mute_changed(muted: bool)
 signal settings_changed
 
 # --- State ---
@@ -15,6 +16,7 @@ signal settings_changed
 var theme_mode: Constants.ThemeMode = Constants.ThemeMode.SYSTEM
 var selected_profile_id: String = ""
 var ui_scale: float = 1.0
+var sfx_muted: bool = false
 var enabled: bool = false
 var _path: String = "user://preferences.cfg"
 
@@ -32,6 +34,7 @@ func _ready() -> void:
 			selected_profile_id = str(config.get_value("ui", "selected_profile_id", ""))
 			var saved_scale: float = float(config.get_value("ui", "scale", 1.0))
 			ui_scale = saved_scale if saved_scale in Constants.UI_SCALES else 1.0
+			sfx_muted = bool(config.get_value("audio", "sfx_muted", false))
 		elif result != ERR_FILE_NOT_FOUND:
 			SB.operation_finished.emit("Не удалось прочитать настройки интерфейса. Используются стандартные.")
 	if DisplayServer.is_dark_mode_supported():
@@ -73,24 +76,37 @@ func set_ui_scale(value: float) -> void:
 	appearance_changed.emit()
 
 
+func set_sfx_muted(muted: bool) -> void:
+	if sfx_muted == muted:
+		return
+	sfx_muted = muted
+	sfx_mute_changed.emit(muted)
+	_save()
+
+
 func application_settings(revision: int) -> ApplicationSettings:
 	var result: ApplicationSettings = ApplicationSettings.new()
 	result.revision = revision
 	result.theme_mode = Constants.THEME_MODES[theme_mode]
 	result.selected_profile_id = selected_profile_id
 	result.ui_scale = ui_scale
+	result.sfx_muted = sfx_muted
 	return result
 
 
 func apply_backend_settings(settings: ApplicationSettings) -> void:
 	var index: int = Constants.THEME_MODES.find(settings.theme_mode)
 	var changed: bool = index != int(theme_mode) or ui_scale != settings.ui_scale
+	var mute_changed: bool = sfx_muted != settings.sfx_muted
 	theme_mode = index as Constants.ThemeMode
 	selected_profile_id = settings.selected_profile_id
 	ui_scale = settings.ui_scale
+	sfx_muted = settings.sfx_muted
 	_save(false)
 	if changed:
 		appearance_changed.emit()
+	if mute_changed:
+		sfx_mute_changed.emit(sfx_muted)
 
 # --- Private ---
 
@@ -101,6 +117,7 @@ func _save(notify: bool = true) -> void:
 	config.set_value("ui", "theme_mode", Constants.THEME_MODES[theme_mode])
 	config.set_value("ui", "selected_profile_id", selected_profile_id)
 	config.set_value("ui", "scale", ui_scale)
+	config.set_value("audio", "sfx_muted", sfx_muted)
 	if config.save(_path) != OK:
 		SB.operation_finished.emit("Не удалось сохранить настройки интерфейса.")
 	if notify:

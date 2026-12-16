@@ -23,6 +23,7 @@ func TestDefaultsValidationRevisionAndPersistence(t *testing.T) {
 	next := service.Snapshot()
 	next.ThemeMode = "dark"
 	next.SelectedProfileID = "stable-id"
+	next.SFXMuted = true
 	saved, err := service.Save(next)
 	if err != nil || saved.Revision != 1 || service.Snapshot() != saved {
 		t.Fatal("preferences not confirmed", err)

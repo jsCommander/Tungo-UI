@@ -1,4 +1,4 @@
-[gd_scene load_steps=33 format=3]
+[gd_scene load_steps=34 format=3]
 
 [ext_resource type="Script" path="res://components/ui/app_view/ui_app_view.gd" id="script"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
@@ -32,6 +32,7 @@
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_scroll_panel.tscn" id="scroll_panel"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_external_link.tscn" id="external_link"]
 [ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_page_scroll.gd" id="scroll"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_switch.tscn" id="switch"]
 
 [node name="AppView" type="CanvasLayer"]
 script = ExtResource("script")
@@ -255,6 +256,12 @@ layout_mode = 2
 mouse_filter = 1
 text = "Маршрутизация"
 
+[node name="SectionSound" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/Settings/Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Звук"
+
 [node name="SectionAbout" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/Settings/Column/SettingsSections/Column" instance=ExtResource("button")]
 unique_name_in_owner = true
 layout_mode = 2
@@ -441,6 +448,36 @@ caption = "Тема оформления"
 [node name="RoutingPage" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages" instance=ExtResource("routing")]
 unique_name_in_owner = true
 layout_mode = 2
+
+[node name="SoundPage" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages" instance=ExtResource("panel")]
+layout_mode = 2
+
+[node name="SoundRow" type="HBoxContainer" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/SoundPage"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SfxToggle" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/SoundPage/SoundRow" instance=ExtResource("switch")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+text = ""
+accessibility_name = "Звуковые эффекты"
+
+[node name="Labels" type="VBoxContainer" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/SoundPage/SoundRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="Label" type="Label" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/SoundPage/SoundRow/Labels"]
+layout_mode = 2
+text = "Звуковые эффекты"
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/SoundPage/SoundRow/Labels"]
+layout_mode = 2
+theme_type_variation = &"KitMuted"
+text = "Щелчки кнопок, тумблеров и звук лягушки."
+autowrap_mode = 3
 
 [node name="ToastOverlay" type="Control" parent="."]
 unique_name_in_owner = true

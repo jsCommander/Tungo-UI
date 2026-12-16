@@ -16,7 +16,7 @@ const UI_EVENT_CODES: Dictionary[String, String] = {
 	"APPEARANCE\nВыбрана тема: Светлая": "theme_light",
 	"APPEARANCE\nВыбрана тема: Тёмная": "theme_dark",
 }
-const PAGE_EVENT_CODES: Array[String] = ["page_home", "page_profiles", "page_settings", "page_logs", "page_about", "page_appearance", "page_routing"]
+const PAGE_EVENT_CODES: Array[String] = ["page_home", "page_profiles", "page_settings", "page_logs", "page_about", "page_appearance", "page_routing", "page_sound"]
 
 # --- State ---
 

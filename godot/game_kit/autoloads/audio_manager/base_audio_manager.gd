@@ -1,5 +1,9 @@
 class_name BaseAudioManager extends Node
 
+# --- Constants ---
+
+const SFX_BUS: StringName = &"Sfx"
+
 # --- Exports ---
 
 @export var sfx_pool_size: int = 20
@@ -62,6 +66,11 @@ func register_sfx(id: int, stream: AudioStream) -> void:
 	_sfx_registry[id] = stream
 
 
+func set_sfx_muted(muted: bool) -> void:
+	var bus: int = AudioServer.get_bus_index(SFX_BUS)
+	AudioServer.set_bus_mute(bus, muted)
+
+
 func play_playlist(ids: Array, crossfade: bool = true) -> void:
 	# Keep the shared API accepting untyped callers while storing typed track ids.
 	_playlist.assign(ids)
@@ -94,6 +103,8 @@ func play_sfx(id: int, pitch_variance: float = 0.0, volume: float = 1.0) -> void
 	assert(_sfx_registry.has(id), "SFX id not registered: %d" % id)
 	# The dummy driver has no output and may retain active WAV playback at exit.
 	if AudioServer.get_driver_name() == "Dummy":
+		return
+	if AudioServer.is_bus_mute(AudioServer.get_bus_index(SFX_BUS)):
 		return
 	var stream: AudioStream = _sfx_registry[id]
 	var pitch: float = maxf(0.01, randf_range(1.0 - pitch_variance, 1.0 + pitch_variance))
@@ -139,7 +150,7 @@ func _create_music_players() -> void:
 func _create_sfx_pool() -> void:
 	for _i: int in sfx_pool_size:
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
-		player.bus = "Sfx"
+		player.bus = SFX_BUS
 		add_child(player)
 		player.finished.connect(_on_sfx_finished.bind(player))
 		_sfx_available_players.append(player)

@@ -4,7 +4,7 @@ class_name Constants extends RefCounted
 
 enum ThemeMode { SYSTEM, LIGHT, DARK }
 enum ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCONNECTING, ERROR }
-enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING }
+enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING, SOUND }
 enum Transport { WSS }
 enum JournalSource { UI, CORE, SERVICE, IPC }
 enum JournalExportPeriod { RUN, TODAY, WEEK, ALL }
@@ -27,7 +27,7 @@ const THEME_MODES: Array[String] = ["system", "light", "dark"]
 const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error"]
 const JOURNAL_SOURCES: Array[String] = ["UI", "CORE", "SERVICE", "IPC"]
 const JOURNAL_EXPORT_PERIODS: Array[String] = ["run", "today", "week", "all"]
-const PAGE_NAMES: Array[String] = ["Главная", "Профили", "Настройки", "Логи", "О программе", "Внешний вид", "Маршрутизация"]
+const PAGE_NAMES: Array[String] = ["Главная", "Профили", "Настройки", "Логи", "О программе", "Внешний вид", "Маршрутизация", "Звук"]
 
 # --- Public ---
 
