@@ -14,18 +14,19 @@ type settingsRow struct {
 	Settings  []byte
 }
 
-func (d *Database) Routing() (models.AppRoutingSettings, bool, error) {
+// Routing overlays persisted fields on the defaults supplied by the service.
+func (d *Database) Routing(defaults models.AppRoutingSettings) (models.AppRoutingSettings, bool, error) {
 	ctx, cancel := operation()
 	defer cancel()
 	var row settingsRow
 	err := d.db.WithContext(ctx).Table("app_routing").Where("singleton = ?", 1).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return models.AppRoutingSettings{}, false, nil
+		return defaults, false, nil
 	}
 	if err != nil {
 		return models.AppRoutingSettings{}, false, storageError()
 	}
-	var settings models.AppRoutingSettings
+	settings := defaults
 	if json.Unmarshal(row.Settings, &settings) != nil {
 		return settings, true, storageError()
 	}

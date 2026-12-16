@@ -9,6 +9,7 @@ type RoutingApp struct {
 type AppRoutingSettings struct {
 	Revision       uint64   `json:"revision"`
 	RUPreset       bool     `json:"ru_preset"`
+	IPRoutePreset  bool     `json:"ip_route_preset"`
 	BypassPackages []string `json:"bypass_packages"`
 	VPNPackages    []string `json:"vpn_packages"`
 }

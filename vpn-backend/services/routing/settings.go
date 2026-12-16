@@ -1,4 +1,4 @@
-// Package routing implements Android application-routing choices.
+// Package routing implements tunnel routing choices.
 package routing
 
 import (
@@ -14,7 +14,7 @@ import (
 var presetJSON []byte
 
 func Default() models.AppRoutingSettings {
-	return models.AppRoutingSettings{Revision: 1, RUPreset: true, BypassPackages: []string{}, VPNPackages: []string{}}
+	return models.AppRoutingSettings{Revision: 1, RUPreset: true, IPRoutePreset: true, BypassPackages: []string{}, VPNPackages: []string{}}
 }
 
 func Preset() []models.RoutingApp {

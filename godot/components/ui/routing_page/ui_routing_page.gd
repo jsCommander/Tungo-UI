@@ -19,6 +19,7 @@ signal scroll_reset_requested
 @onready var app_rules: VBoxContainer = %AppRules
 @onready var unavailable: Label = %Unavailable
 @onready var preset_toggle: KitSwitch = %PresetToggle
+@onready var ip_route_toggle: KitSwitch = %IPRouteToggle
 @onready var choose_apps: Button = %ChooseApps
 @onready var status: AppAlert = %RoutingStatus
 @onready var reset_button: Button = %ResetRouting
@@ -52,6 +53,7 @@ var _include_system: bool = false
 func _ready() -> void:
 	back.pressed.connect(_on_back)
 	preset_toggle.toggled.connect(_on_preset_toggled)
+	ip_route_toggle.toggled.connect(_on_ip_route_toggled)
 	choose_apps.pressed.connect(_on_choose_apps)
 	search.text_changed.connect(_on_search)
 	list_actions.get_popup().add_check_item("Системные приложения", 0)
@@ -96,6 +98,12 @@ func _on_refresh() -> void:
 func _on_preset_toggled(enabled: bool) -> void:
 	var next: AppRoutingSettings = _view.routing.settings.copy()
 	next.ru_preset = enabled
+	_save(next)
+
+
+func _on_ip_route_toggled(enabled: bool) -> void:
+	var next: AppRoutingSettings = _view.routing.settings.copy()
+	next.ip_route_preset = enabled
 	_save(next)
 
 
@@ -174,7 +182,7 @@ func _render() -> void:
 	overview.visible = not _selecting
 	app_rules.visible = routing.supported
 	unavailable.visible = not routing.supported
-	unavailable.text = "На этой платформе пока нет настраиваемых правил. Правила для приложений доступны на Android." if _view.received else "Ожидаем данные от VPN-службы…"
+	unavailable.text = "Правила для приложений доступны на Android." if _view.received else "Ожидаем данные от VPN-службы…"
 	list_tools.visible = _selecting
 	rows.visible = routing.supported
 	var menu: PopupMenu = list_actions.get_popup()
@@ -182,6 +190,8 @@ func _render() -> void:
 	menu.set_item_disabled(1, _catalog_loading or not _view.synchronized)
 	preset_toggle.set_pressed_no_signal(routing.settings.ru_preset)
 	preset_toggle.disabled = not editable
+	ip_route_toggle.set_pressed_no_signal(routing.settings.ip_route_preset)
+	ip_route_toggle.disabled = not _view.synchronized or not routing.error.is_empty() or _saving
 	choose_apps.disabled = not routing.supported
 	refresh.disabled = _catalog_loading or not _view.synchronized
 	reset_button.visible = not routing.error.is_empty()
@@ -202,7 +212,7 @@ func _render() -> void:
 	elif routing.pending:
 		message = "Применяем изменения…"
 	status.present(message, kind, false)
-	feedback.visible = routing.supported and (status.visible or reset_button.visible)
+	feedback.visible = status.visible or reset_button.visible
 	catalog_status.present("Загрузка приложений…" if _catalog_loading else _catalog_message, Constants.AlertKind.INFO if _catalog_loading else Constants.AlertKind.ERROR, false)
 	catalog_feedback.visible = routing.supported and catalog_status.visible
 	refresh.visible = not _catalog_loading and not _catalog_message.is_empty()

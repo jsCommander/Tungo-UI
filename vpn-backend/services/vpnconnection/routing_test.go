@@ -250,7 +250,9 @@ func TestFailedRoutingMigrationPreservesProfilesUntilExplicitReset(t *testing.T)
 func TestUnsupportedRoutingAndDatabaseFailureDoNotChangeConfirmedSettings(t *testing.T) {
 	desktop := newConnectionFixture(t, t.TempDir(), sessionFunc(nil))
 	view := desktop.manager.RoutingView()
-	if view.Supported || len(view.Preset) != 0 || desktop.manager.SaveRouting(view.Settings, false) == nil {
+	appEdit := view.Settings
+	appEdit.RUPreset = !appEdit.RUPreset
+	if view.Supported || len(view.Preset) != 0 || desktop.manager.SaveRouting(appEdit, false) == nil {
 		t.Fatal("desktop advertised app routing")
 	}
 	f := newConnectionFixture(t, t.TempDir(), routingSession{})
@@ -260,5 +262,64 @@ func TestUnsupportedRoutingAndDatabaseFailureDoNotChangeConfirmedSettings(t *tes
 	next.RUPreset = false
 	if f.manager.SaveRouting(next, false) == nil || !reflect.DeepEqual(before, f.manager.RoutingView().Settings) {
 		t.Fatal("unsaved settings published")
+	}
+}
+
+func TestIPRoutePresetReplacesAndRestoresSessionRoutes(t *testing.T) {
+	configs := make(chan vpn.Configuration, 3)
+	runner := sessionFunc(func(ctx context.Context, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+		update(models.VPNConnectionSnapshot{State: models.Connected})
+		configs <- config
+		<-ctx.Done()
+		return nil
+	})
+	dir := t.TempDir()
+	f := newConnectionFixture(t, dir, runner)
+	profile, err := f.profiles.Import("Fixture", fixtureJSON(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := f.profiles.Configuration(profile.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.Connect(profile.ID); err != nil {
+		t.Fatal(err)
+	}
+	awaitConfig := func() vpn.Configuration {
+		t.Helper()
+		select {
+		case config := <-configs:
+			return config
+		case <-time.After(3 * time.Second):
+			t.Fatal("no tunnel started")
+			return vpn.Configuration{}
+		}
+	}
+	custom := awaitConfig()
+	if len(custom.TunnelRoutesV4) != 3778 || len(custom.TunnelRoutesV6) != 2609 ||
+		!slices.Contains(custom.TunnelRoutesV4, "8.8.8.0/24") ||
+		!slices.Contains(custom.TunnelRoutesV6, "2001:4860::/32") {
+		t.Fatal("session did not receive both complete preset lists")
+	}
+	raw, err := json.Marshal(custom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := vpn.Decode(raw); err != nil {
+		t.Fatalf("VPN core rejected the preset: %v", err)
+	}
+	settings := f.manager.RoutingView().Settings
+	settings.IPRoutePreset = false
+	if err := f.manager.SaveRouting(settings, false); err != nil {
+		t.Fatal(err)
+	}
+	restored := awaitConfig()
+	if !slices.Equal(restored.TunnelRoutesV4, original.TunnelRoutesV4) ||
+		!slices.Equal(restored.TunnelRoutesV6, original.TunnelRoutesV6) {
+		t.Fatal("disabling the preset did not restore the original routes")
+	}
+	if saved := newConnectionFixture(t, dir, runner).manager.RoutingView().Settings; saved.IPRoutePreset {
+		t.Fatal("explicitly disabling the IP route preset did not persist")
 	}
 }

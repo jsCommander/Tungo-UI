@@ -105,8 +105,15 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.routes.Failure(); s.routingSupported() && err != nil {
-		return err
+	selection := s.routes.Settings()
+	if err := s.routes.Failure(); err != nil {
+		if s.routingSupported() {
+			return err
+		}
+		selection.IPRoutePreset = false
+	}
+	if selection.IPRoutePreset {
+		routing.ApplyIPRoutePreset(&config)
 	}
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
@@ -119,7 +126,6 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	selection := s.routes.Settings()
 	ctx = context.WithValue(ctx, routingContextKey{}, selection)
 	s.routingSession, s.routingApplied = selection, 0
 	ctx = journal.WithSessionLogs(ctx, func(entry models.JournalEntry) {
@@ -141,7 +147,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		err := s.session.Run(ctx, config, func(snapshot models.VPNConnectionSnapshot) {
 			s.mu.Lock()
 			if ctx.Err() == nil {
-				if snapshot.State == models.Connected && s.routingSupported() {
+				if snapshot.State == models.Connected {
 					s.routingApplied = selection.Revision
 				}
 				snapshot.ProfileID, snapshot.SessionID = id, sessionID

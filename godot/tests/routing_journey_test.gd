@@ -47,7 +47,11 @@ func _run() -> void:
 			await story.click(story.shell.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(page.preset_toggle.button_pressed and not page.status.visible, "The real backend supplies an enabled Russian default without a manual apply action")
+			tests.check(page.ip_route_toggle.button_pressed, "The real backend enables the IP route preset by default")
 			await story.capture("routing-default-dark")
+			await story.click(page.ip_route_toggle)
+			if not await story.until(func() -> bool: return not page.ip_route_toggle.button_pressed and not page.ip_route_toggle.disabled, "The backend confirms disabling the IP route preset independently of application routing"):
+				return
 			await story.click(page.choose_apps)
 			var bar: VSlider = story.shell.scroll_lane.slider
 			tests.check(story.fits(bar) and bar.size.x == 48.0 and get_viewport().get_visible_rect().end.x - bar.get_global_rect().end.x <= 8.0, "The single page slider has a wide touch target near the right edge")
@@ -88,6 +92,7 @@ func _run() -> void:
 				elif row.package_id == "ru.sberbankmobile":
 					bank_found = row.bypass.button_pressed
 			tests.check(not page.preset_toggle.button_pressed and direct_found and bank_found, "Reopening preserves an explicitly disabled Russian preset and both independent personal checkboxes")
+			tests.check(not page.ip_route_toggle.button_pressed, "Reopening preserves the independently disabled IP route preset")
 			tests.check(story.connections == 0 and story.disconnections == 0, "Editing disconnected routing does not initiate a VPN connection")
 			for child: Node in page.rows.get_children():
 				row = child as RoutingAppRow

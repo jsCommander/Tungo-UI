@@ -12,7 +12,8 @@ func MigrateJSON(db *database.Database) error {
 	if err != nil || done {
 		return err
 	}
-	current, found, err := db.Routing()
+	settings := Default()
+	current, found, err := db.Routing(models.AppRoutingSettings{IPRoutePreset: settings.IPRoutePreset})
 	if err != nil {
 		return err
 	}
@@ -23,12 +24,12 @@ func MigrateJSON(db *database.Database) error {
 	if err != nil {
 		return err
 	}
-	settings := Default()
 	if raw != nil {
 		var source struct {
 			Version  int                       `json:"version"`
 			Settings models.AppRoutingSettings `json:"settings"`
 		}
+		source.Settings.IPRoutePreset = settings.IPRoutePreset
 		if json.Unmarshal(raw, &source) != nil || source.Version != 1 {
 			return models.NewError("routing_migration", "Не удалось перенести правила в базу. Исходный JSON не изменён.")
 		}

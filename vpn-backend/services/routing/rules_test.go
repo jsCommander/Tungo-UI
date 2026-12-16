@@ -1,7 +1,6 @@
 package routing_test
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,7 +16,7 @@ func TestJSONRoutingMigratesOnceAndLeavesOriginalUntouched(t *testing.T) {
 	settings.Revision = 42
 	settings.RUPreset = false
 	settings.BypassPackages = []string{"com.example.direct"}
-	raw, _ := json.Marshal(map[string]any{"version": 1, "settings": settings})
+	raw := []byte(`{"version":1,"settings":{"revision":42,"ru_preset":false,"bypass_packages":["com.example.direct"],"vpn_packages":[]}}`)
 	if err := os.Mkdir(filepath.Join(dir, "profiles"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +39,7 @@ func TestJSONRoutingMigratesOnceAndLeavesOriginalUntouched(t *testing.T) {
 	next := routing.Clone(settings)
 	next.Revision++
 	next.RUPreset = true
+	next.IPRoutePreset = false
 	if err := rules.Save(next); err != nil {
 		t.Fatal(err)
 	}

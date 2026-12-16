@@ -14,7 +14,7 @@ type Rules struct {
 
 func New(db *database.Database) *Rules {
 	r := &Rules{db: db, settings: Default()}
-	value, found, err := db.Routing()
+	value, found, err := db.Routing(models.AppRoutingSettings{IPRoutePreset: r.settings.IPRoutePreset})
 	if err != nil {
 		r.loadError = err
 		return r

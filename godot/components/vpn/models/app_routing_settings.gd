@@ -4,6 +4,7 @@ class_name AppRoutingSettings extends RefCounted
 
 var revision: int = 1
 var ru_preset: bool = true
+var ip_route_preset: bool = true
 var bypass_packages: Array[String] = []
 var vpn_packages: Array[String] = []
 
@@ -13,13 +14,20 @@ static func from_wire(data: Dictionary) -> AppRoutingSettings:
 	var result: AppRoutingSettings = AppRoutingSettings.new()
 	result.revision = int(data["revision"])
 	result.ru_preset = bool(data["ru_preset"])
+	result.ip_route_preset = bool(data.get("ip_route_preset", result.ip_route_preset))
 	result.bypass_packages.assign(data["bypass_packages"])
 	result.vpn_packages.assign(data["vpn_packages"])
 	return result
 
 
 func to_wire() -> Dictionary:
-	return {"revision": revision, "ru_preset": ru_preset, "bypass_packages": Array(bypass_packages), "vpn_packages": Array(vpn_packages)}
+	return {
+		"revision": revision,
+		"ru_preset": ru_preset,
+		"ip_route_preset": ip_route_preset,
+		"bypass_packages": Array(bypass_packages),
+		"vpn_packages": Array(vpn_packages),
+	}
 
 
 func copy() -> AppRoutingSettings:
