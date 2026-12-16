@@ -9,7 +9,6 @@ const JOURNAL_FILTER_DIALOG: PackedScene = preload("res://components/ui/journal_
 const JOURNAL_EXPORT_DIALOG: PackedScene = preload("res://components/ui/journal_export_dialog/ui_journal_export_dialog.tscn")
 const CONNECTION_CHECK_DIALOG: PackedScene = preload("res://components/ui/connection_check_dialog/ui_connection_check_dialog.tscn")
 const JOURNAL_INLINE_FILTER_WIDTH: float = 900.0
-const MASCOT_CLICK: AudioStream = preload("res://assets/audio/mascot/click_001.ogg")
 
 # --- @onready ---
 
@@ -157,7 +156,9 @@ func _ready() -> void:
 	export_dialog.file_selected.connect(_on_logs_file_selected)
 	export_dialog.canceled.connect(_on_logs_export_canceled)
 	about_version.text = "Версия " + Constants.VERSION
-	audio.register_sfx(0, MASCOT_CLICK)
+	for node: Node in find_children("*", "BaseButton", true, false):
+		_connect_button_sfx(node as BaseButton)
+	get_tree().node_added.connect(_on_button_added)
 	SB.vpn_state_changed.connect(present)
 	SB.operation_finished.connect(show_notice)
 	SB.app_notice_requested.connect(show_notice)
@@ -243,8 +244,16 @@ func _on_viewport_resized() -> void:
 
 
 func _on_mascot_petted() -> void:
-	if SD.mascot_sound:
-		audio.play_sfx(0, 0.03, 0.25)
+	audio.play_sfx(Constants.Sfx.MASCOT, 0.04, 0.38)
+
+
+func _on_button_added(node: Node) -> void:
+	if node is BaseButton and is_ancestor_of(node):
+		_connect_button_sfx(node as BaseButton)
+
+
+func _on_switch_toggled(enabled: bool) -> void:
+	audio.play_sfx(Constants.Sfx.SWITCH_ON if enabled else Constants.Sfx.SWITCH_OFF, 0.02, 0.40)
 
 
 func _on_scroll_reset_requested() -> void:
@@ -527,6 +536,17 @@ func finish_journal_query(query: JournalQuery, message: String) -> void:
 	_refresh_journal()
 
 # --- Private ---
+
+func _connect_button_sfx(button: BaseButton) -> void:
+	if button is KitSwitch:
+		if not button.toggled.is_connected(_on_switch_toggled):
+			button.toggled.connect(_on_switch_toggled)
+		return
+	var effect: Callable = audio.play_sfx.bind(Constants.Sfx.BUTTON, 0.03, 0.26)
+	if button == home.power:
+		effect = audio.play_sfx.bind(Constants.Sfx.POWER_BUTTON, 0.02, 0.55)
+	if not button.pressed.is_connected(effect):
+		button.pressed.connect(effect)
 
 func _position_toast() -> void:
 	var compact: bool = _density == Constants.UiDensity.COMPACT

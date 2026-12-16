@@ -15,7 +15,6 @@ signal settings_changed
 var theme_mode: Constants.ThemeMode = Constants.ThemeMode.SYSTEM
 var selected_profile_id: String = ""
 var ui_scale: float = 1.0
-var mascot_sound: bool = false
 var enabled: bool = false
 var _path: String = "user://preferences.cfg"
 
@@ -33,7 +32,6 @@ func _ready() -> void:
 			selected_profile_id = str(config.get_value("ui", "selected_profile_id", ""))
 			var saved_scale: float = float(config.get_value("ui", "scale", 1.0))
 			ui_scale = saved_scale if saved_scale in Constants.UI_SCALES else 1.0
-			mascot_sound = bool(config.get_value("ui", "mascot_sound", false))
 		elif result != ERR_FILE_NOT_FOUND:
 			SB.operation_finished.emit("Не удалось прочитать настройки интерфейса. Используются стандартные.")
 	if DisplayServer.is_dark_mode_supported():
@@ -75,18 +73,12 @@ func set_ui_scale(value: float) -> void:
 	appearance_changed.emit()
 
 
-func set_mascot_sound(value: bool) -> void:
-	mascot_sound = value
-	_save()
-
-
 func application_settings(revision: int) -> ApplicationSettings:
 	var result: ApplicationSettings = ApplicationSettings.new()
 	result.revision = revision
 	result.theme_mode = Constants.THEME_MODES[theme_mode]
 	result.selected_profile_id = selected_profile_id
 	result.ui_scale = ui_scale
-	result.mascot_sound = mascot_sound
 	return result
 
 
@@ -96,7 +88,6 @@ func apply_backend_settings(settings: ApplicationSettings) -> void:
 	theme_mode = index as Constants.ThemeMode
 	selected_profile_id = settings.selected_profile_id
 	ui_scale = settings.ui_scale
-	mascot_sound = settings.mascot_sound
 	_save(false)
 	if changed:
 		appearance_changed.emit()
@@ -110,7 +101,6 @@ func _save(notify: bool = true) -> void:
 	config.set_value("ui", "theme_mode", Constants.THEME_MODES[theme_mode])
 	config.set_value("ui", "selected_profile_id", selected_profile_id)
 	config.set_value("ui", "scale", ui_scale)
-	config.set_value("ui", "mascot_sound", mascot_sound)
 	if config.save(_path) != OK:
 		SB.operation_finished.emit("Не удалось сохранить настройки интерфейса.")
 	if notify:

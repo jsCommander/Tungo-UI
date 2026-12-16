@@ -1,4 +1,4 @@
-[gd_scene load_steps=28 format=3]
+[gd_scene load_steps=33 format=3]
 
 [ext_resource type="Script" path="res://components/ui/app_view/ui_app_view.gd" id="script"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
@@ -8,6 +8,11 @@
 [ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/trash-2.svg" id="clear_icon"]
 [ext_resource type="PackedScene" path="res://game_kit/components/ui/dialog_manager/ui_dialog_manager.tscn" id="dialogs"]
 [ext_resource type="Script" path="res://game_kit/autoloads/audio_manager/base_audio_manager.gd" id="audio"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/popper-empty.wav" id="sfx_mascot"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/hi75-soft.wav" id="sfx_button"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/ps5-snappy.wav" id="sfx_power"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/guitar-toggle-on.wav" id="sfx_on"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/guitar-toggle-off.wav" id="sfx_off"]
 
 [ext_resource type="Material" path="res://resources/themes/industrial_grid.tres" id="grid"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_nav_button.tscn" id="nav"]
@@ -37,7 +42,14 @@ unique_name_in_owner = true
 [node name="Audio" type="Node" parent="."]
 unique_name_in_owner = true
 script = ExtResource("audio")
-sfx_pool_size = 2
+sfx_pool_size = 8
+sfx_streams = Dictionary[int, AudioStream]({
+0: ExtResource("sfx_mascot"),
+1: ExtResource("sfx_button"),
+2: ExtResource("sfx_power"),
+3: ExtResource("sfx_on"),
+4: ExtResource("sfx_off")
+})
 
 [node name="Background" type="ColorRect" parent="."]
 unique_name_in_owner = true

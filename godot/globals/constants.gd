@@ -10,6 +10,7 @@ enum JournalSource { UI, CORE, SERVICE, IPC }
 enum JournalExportPeriod { RUN, TODAY, WEEK, ALL }
 enum AlertKind { INFO, SUCCESS, WARNING, ERROR }
 enum UiDensity { REGULAR, COMPACT }
+enum Sfx { MASCOT, BUTTON, POWER_BUTTON, SWITCH_ON, SWITCH_OFF }
 
 # --- Constants ---
 

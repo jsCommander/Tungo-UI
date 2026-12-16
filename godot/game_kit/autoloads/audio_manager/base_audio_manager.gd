@@ -3,6 +3,7 @@ class_name BaseAudioManager extends Node
 # --- Exports ---
 
 @export var sfx_pool_size: int = 20
+@export var sfx_streams: Dictionary[int, AudioStream]
 @export var crossfade_duration: float = 2.0
 
 # --- State ---
@@ -23,6 +24,7 @@ var _sfx_queue: Array[AudioManagerSfxItem]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_sfx_registry.assign(sfx_streams)
 	_create_music_players()
 	_create_sfx_pool()
 	Log.log_debug(name, "AudioManager ready. SFX pool size: %d" % sfx_pool_size)
@@ -90,6 +92,9 @@ func stop_music() -> void:
 
 func play_sfx(id: int, pitch_variance: float = 0.0, volume: float = 1.0) -> void:
 	assert(_sfx_registry.has(id), "SFX id not registered: %d" % id)
+	# The dummy driver has no output and may retain active WAV playback at exit.
+	if AudioServer.get_driver_name() == "Dummy":
+		return
 	var stream: AudioStream = _sfx_registry[id]
 	var pitch: float = maxf(0.01, randf_range(1.0 - pitch_variance, 1.0 + pitch_variance))
 	var vol_db: float = linear_to_db(volume)

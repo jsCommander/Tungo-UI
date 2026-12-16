@@ -1,10 +1,27 @@
-Interface Sounds 1.0 — Kenney (2020)
-Source: https://kenney.nl/assets/interface-sounds
-Download: https://opengameart.org/content/interface-sounds
-Files: click_001.ogg, click_002.ogg, pluck_001.ogg, bong_001.ogg
-License: Creative Commons Zero (CC0 1.0 Universal)
-https://creativecommons.org/publicdomain/zero/1.0/
+Button Sounds — Josh Comeau
+Source: https://github.com/joshwcomeau/button-sounds/tree/0bd72bd34e58ad6a7f2c1d4f2e42102b6bc62802/package/audio
+Files: hi75-soft.wav, ps5-snappy.wav, guitar-toggle-on.wav, guitar-toggle-off.wav,
+popper-empty.wav
+Adapted for TunGo: individual press/toggle clips, trimmed and level-matched.
 
-Created/distributed by Kenney (www.kenney.nl).
-This content is free to use in personal, educational and commercial projects.
-Attribution is not required.
+MIT License
+
+Copyright (c) 2026-present Josh Comeau
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -331,7 +331,7 @@ func TestDatabaseReopensPreviewSchemaAndDefaultsOnlyMissingPreferences(t *testin
 	}
 	defer db.Close()
 	saved, err := db.SaveSettings(models.AppSettings{
-		ThemeMode: "dark", UIScale: 1.25, MascotSound: true, SelectedProfileID: "preview-profile",
+		ThemeMode: "dark", UIScale: 1.25, SelectedProfileID: "preview-profile",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -356,7 +356,7 @@ func TestDatabaseReopensPreviewSchemaAndDefaultsOnlyMissingPreferences(t *testin
 		t.Fatal("opening the preview database did not default missing fields and retain stored fields", err)
 	}
 	saved, err = reopened.SaveSettings(models.AppSettings{
-		Revision: actual.Revision, ThemeMode: "dark", UIScale: 1.25, MascotSound: true,
+		Revision: actual.Revision, ThemeMode: "dark", UIScale: 1.25,
 		SelectedProfileID: actual.SelectedProfileID,
 	})
 	if err != nil {
