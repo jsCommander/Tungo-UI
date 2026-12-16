@@ -228,9 +228,14 @@ func _configure() -> void:
 		set_icon("unchecked_disabled", "KitCheckbox", unchecked)
 	set_color("checkbox_checked_color", "KitCheckbox", gold_icon)
 	set_color("checkbox_unchecked_color", "KitCheckbox", muted)
-	set_stylebox("switch_track", "Industrial", _metal(face.darkened(0.5), face.darkened(0.5), steel.darkened(0.3), shadow, 8, 0, Vector4.ZERO))
-	set_stylebox("switch_off", "Industrial", _metal(face, high, steel, shadow, 5, 1, Vector4.ZERO))
-	set_stylebox("switch_on", "Industrial", _metal(Color("958043"), Color("d1b65b"), Color("e3cd80"), shadow, 5, 1, Vector4.ZERO))
+	var track_off: StyleBox = _metal(face.darkened(0.32), high, steel.darkened(0.24), shadow, 9, 1, Vector4.ZERO)
+	track_off.set("recessed", true)
+	var track_on: StyleBox = _metal(Color("665022") if light else Color("483718"), high, Color("b58a3c"), shadow, 9, 1, Vector4.ZERO)
+	track_on.set("recessed", true)
+	set_stylebox("track_off", "KitSwitch", track_off)
+	set_stylebox("track_on", "KitSwitch", track_on)
+	set_stylebox("thumb_off", "KitSwitch", _metal(steel, high.lightened(0.2), steel.lightened(0.22), shadow, 6, 2, Vector4.ZERO))
+	set_stylebox("thumb_on", "KitSwitch", _metal(Color("f1cb50"), Color("fff0a6"), Color("e7ab35"), shadow, 6, 2, Vector4.ZERO))
 	var rail: StyleBoxLine = StyleBoxLine.new()
 	rail.vertical = true
 	rail.thickness = 2
@@ -369,8 +374,6 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	switch.content_margin_right = 62
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		set_stylebox(state, "KitSwitch", switch)
-	set_color("thumb_active", "KitSwitch", Color("f1cb50"))
-	set_color("thumb_highlight", "KitSwitch", Color("ffe390"))
 	_configure_page_slider()
 
 

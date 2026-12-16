@@ -99,8 +99,13 @@ func _run() -> void:
 			await story.click(story.shell.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(story.fits(page.ip_route_toggle) and page.ip_route_toggle.button_pressed, "Desktop exposes the IP route preset and enables it by default")
-			tests.check(story.fits(page.unavailable) and not page.preset_toggle.is_visible_in_tree() and not page.choose_apps.is_visible_in_tree(), "Desktop does not show Android-only application controls")
+			tests.check(not page.preset_toggle.is_visible_in_tree() and not page.choose_apps.is_visible_in_tree(), "Desktop does not show Android-only application controls")
 			await story.capture("routing-desktop")
+			story.view.routing.settings.ip_route_preset = false
+			story.shell.present(story.view)
+			await story.frames()
+			tests.check(not page.ip_route_toggle.button_pressed, "Desktop displays the confirmed off state")
+			await story.capture("routing-desktop-off")
 			await story.click(page.back)
 			tests.check(story.fits(story.shell.section_appearance) and story.shell.section_about.global_position.y > story.shell.section_routing.global_position.y, "About is last in desktop Settings")
 		)

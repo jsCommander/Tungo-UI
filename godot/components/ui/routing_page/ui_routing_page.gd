@@ -17,7 +17,6 @@ signal scroll_reset_requested
 @onready var title: Label = %Title
 @onready var overview: VBoxContainer = %Overview
 @onready var app_rules: VBoxContainer = %AppRules
-@onready var unavailable: Label = %Unavailable
 @onready var preset_toggle: KitSwitch = %PresetToggle
 @onready var ip_route_toggle: KitSwitch = %IPRouteToggle
 @onready var choose_apps: Button = %ChooseApps
@@ -181,8 +180,6 @@ func _render() -> void:
 	back.accessibility_name = back.tooltip_text
 	overview.visible = not _selecting
 	app_rules.visible = routing.supported
-	unavailable.visible = not routing.supported
-	unavailable.text = "Правила для приложений доступны на Android." if _view.received else "Ожидаем данные от VPN-службы…"
 	list_tools.visible = _selecting
 	rows.visible = routing.supported
 	var menu: PopupMenu = list_actions.get_popup()
@@ -201,6 +198,8 @@ func _render() -> void:
 	if not _view.synchronized and not _view.sync_message.is_empty():
 		message = _view.sync_message
 		kind = Constants.AlertKind.WARNING
+	elif not _view.received:
+		message = "Ожидаем данные от VPN-службы…"
 	elif not routing.error.is_empty():
 		message = routing.error
 		kind = Constants.AlertKind.ERROR

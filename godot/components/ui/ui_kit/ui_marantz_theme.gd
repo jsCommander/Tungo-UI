@@ -110,6 +110,17 @@ func _configure_buttons() -> void:
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		set_stylebox(state, "KitSwitch", invisible)
 	set_stylebox("focus", "KitSwitch", _focus())
+	var switch_colors: Dictionary[String, Color] = {
+		"track_off": Color("252e34"),
+		"track_on": Color("665022"),
+		"thumb_off": Color("a3adb7"),
+		"thumb_on": Color("f1cb50"),
+	}
+	for state: String in switch_colors:
+		var fill: Color = switch_colors[state]
+		var part: StyleBoxFlat = _flat(fill, fill.lightened(0.25), Vector4.ZERO)
+		part.set_corner_radius_all(6)
+		set_stylebox(state, "KitSwitch", part)
 
 
 func _configure_glass() -> void:

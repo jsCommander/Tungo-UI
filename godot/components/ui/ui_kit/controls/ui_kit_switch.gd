@@ -1,6 +1,12 @@
 @tool
 class_name KitSwitch extends Button
 
+# --- Constants ---
+
+const TRACK_SIZE: Vector2 = Vector2(58, 28)
+const THUMB_SIZE: Vector2 = Vector2(24, 22)
+const INSET: float = 3.0
+
 # --- Lifecycle ---
 
 func _ready() -> void:
@@ -8,21 +14,14 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	var position: Vector2 = Vector2(size.x - 56.0, (size.y - 26.0) * 0.5)
-	var track: Rect2 = Rect2(position, Vector2(53, 26))
-	draw_rect(track, Color("30383e"))
-	draw_rect(track.grow(-1), Color("252e34"))
-	draw_rect(track, Color("50595d"), false)
-	var thumb: Rect2 = Rect2(position + Vector2(27 if button_pressed else 3, 3), Vector2(23, 20))
-	var top: Color = Color("e0f7ff") if button_pressed else Color("f5f7f8")
-	var face: Color = Color("78d0f8") if button_pressed else Color("bcc8ce")
-	if button_pressed:
-		if has_theme_color("thumb_active"):
-			face = get_theme_color("thumb_active")
-			top = get_theme_color("thumb_highlight")
-		draw_rect(thumb.grow(1), face.darkened(0.25))
-	draw_rect(thumb, face)
-	draw_line(thumb.position, Vector2(thumb.end.x, thumb.position.y), top, 2.0)
+	var track_x: float = (size.x - TRACK_SIZE.x) * 0.5 if text.is_empty() else size.x - TRACK_SIZE.x - INSET
+	var origin: Vector2 = Vector2(track_x, (size.y - TRACK_SIZE.y) * 0.5).round()
+	var track: Rect2 = Rect2(origin, TRACK_SIZE)
+	var thumb_x: float = TRACK_SIZE.x - THUMB_SIZE.x - INSET if button_pressed else INSET
+	var thumb: Rect2 = Rect2(origin + Vector2(thumb_x, INSET), THUMB_SIZE)
+	var active: bool = button_pressed and not disabled
+	draw_style_box(get_theme_stylebox("track_on" if active else "track_off"), track)
+	draw_style_box(get_theme_stylebox("thumb_on" if active else "thumb_off"), thumb)
 
 
 # --- Handlers ---

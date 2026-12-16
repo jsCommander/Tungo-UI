@@ -1,11 +1,10 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
-[ext_resource type="Theme" path="res://components/ui/ui_kit/marantz_light.tres" id="1"]
 [ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_switch.gd" id="2"]
 
 [node name="KitSwitch" type="Button"]
-custom_minimum_size = Vector2(82, 44)
-theme = ExtResource("1")
+custom_minimum_size = Vector2(64, 44)
+mouse_filter = 1
 theme_type_variation = &"KitSwitch"
 toggle_mode = true
 alignment = 0
