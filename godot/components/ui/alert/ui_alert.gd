@@ -6,7 +6,6 @@ signal presentation_changed(active: bool)
 
 # --- @onready ---
 
-@onready var indicator: Label = %Indicator
 @onready var message_label: Label = %Message
 @onready var dismiss: Button = %Dismiss
 
@@ -22,9 +21,8 @@ func present(message: String, kind: Constants.AlertKind = Constants.AlertKind.IN
 	visible = not message.is_empty()
 	dismiss.visible = dismissible
 	theme_type_variation = ["AlertInfo", "AlertSuccess", "AlertWarning", "AlertError"][kind]
-	indicator.text = ["i", "✓", "!", "!"][kind]
-	indicator.tooltip_text = ["Информация", "Готово", "Предупреждение", "Ошибка"][kind]
-	message_label.accessibility_name = indicator.tooltip_text + ": " + message
+	var severity: String = ["Информация", "Готово", "Предупреждение", "Ошибка"][kind]
+	message_label.accessibility_name = severity + ": " + message
 	presentation_changed.emit(visible)
 
 

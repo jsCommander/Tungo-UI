@@ -17,11 +17,15 @@ signal vpn_shutdown_requested
 signal vpn_detach_requested
 ## Служба завершилась или уже недоступна при завершении.
 signal vpn_stopped
+## Завершение службы не подтверждено; интерфейс может закрыться отдельно.
+signal vpn_shutdown_failed
 
 # Профили: импорт из файла, импорт из текста и удаление по ID.
 signal profile_file_requested(path: String, profile_name: String)
 signal profile_import_requested(content: String, profile_name: String)
 signal profile_delete_requested(profile_id: String)
+signal profile_update_requested(profile_id: String, profile_name: String, content: String)
+signal profile_update_finished(profile_id: String, message: String)
 
 # Маршрутизация: сохранить или сбросить правила, запросить каталог приложений.
 signal routing_requested(settings: AppRoutingSettings, reset: bool)
@@ -37,7 +41,6 @@ signal operation_finished(message: String)
 
 # Интерфейс приложения.
 ## Заменить текущий интерфейс сценой Godot по пути к ресурсу.
-signal app_view_requested(scene_path: String)
 ## Интерфейс просит закрыть окно. App применяет правила платформы.
 signal app_close_requested
 ## Сообщение от приложения, например при завершении или восстановлении окна из трея.
@@ -55,7 +58,7 @@ signal journal_requested(query: JournalQuery)
 signal journal_received(page: JournalPage)
 signal journal_query_failed(query: JournalQuery, message: String)
 ## Получить текст всех записей по фильтру, без ограничения размером страницы.
-signal journal_export_requested(query: JournalQuery)
+signal journal_export_requested(period: Constants.JournalExportPeriod)
 ## Служба вернула текст экспорта или сообщение об ошибке.
 signal journal_export_ready(content: String, message: String)
 ## Сохранить уже полученный текст через системный диалог Android.

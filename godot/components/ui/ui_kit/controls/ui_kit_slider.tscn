@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Theme" path="res://components/ui/ui_kit/marantz_light.tres" id="1"]
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_slider.gd" id="2"]
+
+[node name="KitSlider" type="PanelContainer"]
+theme = ExtResource("1")
+theme_type_variation = &"KitGlass"
+
+[node name="Scale" type="HSlider" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 33)
+layout_mode = 2
+theme_type_variation = &"KitScale"
+max_value = 100.0
+value = 62.0
+scrollable = false
+accessibility_name = "Уровень"
+script = ExtResource("2")

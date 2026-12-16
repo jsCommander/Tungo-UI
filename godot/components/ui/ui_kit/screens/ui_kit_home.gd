@@ -1,0 +1,310 @@
+class_name KitHome extends VBoxContainer
+
+# --- Constants ---
+
+const ERROR_TEXT: Color = Color("ff9c99")
+const HERO_POWER_WIDTH: float = 200.0
+
+# --- Signals ---
+
+signal import_requested
+signal profile_selected(index: int)
+signal power_requested
+signal mascot_petted
+signal statistics_layout_changed
+
+# --- Exports ---
+
+@export var classic_panel: bool = false
+
+# --- @onready ---
+
+@onready var profile: OptionButton = %Profile
+@onready var home_header: HBoxContainer = %HomeHeader
+@onready var home_version: Label = %HomeVersion
+@onready var profile_row: HBoxContainer = %ProfileRow
+@onready var add_profile: Button = %AddProfile
+@onready var power: Button = %Power
+@onready var connection_spinner: Control = %ConnectionSpinner
+@onready var scope: KitScope = %Scope
+@onready var grid: VBoxContainer = %Grid
+@onready var upper: BoxContainer = %Upper
+@onready var visual_cell: PanelContainer = %VisualCell
+@onready var status_cell: PanelContainer = %StatusCell
+@onready var logs_cell: PanelContainer = %LogsCell
+@onready var display: VBoxContainer = %Display
+@onready var hero_status: Label = %HeroStatus
+@onready var status_block: VBoxContainer = %StatusBlock
+@onready var readout: PanelContainer = %Readout
+@onready var readouts: BoxContainer = %Readouts
+@onready var status_plate: PanelContainer = %StatusPlate
+@onready var session_plate: PanelContainer = %SessionPlate
+@onready var summary_heading: Label = %SummaryHeading
+@onready var status_values: GridContainer = %StatusValues
+@onready var session_values: GridContainer = %SessionValues
+@onready var connection_status: Label = %ConnectionStatus
+@onready var connection_caption: Label = %ConnectionCaption
+@onready var rx: Label = %Download
+@onready var tx: Label = %Upload
+@onready var youtube_caption: Label = %YouTubeCaption
+@onready var youtube_result: Label = %YouTubeResult
+@onready var discord_caption: Label = %DiscordCaption
+@onready var discord_result: Label = %DiscordResult
+@onready var session_time: Label = %SessionTime
+@onready var session_rx: Label = %SessionRx
+@onready var session_tx: Label = %SessionTx
+@onready var session_timeouts: Label = %SessionTimeouts
+@onready var timeout_caption: Label = %TimeoutCaption
+@onready var events_heading: Label = %EventsHeading
+@onready var entries: RichTextLabel = %Entries
+
+# --- State ---
+
+var _recent_lines: Array[String] = []
+var _recent_capacity: int = 1
+var _density: Constants.UiDensity = Constants.UiDensity.REGULAR
+
+# --- Lifecycle ---
+
+func _ready() -> void:
+	if classic_panel:
+		scope.glass_display = false
+		home_header.show()
+		home_version.text = Constants.VERSION
+		add_profile.reparent(home_header, false)
+		hero_status.show()
+		status_cell.item_rect_changed.connect(statistics_layout_changed.emit)
+		for panel: PanelContainer in [visual_cell, status_cell, readout]:
+			panel.theme_type_variation = &"KitBarePanel"
+		for plate: PanelContainer in [status_plate, session_plate]:
+			plate.theme_type_variation = &"KitStatusWell"
+		logs_cell.hide()
+		_configure_home()
+	add_profile.pressed.connect(import_requested.emit)
+	profile.item_selected.connect(profile_selected.emit)
+	power.pressed.connect(power_requested.emit)
+	scope.mascot.petted.connect(mascot_petted.emit)
+
+# --- Public ---
+
+func apply_density(density: Constants.UiDensity) -> void:
+	_density = density
+	var compact: bool = density == Constants.UiDensity.COMPACT
+	display.add_theme_constant_override("separation", 3 if compact else 6)
+	scope.custom_minimum_size = Vector2(0.0, 92.0 if compact else 108.0)
+	readouts.vertical = compact
+	_update_statistics_visibility()
+
+
+func statistics_bounds() -> Rect2:
+	return status_cell.get_global_rect()
+
+
+func present_profiles(profiles: Array[String], selected: int) -> void:
+	profile.clear()
+	if profiles.is_empty():
+		profile.add_item("Нет профилей")
+		profile.select(0)
+		return
+	for profile_name: String in profiles:
+		profile.add_item(profile_name)
+	profile.select(selected)
+
+
+func set_tracking(enabled: bool) -> void:
+	scope.mascot.tracking_enabled = enabled
+
+
+func present(view: VpnView) -> void:
+	var snapshot: ConnectionSnapshot = view.snapshot
+	var connected: bool = view.synchronized and snapshot.state == Constants.ConnectionState.CONNECTED
+	var has_profiles: bool = not view.profiles.is_empty()
+	var failed: bool = snapshot.state == Constants.ConnectionState.ERROR or not view.sync_message.is_empty()
+	var loading: bool = not view.received and not failed
+	var state: Constants.ConnectionState = snapshot.state
+	if failed and not view.received:
+		state = Constants.ConnectionState.ERROR
+	scope.present(state, loading)
+	if not classic_panel:
+		scope.present_traffic(snapshot.stats if connected else null)
+	connection_status.text = "Ошибка" if snapshot.state == Constants.ConnectionState.ERROR else VpnPresentation.status(view)
+	connection_status.tooltip_text = view.sync_message if not view.sync_message.is_empty() else (snapshot.last_error.message if snapshot.last_error != null else "")
+	if failed:
+		connection_status.add_theme_color_override("font_color", _error_color())
+	else:
+		connection_status.remove_theme_color_override("font_color")
+	profile.disabled = not has_profiles or snapshot.is_active() or not view.synchronized
+	add_profile.disabled = not view.synchronized
+	var connecting: bool = view.synchronized and state in [Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING]
+	power.disabled = not view.synchronized or snapshot.state == Constants.ConnectionState.DISCONNECTING
+	var disconnect: bool = state in [Constants.ConnectionState.CONNECTED, Constants.ConnectionState.DISCONNECTING]
+	if classic_panel:
+		power.theme_type_variation = &"KitHeroDisconnect" if disconnect else &"KitHeroConnect"
+	else:
+		power.theme_type_variation = &"KitDisconnect" if disconnect else &"KitConnect"
+	power.set_pressed_no_signal(connecting or state == Constants.ConnectionState.CONNECTED)
+	power.text = VpnPresentation.action_text(snapshot, has_profiles) if not loading else "Загрузка…"
+	power.tooltip_text = "Отменить подключение" if connecting else ""
+	if connecting:
+		power.text = "Подключение…"
+	power.accessibility_name = "Подключение… Нажмите, чтобы отменить" if connecting else power.text
+	connection_spinner.visible = connecting
+	rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes_per_second) + "/с" if connected else "—"
+	tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes_per_second) + "/с" if connected else "—"
+	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if connected else "—"
+	session_rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes) if connected else "—"
+	session_tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes) if connected else "—"
+	var availability: VpnAvailability = snapshot.availability if connected else null
+	set_timeout_summary("%d из %d" % [availability.timeouts, availability.attempts] if availability != null and availability.attempts > 0 else "—")
+	var youtube: VpnAvailability.Endpoint = availability.youtube if availability != null else null
+	var discord: VpnAvailability.Endpoint = availability.discord if availability != null else null
+	_present_probe(youtube_caption, youtube_result, VpnPresentation.endpoint_latency(youtube) if connected else "—", youtube != null and youtube.state != "ok")
+	_present_probe(discord_caption, discord_result, VpnPresentation.endpoint_latency(discord) if connected else "—", discord != null and discord.state != "ok")
+	if classic_panel:
+		_present_hero_status(state, failed)
+
+
+func set_timeout_summary(text: String) -> void:
+	session_timeouts.text = text
+	_update_timeout_visibility()
+
+
+func present_recent_log(lines: Array[String]) -> void:
+	_recent_lines = lines
+	_show_recent_lines()
+
+
+func set_preview_layout(density: Constants.UiDensity, width: float, height: float) -> void:
+	var phone: bool = density == Constants.UiDensity.COMPACT
+	upper.vertical = phone
+	var horizontal: int = Control.SIZE_FILL if phone else Control.SIZE_SHRINK_CENTER
+	grid.size_flags_horizontal = horizontal
+	profile_row.size_flags_horizontal = horizontal
+	logs_cell.visible = not phone
+	session_values.visible = not phone
+	summary_heading.visible = phone
+	summary_heading.text = "Статус"
+	add_theme_constant_override("separation", 10 if phone else 18)
+	upper.add_theme_constant_override("separation", 8 if phone else 26)
+	grid.add_theme_constant_override("separation", 10 if phone else 26)
+	display.add_theme_constant_override("separation", 4 if phone else 8)
+	var gap: float = upper.get_theme_constant("separation")
+	var profile_band: float = profile_row.get_combined_minimum_size().y + get_theme_constant("separation")
+	var body_height: float = height - profile_band
+	var row_gap: float = grid.get_theme_constant("separation")
+	var column_width: float = width if phone else floorf(minf(width - gap, body_height - row_gap) / 2.0)
+	var layout_width: float = width if phone else 2.0 * column_width + gap
+	var value_width: float = maxf(0.0, column_width * (0.55 if phone else 0.37))
+	connection_status.custom_minimum_size.x = value_width
+	profile_row.custom_minimum_size.x = layout_width
+	grid.custom_minimum_size.x = layout_width
+	_size_readout(height < 570.0)
+	visual_cell.custom_minimum_size.x = 0.0 if phone else column_width
+	status_cell.custom_minimum_size.x = visual_cell.custom_minimum_size.x
+	var control_band: float = power.get_combined_minimum_size().y + display.get_theme_constant("separation")
+	var scope_height: float = column_width - control_band
+	if phone:
+		scope_height = minf(width, body_height - control_band - status_cell.get_combined_minimum_size().y - gap)
+	scope.custom_minimum_size = Vector2(0.0, maxf(0.0, scope_height))
+	scope.size_flags_horizontal = Control.SIZE_FILL
+	scope.set_frog_size(0.52 if phone else 0.44)
+	if not phone:
+		var event_chrome: float = logs_cell.get_combined_minimum_size().y - entries.get_combined_minimum_size().y
+		event_chrome += entries.get_theme_stylebox("normal").get_minimum_size().y
+		var line_height: float = entries.get_theme_font("normal_font").get_height(entries.get_theme_font_size("normal_font_size"))
+		line_height = ceilf(line_height) + entries.get_theme_constant("line_separation")
+		var event_height: float = body_height - row_gap - upper.get_combined_minimum_size().y - event_chrome
+		_recent_capacity = maxi(1, floori(event_height / line_height))
+		_show_recent_lines()
+
+
+# --- Private ---
+
+func _update_statistics_visibility() -> void:
+	var regular: bool = _density == Constants.UiDensity.REGULAR
+	connection_caption.hide()
+	connection_status.hide()
+	session_plate.visible = regular
+	_update_timeout_visibility()
+
+
+func _update_timeout_visibility() -> void:
+	var show_timeouts: bool = not session_timeouts.text.is_empty() and (not classic_panel or _density == Constants.UiDensity.REGULAR)
+	timeout_caption.visible = show_timeouts
+	session_timeouts.visible = show_timeouts
+
+
+func _configure_home() -> void:
+	upper.vertical = true
+	readouts.vertical = true
+	summary_heading.hide()
+	for control: Control in [profile_row, grid]:
+		control.size_flags_horizontal = Control.SIZE_FILL
+		control.custom_minimum_size.x = 0.0
+	for control: Control in [visual_cell, status_cell]:
+		control.size_flags_horizontal = Control.SIZE_FILL
+		control.custom_minimum_size.x = 0.0
+	for control: Control in [grid, upper, visual_cell]:
+		control.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	display.size_flags_vertical = Control.SIZE_FILL
+	display.alignment = BoxContainer.ALIGNMENT_CENTER
+	status_block.size_flags_horizontal = Control.SIZE_FILL
+	power.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	power.custom_minimum_size.x = HERO_POWER_WIDTH
+	add_theme_constant_override("separation", 6)
+	grid.add_theme_constant_override("separation", 8)
+	upper.add_theme_constant_override("separation", 4)
+	connection_status.custom_minimum_size.x = 64.0
+	_size_readout(true)
+	scope.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	scope.size_flags_horizontal = Control.SIZE_FILL
+	# The scope sizes its mascot relative to the allotted area.
+	scope.set_frog_size(0.94)
+
+
+func _present_hero_status(state: Constants.ConnectionState, failed: bool) -> void:
+	hero_status.text = connection_status.text
+	hero_status.tooltip_text = connection_status.tooltip_text if failed else ""
+	if failed:
+		hero_status.add_theme_color_override("font_color", get_theme_color("log_error", "App"))
+	elif state == Constants.ConnectionState.CONNECTED:
+		hero_status.add_theme_color_override("font_color", get_theme_color("log_core", "App"))
+	elif state in [Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING, Constants.ConnectionState.DISCONNECTING]:
+		hero_status.add_theme_color_override("font_color", get_theme_color("log_warn", "App"))
+	else:
+		hero_status.remove_theme_color_override("font_color")
+
+
+func _size_readout(compact: bool) -> void:
+	for table: GridContainer in [status_values, session_values]:
+		table.add_theme_constant_override("v_separation", 2 if compact else 4)
+		for index: int in table.get_child_count():
+			var label: Label = table.get_child(index) as Label
+			var caption: bool = index % 2 == 0
+			label.theme_type_variation = &"KitStatusValue" if classic_panel else &"KitStripValue"
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if caption else HORIZONTAL_ALIGNMENT_RIGHT
+			label.add_theme_font_size_override("font_size", 11 if compact else 12)
+			if label.has_theme_color_override("font_color"):
+				label.add_theme_color_override("font_color", _error_color())
+	summary_heading.add_theme_font_size_override("font_size", 16 if compact else 18)
+	events_heading.add_theme_font_size_override("font_size", 16 if compact else 18)
+
+
+func _show_recent_lines() -> void:
+	var lines: Array[String] = _recent_lines.slice(maxi(0, _recent_lines.size() - _recent_capacity))
+	var text: String = "\n".join(lines) if not lines.is_empty() else "Пока нет событий"
+	if entries.text != text:
+		entries.text = text
+
+
+func _present_probe(caption: Label, result: Label, value: String, failed: bool) -> void:
+	result.text = value
+	for label: Label in [caption, result]:
+		if failed:
+			label.add_theme_color_override("font_color", _error_color())
+		else:
+			label.remove_theme_color_override("font_color")
+
+
+func _error_color() -> Color:
+	return get_theme_color("log_error", "AppDarkJournal") if classic_panel else ERROR_TEXT

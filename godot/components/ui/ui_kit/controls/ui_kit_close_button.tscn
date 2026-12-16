@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_icon_button.tscn" id="button"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/x.svg" id="close"]
+
+[node name="Close" instance=ExtResource("button")]
+icon = ExtResource("close")
+tooltip_text = "Закрыть"
+accessibility_name = "Закрыть"

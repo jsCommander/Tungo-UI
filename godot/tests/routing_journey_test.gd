@@ -43,14 +43,14 @@ func _run() -> void:
 			VpnControl.start_backend(story.backend_executable(), _directory, true)
 			if not await story.until(func() -> bool: return VpnControl.view.synchronized and story.shell.section_routing.visible, "The isolated native backend advertises the Android routing contract"):
 				return
-			await story.click(story.shell.bottom_navigation.settings_button)
+			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(page.preset_toggle.button_pressed and not page.status.visible, "The real backend supplies an enabled Russian default without a manual apply action")
 			await story.capture("routing-default-dark")
 			await story.click(page.choose_apps)
-			var bar: VScrollBar = story.shell.page_scroll.get_v_scroll_bar()
-			tests.check(bar.is_visible_in_tree() and is_equal_approx(bar.get_global_rect().end.x, get_viewport().get_visible_rect().end.x), "The only page scrollbar is flush with the right edge")
+			var bar: VSlider = story.shell.scroll_lane.slider
+			tests.check(story.fits(bar) and bar.size.x == 48.0 and get_viewport().get_visible_rect().end.x - bar.get_global_rect().end.x <= 8.0, "The single page slider has a wide touch target near the right edge")
 			await story.capture("routing-personal-list-dark")
 			await story.type_text(page.search, "com.example.player")
 			var row: RoutingAppRow = page.rows.get_child(0) as RoutingAppRow
@@ -76,7 +76,7 @@ func _run() -> void:
 			await story.click(page.back)
 			await story.cleanup()
 			await story.open(Vector2i(390, 844), 0, true)
-			await story.click(story.shell.bottom_navigation.settings_button)
+			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.section_routing)
 			page = story.shell.routing_page
 			var direct_found: bool = false
@@ -98,13 +98,13 @@ func _run() -> void:
 				return
 			await story.click(page.back)
 			await story.click(story.shell.section_appearance)
-			await story.choose(story.shell.theme_picker, 1)
-			await story.click(story.shell.appearance_back)
+			await story.choose(story.shell.scale_picker, 1)
+			await story.click(story.shell.back)
 			await story.click(story.shell.section_routing)
 			await story.capture("routing-overview-light")
 			await story.click(page.choose_apps)
-			bar = story.shell.page_scroll.get_v_scroll_bar()
-			tests.check(bar.is_visible_in_tree() and is_equal_approx(bar.get_global_rect().end.x, get_viewport().get_visible_rect().end.x), "The shared scrollbar remains at the right edge in the light theme")
+			bar = story.shell.scroll_lane.slider
+			tests.check(story.fits(bar) and get_viewport().get_visible_rect().end.x - bar.get_global_rect().end.x <= 8.0, "The shared slider remains at the right edge after increasing the display scale")
 			await story.capture("routing-list-light")
 		)
 	)

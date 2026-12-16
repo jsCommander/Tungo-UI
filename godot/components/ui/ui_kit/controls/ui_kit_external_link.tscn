@@ -1,0 +1,13 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_labeled_icon_button.tscn" id="button"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/external-link.svg" id="icon"]
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_external_link.gd" id="script"]
+
+[node name="ExternalLink" instance=ExtResource("button")]
+text = "Внешняя ссылка"
+icon = ExtResource("icon")
+icon_alignment = 2
+script = ExtResource("script")
+
+[connection signal="pressed" from="." to="." method="_on_pressed"]

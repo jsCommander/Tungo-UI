@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a self-contained universal macOS TunGo app, DMG and matching source archive."""
+"""Build a universal macOS TunGo app, a DMG or ZIP, and matching sources."""
 
 from __future__ import annotations
 
@@ -115,8 +115,14 @@ def main() -> None:
     output.mkdir(parents=True)
     final_app = output / "TunGo.app"
     shutil.copytree(app, final_app, symlinks=True)
-    dmg_path = output / f"TunGo-{version}-macos-universal.dmg"
-    create_dmg(final_app, dmg_path, work / "dmg")
+    package_path = output / f"TunGo-{version}-macos-universal.{OPTIONS.format}"
+    if OPTIONS.format == "zip":
+        run(["/usr/bin/ditto", "-c", "-k", "--keepParent", str(final_app), str(package_path)])
+        unpacked = work / "unpacked"
+        run(["/usr/bin/ditto", "-x", "-k", str(package_path), str(unpacked)])
+        run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(unpacked / final_app.name)])
+    else:
+        create_dmg(final_app, package_path, work / "dmg")
     source_path = output / f"TunGo-{version}-source.tar.gz"
     core = modules.get("tungo")
     if core is None:
@@ -139,16 +145,17 @@ def main() -> None:
             if path.is_file():
                 archive.add(path, arcname=f"TunGo-{version}/src/{path.relative_to(core)}", recursive=False)
         archive.add(ROOT / "LICENSE", arcname=f"TunGo-{version}/LICENSE", recursive=False)
-    hashes = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in (dmg_path, source_path)]
+    hashes = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in (package_path, source_path)]
     (output / "SHA256SUMS").write_text("".join(hashes))
-    print(f"Ready: {final_app}\nDisk image: {dmg_path}\nCorresponding source: {source_path}")
+    print(f"Ready: {final_app}\nPackage: {package_path}\nCorresponding source: {source_path}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", default=shutil.which("godot") or "godot")
     parser.add_argument("--go", default=shutil.which("go") or "go")
-    parser.add_argument("--output", help="Fresh directory for app, DMG, sources and checksums")
+    parser.add_argument("--output", help="Fresh directory for app, package, sources and checksums")
+    parser.add_argument("--format", choices=("dmg", "zip"), default="dmg")
     parser.add_argument("--sign", help="Optional local signing identity (default: ad-hoc)")
     OPTIONS = parser.parse_args()
     main()

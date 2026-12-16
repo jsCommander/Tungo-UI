@@ -3,6 +3,8 @@ package io.tungo.vpn
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Bundle
 import android.os.Handler
@@ -10,9 +12,11 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.ParcelFileDescriptor
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.net.InetAddress
 
 class TunGoVpnService : VpnService() {
     private companion object {
@@ -74,7 +78,8 @@ class TunGoVpnService : VpnService() {
     fun openTun(configuration: String): Int = try {
         val config = JSONObject(configuration)
         val builder = Builder().setSession("TunGo").setMtu(config.getInt("mtu"))
-        builder.addDisallowedApplication(packageName)
+        // Keep this UID eligible for tunnel probes. Core transport sockets
+        // bypass the tunnel individually via protectSocket.
         val excluded = config.getJSONArray("excluded_apps")
         for (index in 0 until excluded.length()) {
             val app = excluded.getString(index)
@@ -113,6 +118,22 @@ class TunGoVpnService : VpnService() {
     }
 
     fun protectSocket(fd: Int): Boolean = protect(fd)
+
+    @Suppress("DEPRECATION")
+    fun bindAvailabilitySocket(fd: Int, source: String): Boolean {
+        return try {
+            val connectivity = getSystemService(ConnectivityManager::class.java)
+            val address = InetAddress.getByName(source)
+            val tunnel = connectivity.allNetworks.singleOrNull { network ->
+                connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+                    connectivity.getLinkProperties(network)?.linkAddresses?.any { it.address == address } == true
+            } ?: return false
+            ParcelFileDescriptor.fromFd(fd).use { tunnel.bindSocket(it.fileDescriptor) }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun setActive(active: Boolean) {
         handler.post {

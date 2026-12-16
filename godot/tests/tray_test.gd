@@ -21,7 +21,7 @@ func _run() -> void:
 			await _present()
 			tests.check(tray.icon == VpnTray.SLEEP and tray.tooltip == "TunGo · Не подключено", "An inactive VPN shows the sleeping frog and its readable status")
 			await _capture_tray(tray, "sleep")
-			await story.click(story.shell.power)
+			await story.click(story.shell.home.power)
 			tests.check(story.connections == 1 and tray.icon == VpnTray.SLEEP, "Requesting connection cannot show the connected frog")
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTING
 			await _present()
@@ -30,7 +30,7 @@ func _run() -> void:
 			await _present()
 			tests.check(tray.icon == VpnTray.CHILL and tray.tooltip == "TunGo · Подключено", "A supplied connected state shows the chill frog")
 			await _capture_tray(tray, "chill")
-			await story.click(story.shell.power)
+			await story.click(story.shell.home.power)
 			tests.check(story.disconnections == 1 and tray.icon == VpnTray.CHILL, "Requesting disconnect does not hide a still-confirmed connection")
 			story.view.snapshot.state = Constants.ConnectionState.DISCONNECTING
 			await _present()
@@ -48,7 +48,7 @@ func _run() -> void:
 			await _present()
 			tests.check(tray.icon == VpnTray.GRUMPY and tray.tooltip == "TunGo · Не удалось подключиться", "A supplied connection error shows the red grumpy frog")
 			await _capture_tray(tray, "grumpy")
-			await story.click(story.shell.power)
+			await story.click(story.shell.home.power)
 			tests.check(story.connections == 1 and tray.icon == VpnTray.GRUMPY, "Retrying does not pretend the failure has been resolved")
 			story.view.snapshot.state = Constants.ConnectionState.RECONNECTING
 			await _present()

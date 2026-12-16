@@ -1,0 +1,24 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://components/ui/journal_filter_group/ui_journal_filter_group.gd" id="script"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_select_field.tscn" id="field"]
+
+[node name="JournalFilterGroup" type="GridContainer"]
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+script = ExtResource("script")
+
+[node name="Source" parent="." instance=ExtResource("field")]
+unique_name_in_owner = true
+layout_mode = 2
+caption = "Источник"
+
+[node name="Level" parent="." instance=ExtResource("field")]
+unique_name_in_owner = true
+layout_mode = 2
+caption = "Уровень"
+
+[node name="Recent" parent="." instance=ExtResource("field")]
+unique_name_in_owner = true
+layout_mode = 2
+caption = "Количество последних записей"

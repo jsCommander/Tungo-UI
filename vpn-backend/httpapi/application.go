@@ -50,7 +50,7 @@ func NewApplication(db *database.Database, runner vpnconnection.TunnelRunner, te
 		profiles: profileService, journal: logs, settings: preferences,
 		test: test, changed: make(chan struct{}, 1),
 	}
-	c.connection = vpnconnection.NewManager(profileService, routing.New(db), logs, db, runner, c.notify)
+	c.connection = vpnconnection.NewManager(profileService, routing.New(db), logs, db, runner, c.notify, !test)
 	entry := journal.NewEntry("info", "Бэкенд TunGo запущен")
 	entry.Component = "BACKEND"
 	logs.Append(entry)
@@ -75,7 +75,7 @@ func (c *Application) View() models.AppView {
 func (c *Application) viewLocked() models.AppView {
 	revision, reset, failure := c.journal.Status()
 	return models.AppView{
-		Version: "0.3.11", Profiles: c.profiles.List(), Snapshot: c.connection.Snapshot(),
+		Version: "0.3.12", Profiles: c.profiles.List(), Snapshot: c.connection.Snapshot(),
 		JournalRevision: revision, JournalReset: reset, JournalError: failure,
 		Routing: c.connection.RoutingView(), Settings: c.settings.Snapshot(),
 	}

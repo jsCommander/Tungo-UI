@@ -6,6 +6,12 @@ const STATUS: Array[String] = ["Не подключено", "Подключен�
 
 # --- Public ---
 
+static func journal_color_name(entry: JournalEntry) -> StringName:
+	if entry.level in ["WARN", "ERROR"]:
+		return StringName("log_" + entry.level.to_lower())
+	return StringName("log_" + Constants.JOURNAL_SOURCES[entry.source].to_lower())
+
+
 static func status(view: VpnView) -> String:
 	if not view.received:
 		return "Связь с VPN-службой…" if view.sync_message.is_empty() else "Нет связи с VPN-службой"
@@ -13,16 +19,6 @@ static func status(view: VpnView) -> String:
 	if not view.synchronized and not view.sync_message.is_empty():
 		return "Последний статус: " + current
 	return current
-
-
-static func detail(snapshot: ConnectionSnapshot, has_profiles: bool) -> String:
-	if not has_profiles:
-		return "Импортируйте конфигурацию, чтобы начать"
-	if snapshot.last_error != null:
-		return snapshot.last_error.message
-	if snapshot.state in [Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING]:
-		return "Можно отменить в любой момент"
-	return ""
 
 
 static func action_text(snapshot: ConnectionSnapshot, has_profiles: bool) -> String:
@@ -33,22 +29,18 @@ static func action_text(snapshot: ConnectionSnapshot, has_profiles: bool) -> Str
 	return "Отменить" if snapshot.is_active() else "Подключить"
 
 
-static func action_tooltip(snapshot: ConnectionSnapshot) -> String:
-	return "Отключить VPN" if snapshot.is_active() else "Подключить VPN"
-
-
-static func rates(stats: ConnectionStats) -> String:
-	if stats.elapsed_seconds <= 0.0:
-		return "↓ —\n↑ —"
-	return "↓ %s/с\n↑ %s/с" % [VpnFormat.bytes(stats.rx_bytes_per_second), VpnFormat.bytes(stats.tx_bytes_per_second)]
-
-
-static func totals(stats: ConnectionStats) -> String:
-	return "Всего\n%s" % VpnFormat.bytes(stats.rx_bytes + stats.tx_bytes) if stats.elapsed_seconds > 0.0 else "Всего\n—"
-
-
-static func duration(stats: ConnectionStats) -> String:
-	return "Время\n%s" % VpnFormat.duration(stats.elapsed_seconds) if stats.elapsed_seconds > 0.0 else "Время\n—"
+static func endpoint_latency(probe: VpnAvailability.Endpoint) -> String:
+	if probe == null:
+		return "Проверка…"
+	match probe.state:
+		"ok":
+			return "%d мс" % probe.latency_ms
+		"timeout", "unreachable":
+			return "Нет ответа"
+		"unexpected_response":
+			return "Неожиданный ответ"
+		_:
+			return "Недоступно"
 
 
 static func profile_signature(view: VpnView, selected_id: String) -> String:

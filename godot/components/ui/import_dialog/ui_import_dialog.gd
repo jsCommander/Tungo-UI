@@ -11,6 +11,13 @@ extends BaseDialog
 @onready var cancel_button: Button = %Cancel
 @onready var file_dialog: FileDialog = %FilePicker
 @onready var error_label: Label = %Error
+@onready var panel: KitSection = %Panel
+@onready var description: Label = %Description
+
+# --- State ---
+
+var _profile: ProfileInfo
+var _pending: bool = false
 
 # --- Lifecycle ---
 
@@ -22,6 +29,14 @@ func _ready() -> void:
 	cancel_button.pressed.connect(_on_cancel)
 	file_dialog.file_selected.connect(_on_file_selected)
 	SB.operation_finished.connect(_on_operation_finished)
+	SB.profile_update_finished.connect(_on_profile_update_finished)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _profile != null and _pending and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		return
+	super._unhandled_key_input(event)
 
 # --- Handlers ---
 
@@ -46,7 +61,10 @@ func _on_manual() -> void:
 
 func _on_import() -> void:
 	_set_pending(true)
-	SB.profile_import_requested.emit(content.text, name_field.text)
+	if _profile == null:
+		SB.profile_import_requested.emit(content.text, name_field.text)
+	else:
+		SB.profile_update_requested.emit(_profile.id, name_field.text, content.text.strip_edges())
 
 
 func _on_cancel() -> void:
@@ -60,17 +78,49 @@ func _on_file_selected(path: String) -> void:
 
 
 func _on_operation_finished(message: String) -> void:
-	_set_pending(false)
-	if message.is_empty():
-		content.clear()
-		close_dialog({"imported": true})
-	else:
-		error_label.text = message
+	if _pending and _profile == null:
+		_show_result(message)
+
+
+func _on_profile_update_finished(profile_id: String, message: String) -> void:
+	if _pending and _profile != null and _profile.id == profile_id:
+		_show_result(message)
+
+# --- Public ---
+
+func set_data(data: Dictionary) -> void:
+	_profile = data.get("profile") as ProfileInfo
+	if _profile == null:
+		return
+	panel.caption = "ИЗМЕНИТЬ ПРОФИЛЬ"
+	description.text = "Название профиля"
+	name_field.text = _profile.name
+	name_field.placeholder_text = "По умолчанию — адрес сервера"
+	clipboard_button.hide()
+	file_button.hide()
+	manual_button.text = "Заменить конфигурацию"
+	content.placeholder_text = "Вставьте новую JSON-конфигурацию"
+	import_button.text = "Сохранить"
+	import_button.show()
 
 # --- Private ---
 
+func _show_result(message: String) -> void:
+	_set_pending(false)
+	if message.is_empty():
+		content.clear()
+		close_dialog({"imported": true} if _profile == null else {"updated": true})
+	else:
+		error_label.text = message
+
 func _set_pending(pending: bool) -> void:
+	_pending = pending
+	error_label.text = ""
 	import_button.disabled = pending
 	clipboard_button.disabled = pending
 	file_button.disabled = pending
 	manual_button.disabled = pending
+	if _profile != null:
+		cancel_button.disabled = pending
+		name_field.editable = not pending
+		content.editable = not pending

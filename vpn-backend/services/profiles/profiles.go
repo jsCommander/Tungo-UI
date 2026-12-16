@@ -78,12 +78,9 @@ func (s *Profiles) Import(name string, raw []byte) (models.VPNProfileSummary, er
 	if err != nil {
 		return models.VPNProfileSummary{}, err
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		name = profileInfo("", "", config).Endpoint
-	}
-	if len([]rune(name)) > 80 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
-		return models.VPNProfileSummary{}, models.NewError("name", "Название должно содержать не более 80 символов без управляющих знаков.")
+	name, err = profileName(name, config)
+	if err != nil {
+		return models.VPNProfileSummary{}, err
 	}
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
@@ -98,6 +95,33 @@ func (s *Profiles) Import(name string, raw []byte) (models.VPNProfileSummary, er
 	}
 	s.items = append(s.items, p)
 	return info, nil
+}
+
+func (s *Profiles) Update(id, name string, raw []byte) (models.VPNProfileSummary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index := slices.IndexFunc(s.items, func(p models.VPNProfile) bool { return p.Summary.ID == id })
+	if index == -1 {
+		return models.VPNProfileSummary{}, models.NewError("profile_missing", "Профиль не найден.")
+	}
+	config := s.items[index].Configuration
+	var err error
+	if len(raw) != 0 {
+		config, err = Decode(raw)
+		if err != nil {
+			return models.VPNProfileSummary{}, err
+		}
+	}
+	name, err = profileName(name, config)
+	if err != nil {
+		return models.VPNProfileSummary{}, err
+	}
+	updated := models.VPNProfile{Summary: profileInfo(id, name, config), Configuration: config}
+	if err := s.db.UpdateProfile(updated); err != nil {
+		return models.VPNProfileSummary{}, err
+	}
+	s.items[index] = updated
+	return updated.Summary, nil
 }
 
 func (s *Profiles) Delete(id string) error {
@@ -136,6 +160,17 @@ func Decode(raw []byte) (vpn.Configuration, error) {
 		return config, models.NewError("invalid_keys", "Открытый и закрытый ключи клиента не соответствуют друг другу.")
 	}
 	return config, nil
+}
+
+func profileName(name string, config vpn.Configuration) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = profileInfo("", "", config).Endpoint
+	}
+	if len([]rune(name)) > 80 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return "", models.NewError("name", "Название должно содержать не более 80 символов без управляющих знаков.")
+	}
+	return name, nil
 }
 
 func profileInfo(id, name string, c vpn.Configuration) models.VPNProfileSummary {

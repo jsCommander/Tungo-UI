@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
+
+[node name="LabeledIconButton" instance=ExtResource("button")]
+theme_type_variation = &"KitLabeledIconButton"
+alignment = 0

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -28,27 +29,31 @@ type sessionLifecycle interface{ SetActive(bool) }
 type sessionStateObserver interface{ SetState(string) }
 
 type VPNConnectionManager struct {
-	mu             sync.Mutex
-	profiles       *profiles.Profiles
-	routes         *routing.Rules
-	journal        *journal.Journal
-	db             *database.Database
-	session        TunnelRunner
-	snapshot       models.VPNConnectionSnapshot
-	lastStats      models.VPNConnectionStats
-	lastStatsAt    time.Time
-	cancel         context.CancelFunc
-	done           chan struct{}
-	changed        func()
-	routingSession models.AppRoutingSettings
-	routingApplied uint64
-	routingRestart string
+	mu                 sync.Mutex
+	profiles           *profiles.Profiles
+	routes             *routing.Rules
+	journal            *journal.Journal
+	db                 *database.Database
+	session            TunnelRunner
+	snapshot           models.VPNConnectionSnapshot
+	lastStats          models.VPNConnectionStats
+	lastStatsAt        time.Time
+	cancel             context.CancelFunc
+	done               chan struct{}
+	changed            func()
+	routingSession     models.AppRoutingSettings
+	routingApplied     uint64
+	routingRestart     string
+	enableAvailability bool
+	probeAttempts      int
+	probeTimeouts      int
 }
 
-func NewManager(p *profiles.Profiles, routes *routing.Rules, logs *journal.Journal, db *database.Database, session TunnelRunner, changed func()) *VPNConnectionManager {
+func NewManager(p *profiles.Profiles, routes *routing.Rules, logs *journal.Journal, db *database.Database, session TunnelRunner, changed func(), enableAvailability bool) *VPNConnectionManager {
 	return &VPNConnectionManager{
 		profiles: p, routes: routes, journal: logs, db: db, session: session, changed: changed,
-		snapshot: models.VPNConnectionSnapshot{State: models.Disconnected, Addresses: []string{}},
+		enableAvailability: enableAvailability,
+		snapshot:           models.VPNConnectionSnapshot{State: models.Disconnected, Addresses: []string{}},
 	}
 }
 
@@ -60,6 +65,10 @@ func (s *VPNConnectionManager) Snapshot() models.VPNConnectionSnapshot {
 	if result.Error != nil {
 		copy := *result.Error
 		result.Error = &copy
+	}
+	if result.Availability != nil {
+		copy := *result.Availability
+		result.Availability = &copy
 	}
 	return result
 }
@@ -120,6 +129,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		s.changed()
 	})
 	s.cancel, s.done = cancel, make(chan struct{})
+	s.probeAttempts, s.probeTimeouts = 0, 0
 	done := s.done
 	s.setSnapshot(models.VPNConnectionSnapshot{State: models.Connecting, ProfileID: id, SessionID: sessionID, Addresses: []string{}})
 	s.logProfile("info", "Запрошено подключение. Ожидаем подтверждения сетевого процесса", id, sessionID)
@@ -127,6 +137,9 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		platform.SetActive(true)
 	}
 	go func() {
+		var stopAvailability context.CancelFunc
+		var availabilityTasks sync.WaitGroup
+		binder, canBind := s.session.(availabilitySocketBinder)
 		err := s.session.Run(ctx, config, func(snapshot models.VPNConnectionSnapshot) {
 			s.mu.Lock()
 			if ctx.Err() == nil {
@@ -134,6 +147,22 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 					s.routingApplied = selection.Revision
 				}
 				snapshot.ProfileID, snapshot.SessionID = id, sessionID
+				sameTunnel := snapshot.State == models.Connected && s.snapshot.State == models.Connected &&
+					slices.Equal(snapshot.Addresses, s.snapshot.Addresses)
+				if sameTunnel {
+					snapshot.Availability = s.snapshot.Availability
+				} else if stopAvailability != nil {
+					stopAvailability()
+					stopAvailability = nil
+				}
+				if s.enableAvailability && canBind && snapshot.State == models.Connected && stopAvailability == nil {
+					probeCtx, stop := context.WithCancel(ctx)
+					stopAvailability = stop
+					addresses := slices.Clone(snapshot.Addresses)
+					availabilityTasks.Go(func() {
+						s.watchAvailability(probeCtx, config, addresses, sessionID, binder)
+					})
+				}
 				if snapshot.State != s.snapshot.State {
 					s.logProfile("info", stateMessage(snapshot.State), id, sessionID)
 				}
@@ -142,10 +171,15 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 			s.mu.Unlock()
 			s.changed()
 		})
+		if stopAvailability != nil {
+			stopAvailability()
+		}
+		availabilityTasks.Wait()
 		s.mu.Lock()
 		snapshot := s.snapshot
 		snapshot.State, snapshot.ProfileID = models.Disconnected, ""
 		snapshot.Addresses = []string{}
+		snapshot.Availability = nil
 		snapshot.Stats.RXRate, snapshot.Stats.TXRate = 0, 0
 		if err != nil {
 			var safe *models.AppError
@@ -255,6 +289,9 @@ func (s *VPNConnectionManager) logStats(snapshot models.VPNConnectionSnapshot, f
 func (s *VPNConnectionManager) setState(state models.VPNConnectionState) {
 	snapshot := s.snapshot
 	snapshot.State = state
+	if state != models.Connected {
+		snapshot.Availability = nil
+	}
 	s.setSnapshot(snapshot)
 }
 

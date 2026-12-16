@@ -164,7 +164,6 @@ func _apply_expression() -> void:
 		left_eye.configure(HAPPY_LEFT_MASK, Rect2(135, 155, 123, 55))
 		right_eye.configure(HAPPY_RIGHT_MASK, Rect2(280, 144, 128, 56))
 	mood_effects.present(expression)
-	tooltip_text = "Лягуха · загрузка" if _loading else "Лягуха · " + Constants.STATES[connection_state]
 
 
 func _layout_rig() -> void:

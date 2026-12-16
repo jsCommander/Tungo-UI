@@ -19,13 +19,11 @@ func Default() models.AppSettings {
 }
 
 func New(db *database.Database) (*Settings, error) {
-	current, found, err := db.Settings()
+	current, _, err := db.Settings(Default())
 	if err != nil {
 		return nil, err
 	}
-	if !found {
-		current = Default()
-	} else if !valid(current) {
+	if !valid(current) {
 		return nil, models.NewError("storage", "Не удалось прочитать или сохранить данные приложения.")
 	}
 	return &Settings{db: db, current: current}, nil

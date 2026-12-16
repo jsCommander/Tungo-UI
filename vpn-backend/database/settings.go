@@ -48,19 +48,19 @@ func (d *Database) SaveRouting(settings models.AppRoutingSettings) error {
 	return nil
 }
 
-// Settings reports whether a row exists; application defaults belong to services.
-func (d *Database) Settings() (models.AppSettings, bool, error) {
+// Settings overlays persisted fields on the defaults supplied by the service.
+func (d *Database) Settings(defaults models.AppSettings) (models.AppSettings, bool, error) {
 	ctx, cancel := operation()
 	defer cancel()
 	var row settingsRow
 	err := d.db.WithContext(ctx).Table("app_settings").Where("singleton = ?", 1).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return models.AppSettings{}, false, nil
+		return defaults, false, nil
 	}
 	if err != nil {
 		return models.AppSettings{}, false, storageError()
 	}
-	var settings models.AppSettings
+	settings := defaults
 	if json.Unmarshal(row.Settings, &settings) != nil {
 		return settings, true, storageError()
 	}

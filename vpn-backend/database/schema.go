@@ -27,7 +27,11 @@ var journalContext string
 //go:embed migrations/20261210000001_journal_context.down.sql
 var journalContextRollback string
 
+//go:embed migrations/20261210000002_frontend_preferences.up.sql
+var previewFrontendPreferences string
+
 const schemaMigrationsTable = "schema_migrations"
+const previewFrontendPreferencesID = "20261210000002"
 
 func schemaMigrations() []*gormigrate.Migration {
 	return []*gormigrate.Migration{{
@@ -61,7 +65,23 @@ func (d *Database) initialize() error {
 	if err := db.Raw("PRAGMA user_version").Scan(&version).Error; err != nil || version > 1 {
 		return storageError()
 	}
-	if err := schemaMigrator(db, schemaMigrations()).Migrate(); err != nil {
+	migrations := schemaMigrations()
+	if db.Migrator().HasTable(schemaMigrationsTable) {
+		var applied int64
+		if err := db.Table(schemaMigrationsTable).Where("id = ?", previewFrontendPreferencesID).Count(&applied).Error; err != nil {
+			return storageError()
+		}
+		// A preview moved these preferences out of SQLite. Accept its existing
+		// marker without applying that migration to databases that still use them.
+		if applied > 0 {
+			migrations = append(migrations, &gormigrate.Migration{
+				ID:       previewFrontendPreferencesID,
+				Migrate:  func(tx *gorm.DB) error { return tx.Exec(previewFrontendPreferences).Error },
+				Rollback: func(_ *gorm.DB) error { return nil },
+			})
+		}
+	}
+	if err := schemaMigrator(db, migrations).Migrate(); err != nil {
 		return storageError()
 	}
 	// DELETE journaling keeps private data in one database plus a short-lived

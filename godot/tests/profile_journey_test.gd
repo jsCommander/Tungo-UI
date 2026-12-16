@@ -43,18 +43,26 @@ func _on_stopped() -> void:
 
 func _run() -> void:
 	await tests.describe("Profile lifecycle", func() -> void:
-		await tests.it("imports through the form, reports a rejected connection and deletes only after confirmation", func() -> void:
+		await tests.it("imports and edits profiles, reports a rejected connection and deletes only after confirmation", func() -> void:
 			_directory = ProjectSettings.globalize_path("res://temp/ui-review/profile-journey-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 			await story.open(Vector2i(1280, 800), 0, true)
 			SB.vpn_state_changed.connect(_on_view)
 			SB.operation_finished.connect(_on_operation)
 			SB.vpn_stopped.connect(_on_stopped)
-			tests.check(story.shell.status_label.text == "Связь с VPN-службой…" and not story.shell.power.visible and not story.shell.picker.visible, "Startup waits for the service before showing profiles or VPN controls")
+			tests.check(story.shell.home.connection_status.text == "Связь с VPN-службой…" and story.shell.home.power.disabled and story.shell.home.profile.disabled, "Startup disables connection and selection until the service responds")
+			await story.click(story.shell.nav_logs)
+			var logs: RichTextLabel = story.shell.log_text
+			tests.check(logs.get_parsed_text().contains("[UI/APP] Интерфейс открыт"), "Logs show application startup before the service starts")
+			await story.click(story.shell.nav_home)
 			_started = true
 			VpnControl.start_backend(story.backend_executable(), _directory)
-			if not await story.until(func() -> bool: return _received and VpnControl.view.synchronized and story.shell.power.text == "Добавить профиль", "The first response from the service displays its empty profile store"):
+			if not await story.until(func() -> bool: return _received and VpnControl.view.synchronized and story.shell.home.power.text == "Добавить профиль", "The first response from the service displays its empty profile store"):
 				return
-			await story.click(story.shell.power)
+			await story.click(story.shell.nav_logs)
+			await story.until(func() -> bool: return logs.get_parsed_text().contains("Бэкенд TunGo запущен") and logs.get_parsed_text().contains("Интерфейс открыт"), "Logs also show backend startup")
+			tests.check(logs.get_parsed_text().count("Интерфейс открыт") == 1, "The local startup event and its persisted copy appear only once")
+			await story.click(story.shell.nav_profiles)
+			await story.click(story.shell.profiles_import)
 			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
 			await story.type_text(dialog.get_node("%ProfileName") as LineEdit, "Тестовый профиль")
 			await story.click(dialog.get_node("%Manual") as Button)
@@ -67,47 +75,99 @@ func _run() -> void:
 			tests.check(story.fits(content) and story.fits(error) and not error.text.is_empty() and not error.text.contains("do-not-echo"), "Invalid input stays editable and reports an error without exposing its contents")
 			await story.type_text(content, PROFILE.content(), true)
 			await story.click(dialog.get_node("%Import") as Button)
-			if not await story.until(func() -> bool: return not story.shell.dialog_manager.is_open and story.shell.power.text == "Подключить", "A valid profile is confirmed by the backend and closes import"):
+			if not await story.until(func() -> bool: return not story.shell.dialog_manager.is_open and story.shell.home.power.text == "Подключить", "A valid profile is confirmed by the backend and closes import"):
 				return
-			tests.check(story.shell.picker.get_item_text(0) == "Тестовый профиль" and story.shell.power.text == "Подключить", "Home shows the imported profile and offers connection")
+			tests.check(story.shell.home.profile.get_item_text(0) == "Тестовый профиль" and story.shell.home.power.text == "Подключить", "Home shows the imported profile and offers connection")
 			await story.cleanup()
 			await story.open(Vector2i(1280, 800), 0, true)
-			tests.check(story.shell.picker.get_item_text(0) == "Тестовый профиль" and story.shell.status_label.text == "Не подключено" and story.connections == 0, "Reopening the UI reuses the service's known profiles and state without Connect")
+			tests.check(story.shell.home.profile.get_item_text(0) == "Тестовый профиль" and story.shell.home.connection_status.text == "Не подключено" and story.connections == 0, "Reopening the UI reuses the service's known profiles and state without Connect")
 			previous = _operations
-			await story.click(story.shell.power)
+			await story.click(story.shell.home.power)
 			await story.until(func() -> bool: return _operations > previous, "Connect receives the native test-profile refusal")
-			tests.check(not _message.is_empty() and story.shell.alert.message_label.text == _message and story.shell.status_label.text == "Не подключено" and not story.shell.power.button_pressed, "A rejected request shows its reason without falsely claiming VPN is connected")
+			tests.check(not _message.is_empty() and story.shell.alert.message_label.text == _message and story.shell.home.connection_status.text == "Не подключено" and not story.shell.home.power.button_pressed, "A rejected request shows its reason without falsely claiming VPN is connected")
 			await story.click(story.shell.nav_logs)
 			await story.until(func() -> bool: return story.shell.log_text.get_parsed_text().contains("SERVICE/PROFILES") and story.shell.log_text.get_parsed_text().contains("Тестовый профиль"), "The journal identifies the service and the profile behind its entries")
-			await story.scroll_to_top(story.shell.page_scroll)
-			await story.capture("service-journal")
+			if story.shell.alert.visible:
+				await story.click(story.shell.alert.dismiss)
+			story.resize(Vector2i(1280, 680))
+			await story.frames()
+			await story.scroll_to_top(story.shell.log_scroll)
+			await story.capture("logs-desktop")
+			story.resize(Vector2i(390, 844))
+			await story.frames()
+			await story.scroll_to_top(story.shell.log_scroll)
+			await story.capture("logs-phone")
+			story.resize(Vector2i(1280, 800))
+			await story.frames()
+			await story.scroll_to_top(story.shell.log_scroll)
 			var export_path: String = _directory.path_join("exported-journal.log")
 			story.shell.export_dialog.use_native_dialog = false
 			story.shell.export_dialog.current_dir = _directory
 			story.shell.export_dialog.current_file = "exported-journal.log"
+			await story.type_text(story.shell.log_search, "no matches in this view")
+			tests.check(story.shell.log_text.get_parsed_text().is_empty() and not story.shell.log_export.disabled, "Export stays available when the view filters hide all records")
 			await story.click(story.shell.log_export)
+			dialog = story.shell.dialog_manager.current_dialog
+			var period_field: KitSelectField = dialog.get_node("%Period") as KitSelectField
+			var period: OptionButton = period_field.select
+			tests.check(period.item_count == 4 and period.get_selected_id() == Constants.JournalExportPeriod.RUN, "The export offers all four periods and defaults to this run")
+			tests.check((dialog.get_node("%Download") as Button).icon != null and (dialog.get_node("%Copy") as Button).icon != null, "Export actions have their own icons")
+			await story.click(dialog.get_node("%Close") as Button)
+			tests.check(not story.shell.dialog_manager.is_open and not story.shell.export_dialog.visible, "Closing the modal does not start an export")
+			await story.click(story.shell.log_export)
+			dialog = story.shell.dialog_manager.current_dialog
+			story.resize(Vector2i(390, 844))
+			await story.frames()
+			await story.capture("logs-export-phone")
+			story.resize(Vector2i(1280, 800))
+			await story.frames()
+			await story.click(dialog.get_node("%Download") as Button)
 			if not await story.until(func() -> bool: return story.shell.export_dialog.visible, "The journal export is loaded from the backend"):
 				return
 			await story.key(KEY_ENTER, story.shell.export_dialog)
-			tests.check(FileAccess.get_file_as_string(export_path).contains("[DEBUG] [HTTP ·"), "Export includes persisted HTTP diagnostics")
-			await story.scroll_to_top(story.shell.page_scroll)
+			var exported: String = FileAccess.get_file_as_string(export_path)
+			tests.check(exported.contains("[DEBUG] [HTTP ·") and exported.contains("Тестовый профиль") and story.shell.alert.message_label.text == "Логи сохранены.", "Download includes the full run independently of search and confirms the save")
+			await story.click(story.shell.alert.dismiss)
+			if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+				var clipboard: String = DisplayServer.clipboard_get()
+				await story.click(story.shell.log_export)
+				dialog = story.shell.dialog_manager.current_dialog
+				await story.click(dialog.get_node("%Copy") as Button)
+				await story.until(func() -> bool: return story.shell.alert.message_label.text == "Логи скопированы.", "Clipboard export confirms copying the selected run")
+				tests.check(DisplayServer.clipboard_get().contains("Тестовый профиль"), "Clipboard contains full diagnostics, even with no matches on screen")
+				DisplayServer.clipboard_set(clipboard)
+				await story.click(story.shell.alert.dismiss)
+			await story.type_text(story.shell.log_search, "", true)
+			await story.key(KEY_BACKSPACE)
+			await story.scroll_to_top(story.shell.log_scroll)
 			previous = _operations
 			await story.click(story.shell.log_clear)
 			await story.until(func() -> bool: return _operations > previous and story.shell.log_text.text.is_empty(), "Clear journal is confirmed by the native backend")
 			tests.check(story.shell.log_text.text.is_empty() and not story.shell.alert.visible, "The journal reader reflects clearing without a backend rejection")
 			await story.click(story.shell.nav_profiles)
 			var row: ProfileRow = story.shell.profile_rows.get_child(0) as ProfileRow
-			if not await story.menu_item(row.actions, 1):
+			await story.click(row.edit_button)
+			dialog = story.shell.dialog_manager.current_dialog
+			await story.capture("profiles-edit-desktop")
+			var name_field: LineEdit = dialog.get_node("%ProfileName") as LineEdit
+			tests.check(name_field.text == "Тестовый профиль", "The edit dialog opens with the current name")
+			await story.type_text(name_field, "Рабочий профиль", true)
+			await story.click(dialog.get_node("%Manual") as Button)
+			await story.type_text(dialog.get_node("%Content") as TextEdit, PROFILE.content().replace("example.invalid", "updated.invalid"))
+			await story.click(dialog.get_node("%Import") as Button)
+			if not await story.until(func() -> bool: return not story.shell.dialog_manager.is_open and story.shell.home.profile.get_item_text(0) == "Рабочий профиль", "The renamed profile is confirmed by the service and updates Home"):
 				return
+			row = story.shell.profile_rows.get_child(0) as ProfileRow
+			tests.check(row.title_label.text == "Рабочий профиль" and row.endpoint_label.text.contains("updated.invalid"), "The list shows the confirmed name and replacement configuration")
+			await story.click(row.delete_button)
 			tests.check(story.fits(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button), "Requesting deletion first shows a confirmation action")
 			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Cancel") as Button)
-			tests.check(story.fits(row.select_button) and not story.shell.dialog_manager.is_open, "Cancel preserves the profile on screen")
-			if not await story.menu_item(row.actions, 1):
-				return
+			tests.check(story.fits(row.edit_button) and not story.shell.dialog_manager.is_open, "Cancel preserves the profile on screen")
+			await story.click(row.delete_button)
 			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button)
 			await story.until(func() -> bool: return story.shell.profiles_empty.is_visible_in_tree(), "Confirmed deletion restores the empty profile list")
 			await story.click(story.shell.nav_home)
-			tests.check(story.shell.power.text == "Добавить профиль" and not story.shell.picker.is_visible_in_tree(), "Deleting the last profile restores the empty Home page")
+			tests.check(story.shell.home.power.text == "Добавить профиль" and story.shell.home.profile.disabled, "Deleting the last profile restores the empty Home page")
 		)
 	)
 	await tests.finish()

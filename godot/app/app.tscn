@@ -6,7 +6,8 @@
 
 [node name="App" type="Node2D" groups=["level"]]
 script = ExtResource("script")
-app_view = ExtResource("ui")
+
+[node name="AppView" parent="." instance=ExtResource("ui")]
 
 [node name="Tray" parent="." instance=ExtResource("tray")]
 unique_name_in_owner = true

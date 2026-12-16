@@ -1,0 +1,304 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/screens/ui_kit_home.gd" id="1"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_select.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_add_profile_button.tscn" id="add_profile"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_scope.tscn" id="4"]
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_spinner.gd" id="5"]
+
+[node name="Home" type="VBoxContainer"]
+theme_override_constants/separation = 10
+script = ExtResource("1")
+
+[node name="HomeHeader" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Brand" type="Label" parent="HomeHeader"]
+layout_mode = 2
+theme_type_variation = &"KitHeading"
+text = "TunGo"
+
+[node name="HomeVersion" type="Label" parent="HomeHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitMuted"
+
+[node name="ProfileRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Profile" parent="ProfileRow" instance=ExtResource("2")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+accessibility_name = "Профиль VPN"
+
+[node name="AddProfile" parent="ProfileRow" instance=ExtResource("add_profile")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Grid" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_constants/separation = 10
+
+[node name="Upper" type="BoxContainer" parent="Grid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="VisualCell" type="PanelContainer" parent="Grid/Upper"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Display" type="VBoxContainer" parent="Grid/Upper/VisualCell"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+theme_override_constants/separation = 8
+
+[node name="Scope" parent="Grid/Upper/VisualCell/Display" instance=ExtResource("4")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HeroStatus" type="Label" parent="Grid/Upper/VisualCell/Display"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"KitHeroStatus"
+horizontal_alignment = 1
+text_overrun_behavior = 3
+
+[node name="Power" parent="Grid/Upper/VisualCell/Display" instance=ExtResource("3")]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitConnect"
+toggle_mode = true
+text = "Подключить"
+
+[node name="ConnectionSpinner" type="Control" parent="Grid/Upper/VisualCell/Display/Power"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -28.0
+offset_top = -8.0
+offset_right = -12.0
+offset_bottom = 8.0
+mouse_filter = 2
+script = ExtResource("5")
+
+[node name="StatusCell" type="PanelContainer" parent="Grid/Upper"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StatusBlock" type="VBoxContainer" parent="Grid/Upper/StatusCell"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SummaryHeading" type="Label" parent="Grid/Upper/StatusCell/StatusBlock"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"KitHeading"
+theme_override_font_sizes/font_size = 18
+text = "Статус"
+
+[node name="Readout" type="PanelContainer" parent="Grid/Upper/StatusCell/StatusBlock"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitGlass"
+
+[node name="Readouts" type="BoxContainer" parent="Grid/Upper/StatusCell/StatusBlock/Readout"]
+unique_name_in_owner = true
+layout_mode = 2
+vertical = true
+theme_override_constants/separation = 8
+
+[node name="StatusPlate" type="PanelContainer" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StatusValues" type="GridContainer" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 2
+theme_override_constants/v_separation = 4
+columns = 2
+
+[node name="ConnectionCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStripValue"
+text = "Соединение"
+
+[node name="ConnectionStatus" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+text = "—"
+text_overrun_behavior = 3
+horizontal_alignment = 2
+
+[node name="RxCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStripValue"
+text = "RX"
+
+[node name="Download" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+text = "—"
+horizontal_alignment = 2
+
+[node name="TxCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStripValue"
+text = "TX"
+
+[node name="Upload" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+text = "—"
+horizontal_alignment = 2
+
+[node name="YouTubeCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStripValue"
+text = "Пинг YouTube"
+
+[node name="YouTubeResult" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+text = "—"
+horizontal_alignment = 2
+
+[node name="DiscordCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStripValue"
+text = "Пинг Discord"
+
+[node name="DiscordResult" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/StatusValues"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+text = "—"
+horizontal_alignment = 2
+
+[node name="SessionPlate" type="PanelContainer" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SessionValues" type="GridContainer" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 2
+theme_override_constants/v_separation = 4
+columns = 2
+
+[node name="TimeCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStripValue"
+text = "Время"
+tooltip_text = "Время сессии"
+
+[node name="SessionTime" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+horizontal_alignment = 2
+
+[node name="RxTotalCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+text = "Всего RX"
+
+[node name="SessionRx" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+horizontal_alignment = 2
+
+[node name="TxTotalCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+text = "Всего TX"
+
+[node name="SessionTx" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+horizontal_alignment = 2
+
+[node name="TimeoutCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+text = "Тайм-ауты"
+tooltip_text = "Тайм-ауты периодических проверок"
+
+[node name="SessionTimeouts" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+horizontal_alignment = 2
+
+[node name="LogsCell" type="PanelContainer" parent="Grid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RecentLog" type="VBoxContainer" parent="Grid/LogsCell"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="EventsHeading" type="Label" parent="Grid/LogsCell/RecentLog"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitHeading"
+theme_override_font_sizes/font_size = 18
+text = "Последние события"
+
+[node name="Entries" type="RichTextLabel" parent="Grid/LogsCell/RecentLog"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 82)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"KitJournal"
+fit_content = true
+scroll_active = false
+autowrap_mode = 0
+accessibility_name = "Последние записи журнала"
+text = "Пока нет событий"

@@ -14,8 +14,11 @@ signal scroll_reset_requested
 # --- @onready ---
 
 @onready var back: Button = %Back
+@onready var title: Label = %Title
 @onready var overview: VBoxContainer = %Overview
-@onready var preset_toggle: CheckButton = %PresetToggle
+@onready var app_rules: VBoxContainer = %AppRules
+@onready var unavailable: Label = %Unavailable
+@onready var preset_toggle: KitSwitch = %PresetToggle
 @onready var choose_apps: Button = %ChooseApps
 @onready var status: AppAlert = %RoutingStatus
 @onready var reset_button: Button = %ResetRouting
@@ -120,12 +123,14 @@ func open() -> void:
 	search.text = ""
 	scroll_reset_requested.emit()
 	_render()
-	if not _catalog_loaded and not _catalog_loading:
+	if _view.routing.supported and not _catalog_loaded and not _catalog_loading:
 		catalog_requested.emit()
 
 
 func present(view: VpnView) -> void:
 	_view = view
+	if not view.routing.supported:
+		_selecting = false
 	_preset.clear()
 	for app: RoutingApp in view.routing.preset:
 		_preset[app.package_id] = app
@@ -163,9 +168,15 @@ func _editable() -> bool:
 func _render() -> void:
 	var routing: AppRoutingView = _view.routing
 	var editable: bool = _editable()
-	back.text = "‹ Маршрутизация" if _selecting else "‹ Настройки"
+	title.text = "Свои приложения" if _selecting else "Маршрутизация"
+	back.tooltip_text = "Назад к маршрутизации" if _selecting else "Назад в настройки"
+	back.accessibility_name = back.tooltip_text
 	overview.visible = not _selecting
+	app_rules.visible = routing.supported
+	unavailable.visible = not routing.supported
+	unavailable.text = "На этой платформе пока нет настраиваемых правил. Правила для приложений доступны на Android." if _view.received else "Ожидаем данные от VPN-службы…"
 	list_tools.visible = _selecting
+	rows.visible = routing.supported
 	var menu: PopupMenu = list_actions.get_popup()
 	menu.set_item_checked(0, _include_system)
 	menu.set_item_disabled(1, _catalog_loading or not _view.synchronized)
@@ -191,9 +202,9 @@ func _render() -> void:
 	elif routing.pending:
 		message = "Применяем изменения…"
 	status.present(message, kind, false)
-	feedback.visible = status.visible or reset_button.visible
+	feedback.visible = routing.supported and (status.visible or reset_button.visible)
 	catalog_status.present("Загрузка приложений…" if _catalog_loading else _catalog_message, Constants.AlertKind.INFO if _catalog_loading else Constants.AlertKind.ERROR, false)
-	catalog_feedback.visible = catalog_status.visible
+	catalog_feedback.visible = routing.supported and catalog_status.visible
 	refresh.visible = not _catalog_loading and not _catalog_message.is_empty()
 	_render_rows()
 

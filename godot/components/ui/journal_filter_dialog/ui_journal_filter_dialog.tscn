@@ -1,0 +1,70 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://components/ui/journal_filter_dialog/ui_journal_filter_dialog.gd" id="script"]
+[ext_resource type="Script" path="res://components/ui/dialog_panel/ui_dialog_panel.gd" id="sizing"]
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_page_scroll.gd" id="scroll"]
+[ext_resource type="PackedScene" path="res://components/ui/journal_filter_group/ui_journal_filter_group.tscn" id="filters"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
+
+[node name="JournalFilterDialog" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("script")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+layout_mode = 2
+script = ExtResource("sizing")
+caption = "ФИЛЬТРЫ ЛОГОВ"
+preferred_width = 400.0
+
+[node name="ScrollLane" type="HBoxContainer" parent="Center/Panel" node_paths=PackedStringArray("viewport", "slider")]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("scroll")
+viewport = NodePath("Content")
+slider = NodePath("PageScroll")
+
+[node name="Content" type="ScrollContainer" parent="Center/Panel/ScrollLane"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 3
+follow_focus = true
+
+[node name="PageScroll" type="VSlider" parent="Center/Panel/ScrollLane"]
+visible = false
+layout_mode = 2
+focus_mode = 0
+
+[node name="Column" type="VBoxContainer" parent="Center/Panel/ScrollLane/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Filters" parent="Center/Panel/ScrollLane/Content/Column" instance=ExtResource("filters")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Actions" type="HBoxContainer" parent="Center/Panel/ScrollLane/Content/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Cancel" parent="Center/Panel/ScrollLane/Content/Column/Actions" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Отмена"
+
+[node name="Apply" parent="Center/Panel/ScrollLane/Content/Column/Actions" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Применить"

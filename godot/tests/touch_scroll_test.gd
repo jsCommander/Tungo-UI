@@ -15,46 +15,45 @@ func _ready() -> void:
 
 func _run() -> void:
 	await tests.describe("Touch navigation", func() -> void:
-		await tests.it("returns Home and scrolls over panels, the frog and Connect without activating them", func() -> void:
+		await tests.it("keeps Home on one screen and ignores swipes over controls", func() -> void:
 			story.touch_mode()
 			await story.open(Vector2i(390, 568))
 			var shell: AppView = story.shell
-			await story.tap(shell.bottom_navigation.settings_button)
-			await story.tap(shell.bottom_navigation.home_button)
-			tests.check(story.fits(shell.power), "Returning Home exposes the connection action before scrolling")
-			var targets: Array[Control] = [shell.actuator, shell.mascot, shell.power]
-			var bottom: Vector2 = shell.bottom_navigation.global_position
+			await story.tap(shell.nav_settings)
+			await story.tap(shell.nav_home)
+			tests.check(story.fits(shell.home.power), "Returning Home exposes the connection action before scrolling")
+			var targets: Array[Control] = [shell.home.visual_cell, shell.home.scope.mascot, shell.home.power]
+			var bottom: Vector2 = shell.navigation.global_position
 			for target: Control in targets:
 				var point: Vector2 = target.get_global_rect().get_center()
-				if target == shell.actuator:
+				if target == shell.home.visual_cell:
 					point = target.global_position + Vector2(6, 40)
 				await story.swipe(point)
-				tests.check(shell.page_scroll.scroll_vertical > 0 and shell.bottom_navigation.global_position == bottom, "A swipe over %s scrolls the page but not the bottom tabs (scroll: %d)" % [target.name, shell.page_scroll.scroll_vertical])
+				tests.check(shell.page_scroll.scroll_vertical == 0 and shell.navigation.global_position == bottom, "A swipe over %s leaves Home and the bottom tabs in place (scroll: %d)" % [target.name, shell.page_scroll.scroll_vertical])
 				tests.check(story.pets == 0 and story.connections == 0, "Dragging never pets the frog or requests VPN")
 				await story.swipe(shell.page_scroll.get_global_rect().get_center(), 180.0)
 			await story.capture("home-after-swipes")
-			await story.tap(shell.mascot)
-			await story.tap(shell.power)
+			await story.tap(shell.home.scope.mascot)
+			await story.tap(shell.home.power)
 			tests.check(story.pets == 1 and story.connections == 1, "Deliberate taps still fire exactly once")
 		)
 
-		await tests.it("scrolls profile selection without accidentally switching profiles", func() -> void:
+		await tests.it("scrolls the profile list without accidentally opening its editor", func() -> void:
 			story.touch_mode()
 			await story.open(Vector2i(390, 568), 12)
-			await story.tap(story.shell.bottom_navigation.settings_button)
+			await story.tap(story.shell.nav_settings)
 			await story.tap(story.shell.section_profiles)
 			var scroll: ScrollContainer = story.shell.page_scroll
 			var row: ProfileRow = story.shell.profile_rows.get_child(1) as ProfileRow
-			await story.swipe(row.select_button.get_global_rect().get_center())
-			var first: ProfileRow = story.shell.profile_rows.get_child(0) as ProfileRow
-			tests.check(scroll.scroll_vertical > 0 and first.select_button.text == "Выбран" and row.select_button.text == "Выбрать", "A swipe starting on Select scrolls without changing selection")
+			await story.swipe(row.edit_button.get_global_rect().get_center())
+			tests.check(scroll.scroll_vertical > 0 and not story.shell.dialog_manager.is_open, "A swipe starting on Edit scrolls without opening the editor")
 			for _attempt: int in 6:
-				if story.fits(row.select_button):
+				if story.fits(row.edit_button):
 					break
-				await story.swipe(scroll.get_global_rect().get_center(), minf(140.0, scroll.size.y * 0.4))
-			await story.tap(row.select_button)
-			var selected: ProfileRow = story.shell.profile_rows.get_child(1) as ProfileRow
-			tests.check(selected.select_button.text == "Выбран", "A tap selects the intended profile and updates its row")
+				await story.swipe(scroll.get_global_rect().get_center(), -minf(140.0, scroll.size.y * 0.4))
+			await story.tap(row.edit_button)
+			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
+			tests.check(dialog != null and (dialog.get_node("%ProfileName") as LineEdit).text == row.title_label.text, "A tap opens the intended profile for editing")
 		)
 
 		await tests.it("scrolls a long journal with a finger", func() -> void:
@@ -63,23 +62,23 @@ func _run() -> void:
 			for index: int in 100:
 				story.journal_entries.append(JournalEntry.from_wire({"time": "00:00", "level": "info", "source": "SERVICE", "message": "Synthetic log entry %d" % index}))
 			story.present_journal()
-			await story.tap(story.shell.bottom_navigation.settings_button)
+			await story.tap(story.shell.nav_settings)
 			await story.tap(story.shell.section_logs)
-			var end_position: int = story.shell.page_scroll.scroll_vertical
-			await story.swipe(story.shell.page_scroll.get_global_rect().get_center(), 180.0)
-			var reading_position: int = story.shell.page_scroll.scroll_vertical
+			var end_position: int = story.shell.log_scroll.scroll_vertical
+			await story.swipe(story.shell.log_scroll.get_global_rect().get_center(), 180.0)
+			var reading_position: int = story.shell.log_scroll.scroll_vertical
 			tests.check(reading_position < end_position and not story.shell.log_follow.button_pressed, "A finger scroll reaches older records and disables auto-follow (end: %d, reading: %d, follow: %s)" % [end_position, reading_position, story.shell.log_follow.button_pressed])
 			story.journal_entries.append(JournalEntry.from_wire({"time": "00:01", "level": "info", "source": "SERVICE", "message": "Later backend entry"}))
 			story.present_journal()
 			await story.frames()
-			tests.check(story.shell.page_scroll.scroll_vertical == reading_position and story.shell.log_text.get_parsed_text().contains("Later backend entry"), "Incoming records stay live without moving a manually scrolled reader (before: %d, after: %d)" % [reading_position, story.shell.page_scroll.scroll_vertical])
+			tests.check(story.shell.log_scroll.scroll_vertical == reading_position and story.shell.log_text.get_parsed_text().contains("Later backend entry"), "Incoming records stay live without moving a manually scrolled reader (before: %d, after: %d)" % [reading_position, story.shell.log_scroll.scroll_vertical])
 			await story.capture("journal-scrolled")
 		)
 
 		await tests.it("reaches import actions on a small phone and cancels without importing", func() -> void:
 			story.touch_mode()
 			await story.open(Vector2i(320, 480))
-			await story.tap(story.shell.add_button)
+			await story.tap(story.shell.home.add_profile)
 			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
 			await story.tap(dialog.get_node("%Manual") as Button)
 			var column: VBoxContainer = dialog.get_node("%Column") as VBoxContainer
@@ -90,7 +89,7 @@ func _run() -> void:
 			if not await story.until(func() -> bool: return story.fits(cancel), "The fling brings the import actions into reach"):
 				return
 			await story.tap(cancel)
-			tests.check(not story.shell.dialog_manager.is_open and story.shell.picker.get_item_text(story.shell.picker.selected) == "Тестовый профиль 1" and story.connections == 0, "Cancel closes the form without changing the displayed profile or VPN")
+			tests.check(not story.shell.dialog_manager.is_open and story.shell.home.profile.get_item_text(story.shell.home.profile.selected) == "Тестовый профиль 1" and story.connections == 0, "Cancel closes the form without changing the displayed profile or VPN")
 		)
 	)
 	await tests.finish()

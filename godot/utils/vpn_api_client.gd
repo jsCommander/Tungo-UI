@@ -80,6 +80,10 @@ func delete_profile(profile_id: String) -> Response:
 	return await _request(HTTPClient.METHOD_DELETE, "/profiles/" + profile_id.uri_encode())
 
 
+func update_profile(profile_id: String, profile_name: String, content: String) -> Response:
+	return await _request(HTTPClient.METHOD_PATCH, "/profiles/" + profile_id.uri_encode(), {"name": profile_name, "content": content})
+
+
 func connect_profile(profile_id: String) -> Response:
 	return await _request(HTTPClient.METHOD_POST, "/connect", {"profile_id": profile_id})
 
@@ -100,8 +104,9 @@ func get_journal(query: JournalQuery) -> Response:
 	return await _request(HTTPClient.METHOD_GET, "/journal" + query.parameters())
 
 
-func export_journal(query: JournalQuery) -> Response:
-	return await _request(HTTPClient.METHOD_GET, "/journal/export" + query.parameters(), {}, 45.0, true)
+func export_journal(period: Constants.JournalExportPeriod) -> Response:
+	var key: String = Constants.JOURNAL_EXPORT_PERIODS[period]
+	return await _request(HTTPClient.METHOD_GET, "/journal/export?period=" + key, {}, 45.0, true)
 
 
 func clear_journal() -> Response:

@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://components/ui/routing_app_row/ui_routing_app_row.gd" id="script"]
-[ext_resource type="Script" path="res://components/ui/industrial_checkbox/ui_industrial_checkbox.gd" id="checkbox"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_checkbox.tscn" id="checkbox"]
 
 [node name="RoutingAppRow" type="VBoxContainer"]
 layout_mode = 2
@@ -37,25 +37,20 @@ autowrap_mode = 3
 [node name="Note" type="Label" parent="Row/Labels"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Muted"
+theme_type_variation = &"KitMuted"
 theme_override_font_sizes/font_size = 12
 autowrap_mode = 3
 
-[node name="Bypass" type="CheckBox" parent="Row"]
+[node name="Bypass" parent="Row" instance=ExtResource("checkbox")]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(44, 44)
-size_flags_vertical = 4
-mouse_filter = 1
 tooltip_text = "Своё исключение из VPN"
-script = ExtResource("checkbox")
 
 [node name="Actions" type="MenuButton" parent="Row"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(36, 44)
 size_flags_vertical = 4
-theme_type_variation = &"CompactMenuButton"
 text = "..."
 flat = false
 tooltip_text = "Личная настройка"

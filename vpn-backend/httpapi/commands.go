@@ -54,6 +54,19 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		result.Value = struct {
 			ProfileID string `json:"profile_id"`
 		}{profile.ID}
+	case "update_profile":
+		if c.connection.ProfileInUse(args.ProfileID) {
+			err = models.NewError("busy", "Сначала отключите этот профиль.")
+			break
+		}
+		var profile models.VPNProfileSummary
+		profile, err = c.profiles.Update(args.ProfileID, args.Name, []byte(args.Content))
+		if err == nil {
+			entry := journal.NewEntry("info", "Профиль изменён")
+			entry.Component = "PROFILES"
+			entry.ProfileName = profile.Name
+			c.journal.Append(entry)
+		}
 	case "delete_profile":
 		if c.connection.ProfileInUse(args.ProfileID) {
 			err = models.NewError("busy", "Сначала отключите этот профиль.")

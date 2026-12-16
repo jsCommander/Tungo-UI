@@ -48,10 +48,13 @@ func _on_system_theme_changed() -> void:
 # --- Public ---
 
 func current_theme() -> Theme:
-	var dark: bool = theme_mode == Constants.ThemeMode.DARK
-	if theme_mode == Constants.ThemeMode.SYSTEM:
-		dark = DisplayServer.is_dark_mode_supported() and DisplayServer.is_dark_mode()
-	return DARK if dark else LIGHT
+	match theme_mode:
+		Constants.ThemeMode.LIGHT:
+			return LIGHT
+		Constants.ThemeMode.DARK:
+			return DARK
+		_:
+			return DARK if DisplayServer.is_dark_mode() else LIGHT
 
 
 func set_theme_mode(mode: Constants.ThemeMode) -> void:
@@ -89,7 +92,7 @@ func application_settings(revision: int) -> ApplicationSettings:
 
 func apply_backend_settings(settings: ApplicationSettings) -> void:
 	var index: int = Constants.THEME_MODES.find(settings.theme_mode)
-	var changed: bool = index != int(theme_mode) or ui_scale != settings.ui_scale or mascot_sound != settings.mascot_sound
+	var changed: bool = index != int(theme_mode) or ui_scale != settings.ui_scale
 	theme_mode = index as Constants.ThemeMode
 	selected_profile_id = settings.selected_profile_id
 	ui_scale = settings.ui_scale

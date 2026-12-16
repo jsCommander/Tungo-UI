@@ -79,7 +79,12 @@ func prepare_connect(profile_id: String) -> bool:
 
 
 func display_scale() -> float:
-	return float(_android.call("get_density")) if _android != null else 1.0
+	if _android != null:
+		return float(_android.call("get_density"))
+	if OS.has_feature("macos") and DisplayServer.get_name() != "headless":
+		# Godot's macOS window coordinates use the maximum screen backing scale.
+		return DisplayServer.screen_get_max_scale()
+	return 1.0
 
 
 func request_apps() -> void:

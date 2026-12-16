@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_nav_button.gd" id="2"]
+
+[node name="KitNavButton" type="Button"]
+custom_minimum_size = Vector2(0, 44)
+theme_type_variation = &"KitNav"
+toggle_mode = true
+alignment = 0
+text = "Раздел"
+script = ExtResource("2")

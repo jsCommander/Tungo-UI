@@ -293,7 +293,7 @@ func TestGORMAdoptsExistingSQLiteWithoutRewritingData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	settings, found, err := db.Settings()
+	settings, found, err := db.Settings(models.AppSettings{})
 	if err != nil || !found || settings.Revision != 7 || settings.ThemeMode != "dark" {
 		t.Fatal("existing settings lost", err)
 	}
@@ -323,6 +323,56 @@ func TestGORMAdoptsExistingSQLiteWithoutRewritingData(t *testing.T) {
 	}
 }
 
+func TestDatabaseReopensPreviewSchemaAndDefaultsOnlyMissingPreferences(t *testing.T) {
+	directory := t.TempDir()
+	db, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	saved, err := db.SaveSettings(models.AppSettings{
+		ThemeMode: "dark", UIScale: 1.25, MascotSound: true, SelectedProfileID: "preview-profile",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Exec(previewFrontendPreferences).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Table(schemaMigrationsTable).Create(map[string]any{"id": previewFrontendPreferencesID}).Error; err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	defaults := models.AppSettings{ThemeMode: "system", UIScale: 1}
+	expected := defaults
+	expected.Revision = saved.Revision
+	expected.SelectedProfileID = saved.SelectedProfileID
+	actual, found, err := reopened.Settings(defaults)
+	if err != nil || !found || actual != expected {
+		t.Fatal("opening the preview database did not default missing fields and retain stored fields", err)
+	}
+	saved, err = reopened.SaveSettings(models.AppSettings{
+		Revision: actual.Revision, ThemeMode: "dark", UIScale: 1.25, MascotSound: true,
+		SelectedProfileID: actual.SelectedProfileID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	actual, found, err = restored.Settings(defaults)
+	if err != nil || !found || actual != saved {
+		t.Fatal("opening the preview database changed settings", err)
+	}
+}
+
 func TestDatabaseRejectsUnknownSchemaMigrationsWithoutChangingSettings(t *testing.T) {
 	directory := t.TempDir()
 	db, err := Open(directory)
@@ -343,7 +393,7 @@ func TestDatabaseRejectsUnknownSchemaMigrationsWithoutChangingSettings(t *testin
 	} else if strings.Contains(err.Error(), "20990101000000") {
 		t.Fatal("internal SQL details escaped the storage boundary")
 	}
-	actual, found, err := db.Settings()
+	actual, found, err := db.Settings(models.AppSettings{})
 	if err != nil || !found || actual != saved {
 		t.Fatal("rejecting future schema changed settings", err)
 	}

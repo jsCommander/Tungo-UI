@@ -6,6 +6,7 @@ package main
 #include <stdlib.h>
 int platform_open_tun(const char *configuration);
 int platform_protect(int fd);
+int platform_bind_availability(int fd, const char *source);
 */
 import "C"
 
@@ -27,6 +28,15 @@ import (
 
 // Runner runs the VPN inside Android's VpnService, without an elevated process.
 type Runner struct{}
+
+func (Runner) BindAvailabilitySocket(_ string, fd uintptr, source netip.Addr, _ string) error {
+	address := C.CString(source.String())
+	defer C.free(unsafe.Pointer(address))
+	if C.platform_bind_availability(C.int(fd), address) == 0 {
+		return errors.New("Android did not bind the probe to the VPN network")
+	}
+	return nil
+}
 
 // The factory creates an unopened adapter. Only Open asks VpnService for a TUN.
 // The adapter owns the transferred descriptor until Close.

@@ -9,6 +9,10 @@ class_name ConnectionSnapshot extends Resource
 @export var stats: ConnectionStats = ConnectionStats.new()
 @export var last_error: VpnError
 
+# --- State ---
+
+var availability: VpnAvailability
+
 # --- Public ---
 
 static func from_wire(data: Dictionary) -> ConnectionSnapshot:
@@ -20,6 +24,8 @@ static func from_wire(data: Dictionary) -> ConnectionSnapshot:
 	result.stats = ConnectionStats.from_wire(data["stats"])
 	if data["last_error"] != null:
 		result.last_error = VpnError.from_wire(data["last_error"])
+	if data.has("availability"):
+		result.availability = VpnAvailability.from_wire(data["availability"])
 	return result
 
 

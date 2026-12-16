@@ -1,5 +1,7 @@
 package models
 
+const MaxJournalQueryLimit = 5000
+
 type JournalEntry struct {
 	ID           int64  `json:"id,omitempty"`
 	ClientID     string `json:"client_id,omitempty"`

@@ -57,26 +57,26 @@ func _run() -> void:
 			VpnControl.start_backend(_launcher, _directory)
 			if not await story.until(func() -> bool: return VpnControl.view.synchronized, "The local HTTP API supplies the actual service state"):
 				return
-			var known_status: String = story.shell.status_label.text
+			var known_status: String = story.shell.home.connection_status.text
 			tests.check(not _unexpected_warning and not story.shell.alert.visible, "Ordinary startup does not flash a service warning")
 			tests.check(DirAccess.rename_absolute(_launcher + ".bin", _launcher + ".offline") == OK, "Only this fixture's backend is temporarily made unavailable")
 			tests.check(OS.kill(pid) == OK, "The failure affects only the process this test started")
 			if not await story.until(func() -> bool: return not VpnControl.view.synchronized, "The client detects the closed local connection"):
 				return
 			await get_tree().create_timer(0.25).timeout
-			tests.check(not _unexpected_warning and not story.shell.alert.visible and story.shell.status_label.text == known_status, "A fresh recovery attempt retains the known status silently")
+			tests.check(not _unexpected_warning and not story.shell.alert.visible and story.shell.home.connection_status.text == known_status, "A fresh recovery attempt retains the known status silently")
 			_allow_warning = true
 			if not await story.until(func() -> bool: return story.shell.alert.visible, "The unavailable service eventually produces a real failure warning", 7.0):
 				return
-			tests.check(story.shell.alert.indicator.tooltip_text == "Предупреждение" and not VpnControl.view.sync_message.is_empty(), "An actual failed native probe reports its cause")
+			tests.check(story.shell.alert.message_label.accessibility_name.begins_with("Предупреждение:") and not VpnControl.view.sync_message.is_empty(), "An actual failed native probe reports its cause")
 			await story.capture("native-service-unavailable")
 			tests.check(DirAccess.rename_absolute(_launcher + ".offline", _launcher + ".bin") == OK, "The fixture service becomes available again")
 			if not await story.until(func() -> bool: return VpnControl.view.synchronized, "A real replacement backend confirms its state", 7.0):
 				return
-			tests.check(not story.shell.alert.visible and story.shell.status_label.text == known_status and not story.shell.power.disabled, "Recovery clears the warning and restores normal controls")
+			tests.check(not story.shell.alert.visible and story.shell.home.connection_status.text == known_status and not story.shell.home.power.disabled, "Recovery clears the warning and restores normal controls")
 			tests.check(story.connections == 0 and story.disconnections == 0, "Service recovery never replays Connect or Disconnect")
 			await story.capture("native-service-recovered")
-			await story.click(story.shell.bottom_navigation.settings_button)
+			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.section_logs)
 			await story.until(func() -> bool:
 				var text: String = story.shell.log_text.get_parsed_text()

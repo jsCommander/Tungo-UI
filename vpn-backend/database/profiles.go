@@ -98,6 +98,41 @@ func (d *Database) DeleteProfile(id string) error {
 	return nil
 }
 
+func (d *Database) UpdateProfile(p models.VPNProfile) error {
+	ctx, cancel := operation()
+	defer cancel()
+	row, err := encodeProfile(p)
+	if err != nil {
+		return storageError()
+	}
+	err = d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var duplicate int64
+		if err := tx.Model(&profileRow{}).Where("identity = ? AND id <> ?", row.Identity, row.ID).Count(&duplicate).Error; err != nil {
+			return err
+		}
+		if duplicate != 0 {
+			return models.NewError("duplicate", "Этот профиль уже добавлен.")
+		}
+		result := tx.Model(&profileRow{}).Where("id = ?", row.ID).
+			Select("Name", "Endpoint", "Transport", "Configuration", "Identity").Updates(row)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return models.NewError("profile_missing", "Профиль не найден.")
+		}
+		return nil
+	})
+	if err != nil {
+		var safe *models.AppError
+		if errors.As(err, &safe) {
+			return safe
+		}
+		return storageError()
+	}
+	return nil
+}
+
 func (d *Database) MigrationDone(name string) (bool, error) {
 	ctx, cancel := operation()
 	defer cancel()

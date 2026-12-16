@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_scroll_panel.gd" id="script"]
+
+[node name="KitScrollPanel" type="PanelContainer"]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_type_variation = &"KitScrollPanel"
+script = ExtResource("script")
+
+[node name="Viewport" type="ScrollContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_scroll_mode = 0
+theme_type_variation = &"KitPanelViewport"

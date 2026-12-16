@@ -1,0 +1,282 @@
+[gd_scene load_steps=18 format=3]
+
+[ext_resource type="Theme" path="res://resources/themes/dark.tres" id="theme"]
+[ext_resource type="Material" path="res://resources/themes/industrial_grid.tres" id="grid"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_labeled_icon_button.tscn" id="labeled_button"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_back_button.tscn" id="back"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_add_profile_button.tscn" id="add"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_icon_button.tscn" id="icon_button"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/house.svg" id="home_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/settings.svg" id="settings_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/trash-2.svg" id="trash"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_select_field.tscn" id="select_field"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_checkbox.tscn" id="checkbox"]
+[ext_resource type="Script" path="res://components/ui/ui_kit/screens/ui_kit_classic_catalog.gd" id="script"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_field.tscn" id="field"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_select.tscn" id="select"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_external_link.tscn" id="external_link"]
+
+[sub_resource type="ButtonGroup" id="nav_group"]
+
+[node name="ClassicCatalog" type="PanelContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("theme")
+theme_type_variation = &"KitCanvas"
+script = ExtResource("script")
+
+[node name="Grid" type="ColorRect" parent="."]
+layout_mode = 2
+mouse_filter = 2
+material = ExtResource("grid")
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+layout_mode = 2
+horizontal_scroll_mode = 0
+follow_focus = true
+theme_type_variation = &"KitDesktopPage"
+
+[node name="Column" type="VBoxContainer" parent="Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"BrandTitle"
+text = "TunGo · классический UI-кит"
+autowrap_mode = 3
+
+[node name="ButtonsHeading" type="Label" parent="Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"KitHeading"
+text = "Кнопки"
+
+[node name="Buttons" type="HFlowContainer" parent="Scroll/Column"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="Regular" parent="Scroll/Column/Buttons" instance=ExtResource("button")]
+layout_mode = 2
+text = "Обычная"
+
+[node name="Pressed" parent="Scroll/Column/Buttons" instance=ExtResource("button")]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Нажатая"
+
+[node name="Active" parent="Scroll/Column/Buttons" instance=ExtResource("button")]
+layout_mode = 2
+theme_type_variation = &"KitToggleButton"
+toggle_mode = true
+button_pressed = true
+text = "Выбранная"
+
+[node name="Disabled" parent="Scroll/Column/Buttons" instance=ExtResource("button")]
+layout_mode = 2
+disabled = true
+text = "Недоступная"
+
+[node name="Back" parent="Scroll/Column/Buttons" instance=ExtResource("back")]
+layout_mode = 2
+
+[node name="Add" parent="Scroll/Column/Buttons" instance=ExtResource("add")]
+layout_mode = 2
+
+[node name="Delete" parent="Scroll/Column/Buttons" instance=ExtResource("icon_button")]
+layout_mode = 2
+icon = ExtResource("trash")
+tooltip_text = "Удалить"
+accessibility_name = "Удалить"
+
+[node name="ExternalLink" parent="Scroll/Column/Buttons" instance=ExtResource("external_link")]
+layout_mode = 2
+url = "https://github.com/jsCommander/TunGo/tree/main/ui"
+
+[node name="Navigation" type="HBoxContainer" parent="Scroll/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Home" parent="Scroll/Column/Navigation" instance=ExtResource("labeled_button")]
+layout_mode = 2
+theme_type_variation = &"KitLabeledToggleButton"
+size_flags_horizontal = 3
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("nav_group")
+icon = ExtResource("home_icon")
+text = "Главная"
+
+[node name="Settings" parent="Scroll/Column/Navigation" instance=ExtResource("labeled_button")]
+layout_mode = 2
+theme_type_variation = &"KitLabeledToggleButton"
+size_flags_horizontal = 3
+toggle_mode = true
+button_group = SubResource("nav_group")
+icon = ExtResource("settings_icon")
+text = "Настройки"
+
+[node name="FieldsHeading" type="Label" parent="Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"KitHeading"
+text = "Селекты и чекбоксы"
+
+[node name="Fields" type="HFlowContainer" parent="Scroll/Column"]
+layout_mode = 2
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 8
+
+[node name="Period" parent="Scroll/Column/Fields" instance=ExtResource("select_field")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+caption = "Период"
+
+[node name="Source" parent="Scroll/Column/Fields" instance=ExtResource("select_field")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+size_flags_vertical = 8
+caption = "Источник"
+show_caption = false
+
+[node name="Follow" parent="Scroll/Column/Fields" instance=ExtResource("checkbox")]
+layout_mode = 2
+size_flags_vertical = 8
+button_pressed = true
+text = "Автопрокрутка"
+
+[node name="Unchecked" parent="Scroll/Column/Fields" instance=ExtResource("checkbox")]
+layout_mode = 2
+size_flags_vertical = 8
+text = "Уведомления"
+
+[node name="SizesHeading" type="Label" parent="Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"KitHeading"
+text = "Размеры контролов"
+
+[node name="Sizes" type="GridContainer" parent="Scroll/Column"]
+layout_mode = 2
+columns = 5
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 8
+
+[node name="Small" type="Label" parent="Scroll/Column/Sizes"]
+layout_mode = 2
+text = "Small · 36"
+
+[node name="SmallField" parent="Scroll/Column/Sizes" instance=ExtResource("field")]
+layout_mode = 2
+custom_minimum_size = Vector2(130, 0)
+control_size = 0
+
+[node name="SmallSelect" parent="Scroll/Column/Sizes" instance=ExtResource("select")]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(178, 0)
+control_size = 0
+accessibility_name = "Малый селектор"
+
+[node name="SmallButton" parent="Scroll/Column/Sizes" instance=ExtResource("button")]
+layout_mode = 2
+control_size = 0
+text = "Кнопка"
+
+[node name="SmallCheck" parent="Scroll/Column/Sizes" instance=ExtResource("checkbox")]
+layout_mode = 2
+control_size = 0
+text = "Галочка"
+
+[node name="Medium" type="Label" parent="Scroll/Column/Sizes"]
+layout_mode = 2
+text = "Medium · 44"
+
+[node name="MediumField" parent="Scroll/Column/Sizes" instance=ExtResource("field")]
+layout_mode = 2
+
+[node name="MediumSelect" parent="Scroll/Column/Sizes" instance=ExtResource("select")]
+unique_name_in_owner = true
+layout_mode = 2
+accessibility_name = "Средний селектор"
+
+[node name="MediumButton" parent="Scroll/Column/Sizes" instance=ExtResource("button")]
+layout_mode = 2
+text = "Кнопка"
+
+[node name="MediumCheck" parent="Scroll/Column/Sizes" instance=ExtResource("checkbox")]
+layout_mode = 2
+button_pressed = true
+text = "Галочка"
+
+[node name="Large" type="Label" parent="Scroll/Column/Sizes"]
+layout_mode = 2
+text = "Large · 56"
+
+[node name="LargeField" parent="Scroll/Column/Sizes" instance=ExtResource("field")]
+layout_mode = 2
+control_size = 2
+
+[node name="LargeSelect" parent="Scroll/Column/Sizes" instance=ExtResource("select")]
+unique_name_in_owner = true
+layout_mode = 2
+control_size = 2
+accessibility_name = "Большой селектор"
+
+[node name="LargeButton" parent="Scroll/Column/Sizes" instance=ExtResource("button")]
+layout_mode = 2
+control_size = 2
+text = "Кнопка"
+
+[node name="LargeCheck" parent="Scroll/Column/Sizes" instance=ExtResource("checkbox")]
+layout_mode = 2
+control_size = 2
+text = "Галочка"
+
+[node name="SurfacesHeading" type="Label" parent="Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"KitHeading"
+text = "Подложки"
+
+[node name="Section" type="PanelContainer" parent="Scroll/Column"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Scroll/Column/Section"]
+layout_mode = 2
+text = "Панель раздела"
+
+[node name="Card" type="PanelContainer" parent="Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"KitRaisedCard"
+
+[node name="Label" type="Label" parent="Scroll/Column/Card"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+text = "Приподнятая карточка"
+
+[node name="Well" type="PanelContainer" parent="Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"KitStatusWell"
+
+[node name="Label" type="Label" parent="Scroll/Column/Well"]
+layout_mode = 2
+theme_type_variation = &"KitStatusValue"
+text = "Утопленная панель · RX  48 КиБ/с"
+autowrap_mode = 3
+
+[node name="Sidebar" type="PanelContainer" parent="Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"KitSidebar"
+
+[node name="Label" type="Label" parent="Scroll/Column/Sidebar"]
+layout_mode = 2
+text = "Десктопная навигация"
+
+[node name="BackgroundNote" type="Label" parent="Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"KitMuted"
+text = "Фон окна · точечная сетка"

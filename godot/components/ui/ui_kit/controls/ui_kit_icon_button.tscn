@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_control_size.gd" id="size"]
+
+[node name="IconButton" type="Button"]
+size_flags_vertical = 4
+mouse_filter = 1
+theme_type_variation = &"KitIconButton"
+icon_alignment = 1
+expand_icon = true
+script = ExtResource("size")
+square = true

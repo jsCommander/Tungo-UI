@@ -79,7 +79,7 @@ func reset() -> void:
 	disconnections = 0
 	pets = 0
 	journal_entries.clear()
-	SD.set_theme_mode(Constants.ThemeMode.DARK)
+	SD.set_theme_mode(Constants.ThemeMode.SYSTEM)
 	SD.set_ui_scale(1.0)
 	SD.select_profile("")
 	VpnControl.set_fixture_view(VpnView.new())
@@ -94,11 +94,11 @@ func reset() -> void:
 
 
 func open(size: Vector2i = Vector2i(390, 844), profile_count: int = 1, from_backend: bool = false) -> void:
-	get_window().size = size
+	resize(size)
 	app = APP.instantiate() as TunGoApp
 	add_child(app)
 	shell = app.get_node("AppView") as AppView
-	shell.mascot_stage.petted.connect(func() -> void: pets += 1)
+	shell.home.mascot_petted.connect(func() -> void: pets += 1)
 	if from_backend:
 		view = VpnControl.view
 		await frames()
@@ -113,6 +113,10 @@ func open(size: Vector2i = Vector2i(390, 844), profile_count: int = 1, from_back
 		SD.select_profile(view.profiles[0].id)
 	shell.present(view)
 	await frames()
+
+
+func resize(size: Vector2i) -> void:
+	get_window().size = Vector2i(Vector2(size) * VpnControl.display_scale())
 
 
 func cleanup() -> void:
@@ -188,19 +192,23 @@ func move_pointer(point: Vector2) -> void:
 
 
 func scroll_to_top(area: ScrollContainer) -> void:
-	var point: Vector2 = area.get_global_rect().get_center()
 	for _attempt: int in 20:
 		if area.scroll_vertical == 0:
 			return
-		for pressed: bool in [true, false]:
-			var event: InputEventMouseButton = InputEventMouseButton.new()
-			event.position = point
-			event.global_position = point
-			event.button_index = MOUSE_BUTTON_WHEEL_UP
-			event.factor = 8.0
-			event.pressed = pressed
-			get_viewport().push_input(event, true)
-		await frames(2)
+		await wheel_up(area)
+
+
+func wheel_up(area: Control) -> void:
+	var point: Vector2 = area.get_global_rect().get_center()
+	for pressed: bool in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = MOUSE_BUTTON_WHEEL_UP
+		event.factor = 8.0
+		event.pressed = pressed
+		get_viewport().push_input(event, true)
+	await frames(2)
 
 
 func key(code: Key, target: Viewport = null, command: bool = false) -> void:

@@ -27,6 +27,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("DELETE /journal", s.command("clear_journal", false))
 	mux.HandleFunc("POST /journal/events", s.command("record_events", true))
 	mux.HandleFunc("POST /profiles", s.command("import_profile", true))
+	mux.HandleFunc("PATCH /profiles/{id}", s.command("update_profile", true))
 	mux.HandleFunc("DELETE /profiles/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s.execute(w, "delete_profile", Arguments{ProfileID: r.PathValue("id")})
 	})
@@ -43,7 +44,7 @@ func (s *Server) queryJournal(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	limit, limitErr := optionalInt(query.Get("limit"))
 	before, beforeErr := optionalInt(query.Get("before_id"))
-	if limitErr != nil || beforeErr != nil || limit < 0 || limit > 500 {
+	if limitErr != nil || beforeErr != nil || limit < 0 || limit > models.MaxJournalQueryLimit {
 		writeError(w, http.StatusBadRequest, "journal_query", "Недопустимый запрос журнала.")
 		return
 	}
@@ -71,9 +72,15 @@ func (s *Server) exportJournal(w http.ResponseWriter, r *http.Request) {
 	defer temp.Close()
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	if err := s.app.journal.Export(ctx, journalFilters(r), temp); err != nil {
+	var exportErr error
+	if period := r.URL.Query().Get("period"); period != "" {
+		exportErr = s.app.journal.ExportPeriod(ctx, period, temp)
+	} else {
+		exportErr = s.app.journal.Export(ctx, journalFilters(r), temp)
+	}
+	if exportErr != nil {
 		var failure *models.AppError
-		if errors.As(err, &failure) && failure.Code == "journal_query" {
+		if errors.As(exportErr, &failure) && failure.Code == "journal_query" {
 			writeJSON(w, http.StatusBadRequest, failure)
 		} else {
 			writeError(w, http.StatusInternalServerError, "journal_export", "Не удалось прочитать журнал для экспорта.")
@@ -117,6 +124,9 @@ func (s *Server) command(command string, body bool) http.HandlerFunc {
 		if err == nil && args != nil {
 			err = decoder.Decode(new(json.RawMessage))
 			if err == io.EOF {
+				if id := r.PathValue("id"); id != "" {
+					args.ProfileID = id
+				}
 				s.execute(w, command, *args)
 				return
 			}

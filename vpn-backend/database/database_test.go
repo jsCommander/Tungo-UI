@@ -25,7 +25,7 @@ func openDB(t *testing.T, dir string) *database.Database {
 func TestSettingsPersistWithOptimisticRevision(t *testing.T) {
 	dir := t.TempDir()
 	db := openDB(t, dir)
-	settings, found, err := db.Settings()
+	settings, found, err := db.Settings(models.AppSettings{})
 	if err != nil || found {
 		t.Fatal("missing row reported as saved settings", err)
 	}
@@ -40,7 +40,7 @@ func TestSettingsPersistWithOptimisticRevision(t *testing.T) {
 		t.Fatal("stale preferences replaced newer revision")
 	}
 	db.Close()
-	restored, found, err := openDB(t, dir).Settings()
+	restored, found, err := openDB(t, dir).Settings(models.AppSettings{})
 	if err != nil || !found || restored != saved {
 		t.Fatal("settings did not survive restart", err)
 	}
@@ -65,7 +65,10 @@ func TestJournalQueriesArePagedFilteredUnicodeAwareAndPersistent(t *testing.T) {
 	if err != nil || len(second.Entries) != 1 || second.HasMore || second.Entries[0].ID >= first.Entries[0].ID {
 		t.Fatal("cursor skipped or repeated records", err)
 	}
-	if _, err := db.QueryJournal(models.JournalQuery{Limit: 501}); err == nil {
+	if page, err := db.QueryJournal(models.JournalQuery{Limit: 5000}); err != nil || len(page.Entries) != 4 {
+		t.Fatal("5000-entry window unavailable", err)
+	}
+	if _, err := db.QueryJournal(models.JournalQuery{Limit: models.MaxJournalQueryLimit + 1}); err == nil {
 		t.Fatal("unbounded query allowed")
 	}
 	db.Close()
@@ -168,7 +171,7 @@ func TestDatabaseRejectsInsecureFilesSymlinksAndCorruptionWithoutReplacingThem(t
 func TestClosedDatabaseReturnsSafeErrors(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	db.Close()
-	if _, _, err := db.Settings(); err == nil {
+	if _, _, err := db.Settings(models.AppSettings{}); err == nil {
 		t.Fatal("closed database succeeded")
 	} else {
 		var safe *models.AppError

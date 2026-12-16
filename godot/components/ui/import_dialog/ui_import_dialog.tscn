@@ -1,7 +1,11 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://components/ui/import_dialog/ui_import_dialog.gd" id="script"]
 [ext_resource type="Script" path="res://components/ui/dialog_panel/ui_dialog_panel.gd" id="sizing"]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_page_scroll.gd" id="scroll"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_field.tscn" id="field"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
 
 [node name="ImportDialog" type="Control"]
 anchors_preset = 15
@@ -16,84 +20,101 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 
 [node name="Panel" type="PanelContainer" parent="Center"]
+unique_name_in_owner = true
 script = ExtResource("sizing")
 caption = "ДОБАВИТЬ ПРОФИЛЬ"
 custom_minimum_size = Vector2(620, 0)
 layout_mode = 2
 
-[node name="Column" type="VBoxContainer" parent="Center/Panel"]
+[node name="ScrollLane" type="HBoxContainer" parent="Center/Panel" node_paths=PackedStringArray("viewport", "slider")]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 20
+script = ExtResource("scroll")
+viewport = NodePath("Content")
+slider = NodePath("PageScroll")
 
-[node name="Title" type="Label" parent="Center/Panel/Column"]
+[node name="Content" type="ScrollContainer" parent="Center/Panel/ScrollLane"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 3
+follow_focus = true
+
+[node name="PageScroll" type="VSlider" parent="Center/Panel/ScrollLane"]
 visible = false
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Добавить профиль"
+focus_mode = 0
 
-[node name="Description" type="Label" parent="Center/Panel/Column"]
+[node name="Column" type="VBoxContainer" parent="Center/Panel/ScrollLane/Content"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Muted"
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Description" type="Label" parent="Center/Panel/ScrollLane/Content/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitMuted"
 text = "Выберите источник конфигурации"
 autowrap_mode = 3
 
-[node name="ProfileName" type="LineEdit" parent="Center/Panel/Column"]
+[node name="ProfileName" parent="Center/Panel/ScrollLane/Content/Column" instance=ExtResource("field")]
 unique_name_in_owner = true
 layout_mode = 2
 placeholder_text = "Название профиля (необязательно)"
 max_length = 80
 
-[node name="Sources" type="HFlowContainer" parent="Center/Panel/Column"]
+[node name="Sources" type="HFlowContainer" parent="Center/Panel/ScrollLane/Content/Column"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Clipboard" type="Button" parent="Center/Panel/Column/Sources"]
+[node name="Clipboard" parent="Center/Panel/ScrollLane/Content/Column/Sources" instance=ExtResource("button")]
 unique_name_in_owner = true
 mouse_filter = 1
-custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Буфер обмена"
 
-[node name="File" type="Button" parent="Center/Panel/Column/Sources"]
+[node name="File" parent="Center/Panel/ScrollLane/Content/Column/Sources" instance=ExtResource("button")]
 unique_name_in_owner = true
 mouse_filter = 1
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Файл"
 
-[node name="Manual" type="Button" parent="Center/Panel/Column/Sources"]
+[node name="Manual" parent="Center/Panel/ScrollLane/Content/Column/Sources" instance=ExtResource("button")]
 unique_name_in_owner = true
 mouse_filter = 1
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Вручную"
 
-[node name="Content" type="TextEdit" parent="Center/Panel/Column"]
+[node name="Content" type="TextEdit" parent="Center/Panel/ScrollLane/Content/Column"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(0, 180)
 layout_mode = 2
 placeholder_text = "Вставьте JSON-конфигурацию TunGo"
+scroll_fit_content_height = true
+mouse_filter = 1
 wrap_mode = 1
 
-[node name="Error" type="Label" parent="Center/Panel/Column"]
+[node name="Error" type="Label" parent="Center/Panel/ScrollLane/Content/Column"]
 unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="Actions" type="HBoxContainer" parent="Center/Panel/Column"]
+[node name="Actions" type="HBoxContainer" parent="Center/Panel/ScrollLane/Content/Column"]
 layout_mode = 2
 alignment = 2
 
-[node name="Cancel" type="Button" parent="Center/Panel/Column/Actions"]
+[node name="Cancel" parent="Center/Panel/ScrollLane/Content/Column/Actions" instance=ExtResource("button")]
 unique_name_in_owner = true
 mouse_filter = 1
 layout_mode = 2
 text = "Отмена"
 
-[node name="Import" type="Button" parent="Center/Panel/Column/Actions"]
+[node name="Import" parent="Center/Panel/ScrollLane/Content/Column/Actions" instance=ExtResource("button")]
 unique_name_in_owner = true
 mouse_filter = 1
 visible = false

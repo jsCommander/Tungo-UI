@@ -187,7 +187,7 @@ var clientEvents = map[string]clientEventText{
 	"page_home":                {"UI", "info", "NAVIGATION", "Открыт раздел: Главная"},
 	"page_profiles":            {"UI", "info", "NAVIGATION", "Открыт раздел: Профили"},
 	"page_settings":            {"UI", "info", "NAVIGATION", "Открыт раздел: Настройки"},
-	"page_logs":                {"UI", "info", "NAVIGATION", "Открыт раздел: Журнал"},
+	"page_logs":                {"UI", "info", "NAVIGATION", "Открыт раздел: Логи"},
 	"page_about":               {"UI", "info", "NAVIGATION", "Открыт раздел: О программе"},
 	"page_appearance":          {"UI", "info", "NAVIGATION", "Открыт раздел: Внешний вид"},
 	"page_routing":             {"UI", "info", "NAVIGATION", "Открыт раздел: Маршрутизация"},

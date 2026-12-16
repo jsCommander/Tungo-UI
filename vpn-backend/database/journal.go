@@ -74,7 +74,7 @@ func (d *Database) QueryJournal(query models.JournalQuery) (models.JournalPage, 
 	if query.Limit == 0 {
 		query.Limit = 100
 	}
-	if query.Limit < 1 || query.Limit > 500 || query.BeforeID < 0 {
+	if query.Limit < 1 || query.Limit > models.MaxJournalQueryLimit || query.BeforeID < 0 {
 		return page, models.NewError("journal_query", "Недопустимый запрос журнала.")
 	}
 	ctx, cancel := operation()

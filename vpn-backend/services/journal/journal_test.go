@@ -1,14 +1,58 @@
 package journal_test
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/services/journal"
+	"tungo-app/vpn-backend/utils"
 )
+
+func TestExportPeriods(t *testing.T) {
+	db, err := database.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	previousRun, err := journal.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	previousRun.Append(journal.NewEntry("info", "previous run today"))
+	previousRun.Append(models.JournalEntry{Time: utils.UTCTimestamp(now.Add(-48 * time.Hour)), Source: "UI", Level: "warn", Message: "earlier this week"})
+	previousRun.Append(models.JournalEntry{Time: utils.UTCTimestamp(now.Add(-8 * 24 * time.Hour)), Source: "CORE", Level: "debug", Message: "older than a week"})
+	currentRun, err := journal.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentRun.Append(journal.NewEntry("error", "current run today"))
+
+	cases := []struct {
+		period string
+		lines  int
+	}{
+		{"run", 1},
+		{"today", 2},
+		{"week", 3},
+		{"all", 4},
+	}
+	for _, tc := range cases {
+		t.Run(tc.period, func(t *testing.T) {
+			var output strings.Builder
+			if err := currentRun.ExportPeriod(context.Background(), tc.period, &output); err != nil {
+				t.Fatal(err)
+			}
+			if text := output.String(); strings.Count(text, "\n") != tc.lines || !strings.Contains(text, "current run today") {
+				t.Fatalf("unexpected %s export: %q", tc.period, text)
+			}
+		})
+	}
+}
 
 func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) {
 	dir := t.TempDir()

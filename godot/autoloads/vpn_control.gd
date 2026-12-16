@@ -67,6 +67,7 @@ func _ready() -> void:
 	SB.profile_file_requested.connect(_on_profile_file_requested)
 	SB.profile_import_requested.connect(_on_profile_import_requested)
 	SB.profile_delete_requested.connect(_on_profile_delete_requested)
+	SB.profile_update_requested.connect(_on_profile_update_requested)
 	SB.journal_ui_event.connect(_on_journal_ui_event)
 	SB.routing_requested.connect(_on_routing_requested)
 	SB.app_catalog_requested.connect(_on_app_catalog_requested)
@@ -170,6 +171,18 @@ func _on_profile_delete_requested(profile_id: String) -> void:
 		_complete_operation(response)
 
 
+func _on_profile_update_requested(profile_id: String, profile_name: String, content: String) -> void:
+	if not _can_request():
+		SB.profile_update_finished.emit(profile_id, "VPN-служба недоступна.")
+		return
+	var response: VpnApiClient.Response = await _api.update_profile(profile_id, profile_name, content)
+	if response.outcome == VpnApiClient.Outcome.CANCELLED:
+		SB.profile_update_finished.emit(profile_id, "Запрос отменён.")
+		return
+	_complete_operation(response)
+	SB.profile_update_finished.emit(profile_id, response.message)
+
+
 func _on_routing_requested(settings: AppRoutingSettings, reset: bool) -> void:
 	if not _can_request():
 		SB.routing_saved.emit("VPN-служба недоступна.")
@@ -224,19 +237,28 @@ func _on_preferences_changed() -> void:
 
 
 func _on_shutdown_requested() -> void:
+	if _stopping:
+		return
 	if _api == null:
 		SB.vpn_stopped.emit()
-	elif _connected and not _stopping:
-		_stopping = true
-		var response: VpnApiClient.Response = await _api.shutdown()
-		_stopping = false
-		if response.outcome == VpnApiClient.Outcome.OK:
-			_close_transport()
-			SB.vpn_stopped.emit()
-		else:
-			_complete_operation(response)
-	else:
+		return
+	if not _connected:
 		_report_operation("Нельзя подтвердить отключение: нет связи со службой управления VPN.")
+		_close_transport()
+		SB.vpn_shutdown_failed.emit()
+		return
+	_stopping = true
+	var response: VpnApiClient.Response = await _api.shutdown()
+	_stopping = false
+	if response.outcome == VpnApiClient.Outcome.CANCELLED:
+		return
+	if response.outcome == VpnApiClient.Outcome.OK:
+		_close_transport()
+		SB.vpn_stopped.emit()
+	else:
+		_complete_operation(response)
+		_close_transport()
+		SB.vpn_shutdown_failed.emit()
 
 
 func _on_detach_requested() -> void:
@@ -257,7 +279,7 @@ func _on_journal_clear_requested() -> void:
 
 func _on_journal_save_requested(content: String) -> void:
 	if _api == null:
-		SB.journal_save_finished.emit("Компонент сохранения журнала недоступен.", Constants.AlertKind.ERROR)
+		SB.journal_save_finished.emit("Не удалось открыть сохранение логов.", Constants.AlertKind.ERROR)
 	else:
 		_host.save_journal(content)
 
@@ -273,23 +295,23 @@ func _on_journal_requested(query: JournalQuery) -> void:
 		VpnApiClient.Outcome.CANCELLED:
 			return
 		_:
-			var message: String = "Не удалось получить журнал VPN." if response.outcome == VpnApiClient.Outcome.UNKNOWN else response.message
+			var message: String = "Не удалось получить логи VPN." if response.outcome == VpnApiClient.Outcome.UNKNOWN else response.message
 			SB.journal_query_failed.emit(query, message)
 			_refresh_on_unknown(response)
 
 
-func _on_journal_export_requested(query: JournalQuery) -> void:
+func _on_journal_export_requested(period: Constants.JournalExportPeriod) -> void:
 	if _api == null or not _view.synchronized or _stopping:
-		SB.journal_export_ready.emit("", "Журнал VPN-службы недоступен.")
+		SB.journal_export_ready.emit("", "Логи VPN-службы недоступны.")
 		return
-	var response: VpnApiClient.Response = await _api.export_journal(query)
+	var response: VpnApiClient.Response = await _api.export_journal(period)
 	match response.outcome:
 		VpnApiClient.Outcome.OK:
 			SB.journal_export_ready.emit(response.body, "")
 		VpnApiClient.Outcome.CANCELLED:
-			return
+			SB.journal_export_ready.emit("", "Экспорт логов отменён.")
 		_:
-			var message: String = "Не удалось выгрузить журнал VPN." if response.outcome == VpnApiClient.Outcome.UNKNOWN else response.message
+			var message: String = "Не удалось выгрузить логи VPN." if response.outcome == VpnApiClient.Outcome.UNKNOWN else response.message
 			SB.journal_export_ready.emit("", message)
 			_refresh_on_unknown(response)
 

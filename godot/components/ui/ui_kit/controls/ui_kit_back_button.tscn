@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_icon_button.tscn" id="icon_button"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/arrow-left.svg" id="arrow"]
+
+[node name="Back" instance=ExtResource("icon_button")]
+icon = ExtResource("arrow")
+tooltip_text = "Назад"
+accessibility_name = "Назад"

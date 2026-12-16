@@ -4,7 +4,7 @@
 
 static JavaVM *vm;
 static jobject service;
-static jmethodID open_tun,protect_socket,foreground,state_changed;
+static jmethodID open_tun,protect_socket,bind_availability_socket,foreground,state_changed;
 
 static JNIEnv *environment(int *attached){
     JNIEnv *env=NULL;*attached=0;
@@ -19,6 +19,7 @@ JNIEXPORT jboolean JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeStart(JNIEnv 
         service=(*env)->NewGlobalRef(env,self);jclass cls=(*env)->GetObjectClass(env,self);
         open_tun=(*env)->GetMethodID(env,cls,"openTun","(Ljava/lang/String;)I");
         protect_socket=(*env)->GetMethodID(env,cls,"protectSocket","(I)Z");
+        bind_availability_socket=(*env)->GetMethodID(env,cls,"bindAvailabilitySocket","(ILjava/lang/String;)Z");
         foreground=(*env)->GetMethodID(env,cls,"setActive","(Z)V");
         state_changed=(*env)->GetMethodID(env,cls,"setState","(Ljava/lang/String;)V");(*env)->DeleteLocalRef(env,cls);
     }
@@ -36,6 +37,17 @@ int platform_open_tun(const char *configuration){
 int platform_protect(int fd){
     int attached;JNIEnv *env=environment(&attached);if(!env)return 0;
     int ok=(*env)->CallBooleanMethod(env,service,protect_socket,fd);
+    if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);ok=0;}
+    if(attached)(*vm)->DetachCurrentThread(vm);return ok;
+}
+int platform_bind_availability(int fd, const char *source){
+    int attached;JNIEnv *env=environment(&attached);if(!env)return 0;
+    jstring address=(*env)->NewStringUTF(env,source);
+    int ok=0;
+    if(address){
+        ok=(*env)->CallBooleanMethod(env,service,bind_availability_socket,fd,address);
+        (*env)->DeleteLocalRef(env,address);
+    }
     if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);ok=0;}
     if(attached)(*vm)->DetachCurrentThread(vm);return ok;
 }
