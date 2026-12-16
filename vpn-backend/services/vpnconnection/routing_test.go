@@ -35,8 +35,13 @@ func TestRoutingChoicesPersistAndRejectStaleOrInvalidEdits(t *testing.T) {
 	dir := t.TempDir()
 	f := newConnectionFixture(t, dir, routingSession{})
 	initial := f.manager.RoutingView()
-	if !initial.Supported || !initial.Settings.RUPreset || len(initial.Preset) != 36 {
+	if !initial.Supported || !initial.Settings.RUPreset || len(initial.Preset) != 112 {
 		t.Fatal("missing default preset")
+	}
+	defaultExcluded := routing.ExcludedPackages(initial.Settings, initial.Preset)
+	if !slices.Contains(defaultExcluded, "ru.oneme.app") || !slices.Contains(defaultExcluded, "ru.sbcs.store") ||
+		!slices.Contains(defaultExcluded, "ru.rshb.dbo") || slices.Contains(defaultExcluded, "ru.utk.dostavka") {
+		t.Fatal("expanded preset does not select the expected Android packages")
 	}
 	r := initial.Settings
 	r.BypassPackages = []string{"com.example.personal", "com.example.personal"}

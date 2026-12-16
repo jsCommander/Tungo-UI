@@ -4,7 +4,6 @@ class_name RoutingApp extends RefCounted
 
 var package_id: String = ""
 var name: String = ""
-var category: String = ""
 var installed: bool = false
 var launchable: bool = false
 var system: bool = false
@@ -16,7 +15,6 @@ static func from_wire(data: Dictionary, is_installed: bool = false) -> RoutingAp
 	var result: RoutingApp = RoutingApp.new()
 	result.package_id = String(data["package_id"])
 	result.name = String(data["name"])
-	result.category = String(data.get("category", ""))
 	result.installed = is_installed
 	result.launchable = bool(data.get("launchable", false))
 	result.system = bool(data.get("system", false))

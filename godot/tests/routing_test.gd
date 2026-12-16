@@ -143,7 +143,7 @@ func _prepare_catalog() -> void:
 func _present_android() -> void:
 	story.view.routing.supported = true
 	story.view.routing.preset = [
-		RoutingApp.from_wire({"package_id": "ru.sberbankmobile", "name": "СберБанк Онлайн", "category": "Банки"}),
-		RoutingApp.from_wire({"package_id": "ru.rostel", "name": "Госуслуги", "category": "Государственные сервисы"}),
+		RoutingApp.from_wire({"package_id": "ru.sberbankmobile", "name": "СберБанк Онлайн"}),
+		RoutingApp.from_wire({"package_id": "ru.rostel", "name": "Госуслуги"}),
 	]
 	story.shell.present(story.view)

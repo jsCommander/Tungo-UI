@@ -3,7 +3,6 @@ package models
 type RoutingApp struct {
 	Name      string `json:"name"`
 	PackageID string `json:"package_id"`
-	Category  string `json:"category"`
 }
 
 type AppRoutingSettings struct {
