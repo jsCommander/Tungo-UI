@@ -29,12 +29,22 @@ static func action_text(snapshot: ConnectionSnapshot, has_profiles: bool) -> Str
 	return "Отменить" if snapshot.is_active() else "Подключить"
 
 
-static func endpoint_latency(probe: VpnAvailability.Endpoint) -> String:
+static func diagnostic_connection(view: VpnView) -> String:
+	if not view.synchronized:
+		return "Нет данных"
+	return status(view)
+
+
+static func transfer_result(probe: VpnAvailability.Download) -> String:
 	if probe == null:
-		return "Проверка…"
+		return "Нет результата"
 	match probe.state:
 		"ok":
-			return "%d мс" % probe.latency_ms
+			return VpnFormat.bytes(probe.received_bytes)
+		"interrupted":
+			if probe.expected_bytes <= 0:
+				return "Обрыв · " + VpnFormat.bytes(probe.received_bytes)
+			return "Обрыв · %.1f / %.1f КиБ" % [probe.received_bytes / 1024.0, probe.expected_bytes / 1024.0]
 		"timeout", "unreachable":
 			return "Нет ответа"
 		"unexpected_response":

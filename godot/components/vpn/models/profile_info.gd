@@ -15,3 +15,10 @@ static func from_wire(data: Dictionary) -> ProfileInfo:
 	result.name = data["name"]
 	result.endpoint = data["endpoint"]
 	return result
+
+
+func server_host() -> String:
+	var address: String = endpoint.trim_prefix("wss://").get_slice("/", 0)
+	if address.begins_with("["):
+		return address.get_slice("]", 0).trim_prefix("[")
+	return address.get_slice(":", 0)

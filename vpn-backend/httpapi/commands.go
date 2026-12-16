@@ -97,6 +97,9 @@ func (c *Application) Execute(command string, args Arguments) Result {
 			result.Status = "accepted"
 		}
 		c.connection.Disconnect()
+	case "refresh_availability":
+		err = c.connection.RefreshAvailability()
+		result.Status = "accepted"
 	case "clear_journal":
 		err = c.journal.Clear()
 	case "query_journal":

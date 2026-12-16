@@ -33,6 +33,7 @@ func (s *Server) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("POST /connect", s.command("connect", true))
 	mux.HandleFunc("POST /disconnect", s.command("disconnect", false))
+	mux.HandleFunc("POST /availability/check", s.command("refresh_availability", false))
 	mux.HandleFunc("PUT /settings", s.command("set_settings", true))
 	mux.HandleFunc("PUT /routing", s.command("set_routing", true))
 	mux.HandleFunc("POST /routing/apply", s.command("apply_routing", false))

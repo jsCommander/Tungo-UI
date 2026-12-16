@@ -1,27 +1,30 @@
 class_name VpnAvailability extends Resource
 
-class Endpoint:
+class Download:
 	var state: String
-	var latency_ms: int
+	var received_bytes: int
+	var expected_bytes: int
 
 	func _init(data: Dictionary) -> void:
-		state = data["state"]
-		latency_ms = data["latency_ms"]
-
+		state = data.get("state", "unavailable")
+		received_bytes = data.get("received_bytes", 0)
+		expected_bytes = data.get("expected_bytes", 0)
 
 # --- State ---
 
-var youtube: Endpoint
-var discord: Endpoint
-var attempts: int
-var timeouts: int
+var vps: Download
+var youtube: Download
+var discord: Download
+var manual_checked_at: String
+var list_status: String
 
 # --- Public ---
 
 static func from_wire(data: Dictionary) -> VpnAvailability:
 	var result: VpnAvailability = VpnAvailability.new()
-	result.youtube = Endpoint.new(data["youtube"])
-	result.discord = Endpoint.new(data["discord"])
-	result.attempts = data.get("endpoint_attempts", 0)
-	result.timeouts = data.get("endpoint_timeouts", 0)
+	result.vps = Download.new(data.get("vps", {}))
+	result.youtube = Download.new(data.get("youtube", {}))
+	result.discord = Download.new(data.get("discord", {}))
+	result.manual_checked_at = data.get("manual_checked_at", "")
+	result.list_status = data.get("list_status", "")
 	return result

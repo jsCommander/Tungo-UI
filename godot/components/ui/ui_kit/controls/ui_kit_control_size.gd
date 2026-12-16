@@ -25,6 +25,15 @@ const HEIGHTS: Array[float] = [36.0, 44.0, 56.0]
 func _ready() -> void:
 	_update_minimum_size()
 
+# --- Public ---
+
+static func present_icon_action(button: Button, compact: bool) -> void:
+	button.text = "" if compact else button.accessibility_name
+	button.theme_type_variation = &"KitIconButton" if compact else &"KitLabeledIconButton"
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if compact else HORIZONTAL_ALIGNMENT_LEFT
+	button.expand_icon = compact
+	button.tooltip_text = button.accessibility_name if compact else ""
+
 # --- Private ---
 
 func _update_minimum_size() -> void:

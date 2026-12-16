@@ -29,24 +29,23 @@ type sessionLifecycle interface{ SetActive(bool) }
 type sessionStateObserver interface{ SetState(string) }
 
 type VPNConnectionManager struct {
-	mu                 sync.Mutex
-	profiles           *profiles.Profiles
-	routes             *routing.Rules
-	journal            *journal.Journal
-	db                 *database.Database
-	session            TunnelRunner
-	snapshot           models.VPNConnectionSnapshot
-	lastStats          models.VPNConnectionStats
-	lastStatsAt        time.Time
-	cancel             context.CancelFunc
-	done               chan struct{}
-	changed            func()
-	routingSession     models.AppRoutingSettings
-	routingApplied     uint64
-	routingRestart     string
-	enableAvailability bool
-	probeAttempts      int
-	probeTimeouts      int
+	mu                  sync.Mutex
+	profiles            *profiles.Profiles
+	routes              *routing.Rules
+	journal             *journal.Journal
+	db                  *database.Database
+	session             TunnelRunner
+	snapshot            models.VPNConnectionSnapshot
+	lastStats           models.VPNConnectionStats
+	lastStatsAt         time.Time
+	cancel              context.CancelFunc
+	done                chan struct{}
+	changed             func()
+	routingSession      models.AppRoutingSettings
+	routingApplied      uint64
+	routingRestart      string
+	enableAvailability  bool
+	refreshAvailability chan struct{}
 }
 
 func NewManager(p *profiles.Profiles, routes *routing.Rules, logs *journal.Journal, db *database.Database, session TunnelRunner, changed func(), enableAvailability bool) *VPNConnectionManager {
@@ -129,7 +128,6 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		s.changed()
 	})
 	s.cancel, s.done = cancel, make(chan struct{})
-	s.probeAttempts, s.probeTimeouts = 0, 0
 	done := s.done
 	s.setSnapshot(models.VPNConnectionSnapshot{State: models.Connecting, ProfileID: id, SessionID: sessionID, Addresses: []string{}})
 	s.logProfile("info", "Запрошено подключение. Ожидаем подтверждения сетевого процесса", id, sessionID)
@@ -154,13 +152,16 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 				} else if stopAvailability != nil {
 					stopAvailability()
 					stopAvailability = nil
+					s.refreshAvailability = nil
 				}
 				if s.enableAvailability && canBind && snapshot.State == models.Connected && stopAvailability == nil {
 					probeCtx, stop := context.WithCancel(ctx)
 					stopAvailability = stop
 					addresses := slices.Clone(snapshot.Addresses)
+					refresh := make(chan struct{}, 1)
+					s.refreshAvailability = refresh
 					availabilityTasks.Go(func() {
-						s.watchAvailability(probeCtx, config, addresses, sessionID, binder)
+						s.watchAvailability(probeCtx, config, addresses, sessionID, binder, refresh)
 					})
 				}
 				if snapshot.State != s.snapshot.State {
@@ -176,6 +177,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		}
 		availabilityTasks.Wait()
 		s.mu.Lock()
+		s.refreshAvailability = nil
 		snapshot := s.snapshot
 		snapshot.State, snapshot.ProfileID = models.Disconnected, ""
 		snapshot.Addresses = []string{}

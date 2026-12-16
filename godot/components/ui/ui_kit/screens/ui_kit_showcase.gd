@@ -47,5 +47,5 @@ func _on_power_toggled(active: bool) -> void:
 
 
 func _on_action_pressed() -> void:
-	result.text = "Демо: YouTube отвечает."
+	result.text = "Демо: контрольная загрузка завершена."
 	result.show()

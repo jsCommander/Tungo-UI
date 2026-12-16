@@ -64,6 +64,7 @@ var _settings_failed: bool = false
 func _ready() -> void:
 	SB.connection_requested.connect(_on_connection_requested)
 	SB.disconnection_requested.connect(_on_disconnection_requested)
+	SB.availability_check_requested.connect(_on_availability_check_requested)
 	SB.profile_file_requested.connect(_on_profile_file_requested)
 	SB.profile_import_requested.connect(_on_profile_import_requested)
 	SB.profile_delete_requested.connect(_on_profile_delete_requested)
@@ -143,6 +144,15 @@ func _on_disconnection_requested() -> void:
 	if _can_request():
 		var response: VpnApiClient.Response = await _api.disconnect_profile()
 		_complete_operation(response)
+
+
+func _on_availability_check_requested() -> void:
+	if _api == null:
+		SB.availability_check_rejected.emit("Нет связи с локальной VPN-службой.", true)
+		return
+	var response: VpnApiClient.Response = await _api.check_availability()
+	if response.outcome != VpnApiClient.Outcome.OK:
+		SB.availability_check_rejected.emit(response.message, response.outcome == VpnApiClient.Outcome.NOT_SENT)
 
 
 func _on_profile_file_requested(path: String, profile_name: String) -> void:

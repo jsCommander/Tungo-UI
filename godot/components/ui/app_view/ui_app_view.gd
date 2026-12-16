@@ -7,6 +7,7 @@ const IMPORT_DIALOG: PackedScene = preload("res://components/ui/import_dialog/ui
 const CONFIRM_DIALOG: PackedScene = preload("res://components/ui/confirm_dialog/ui_confirm_dialog.tscn")
 const JOURNAL_FILTER_DIALOG: PackedScene = preload("res://components/ui/journal_filter_dialog/ui_journal_filter_dialog.tscn")
 const JOURNAL_EXPORT_DIALOG: PackedScene = preload("res://components/ui/journal_export_dialog/ui_journal_export_dialog.tscn")
+const CONNECTION_CHECK_DIALOG: PackedScene = preload("res://components/ui/connection_check_dialog/ui_connection_check_dialog.tscn")
 const JOURNAL_INLINE_FILTER_WIDTH: float = 900.0
 const MASCOT_CLICK: AudioStream = preload("res://assets/audio/mascot/click_001.ogg")
 
@@ -132,6 +133,7 @@ func _ready() -> void:
 	home.mascot_petted.connect(_on_mascot_petted)
 	profiles_import.pressed.connect(_on_import_requested)
 	home.import_requested.connect(_on_import_requested)
+	home.connection_check_requested.connect(_on_connection_check_requested)
 	home.power_requested.connect(_on_power_pressed)
 	home.profile_selected.connect(_on_profile_selected)
 	home.statistics_layout_changed.connect(_position_toast)
@@ -219,6 +221,7 @@ func _on_viewport_resized() -> void:
 	nav_settings.apply_density(_density)
 	nav_profiles.visible = not compact
 	nav_logs.visible = not compact
+	KitControlSize.present_icon_action(profiles_import, compact)
 	section_profiles.visible = compact
 	section_logs.visible = compact
 	log_filters.visible = not compact
@@ -252,6 +255,18 @@ func _on_import_requested() -> void:
 	SB.journal_ui_event.emit("PROFILES", "Открыта форма импорта")
 	set_modal_active(true)
 	await dialog_manager.open_dialog(IMPORT_DIALOG, {})
+	set_modal_active(false)
+
+
+func _on_connection_check_requested() -> void:
+	var profile_id: String = _view.snapshot.active_profile_id if _view.snapshot.is_active() else SD.selected_profile_id
+	var host: String = ""
+	for profile: ProfileInfo in _view.profiles:
+		if profile.id == profile_id:
+			host = profile.server_host()
+			break
+	set_modal_active(true)
+	await dialog_manager.open_dialog(CONNECTION_CHECK_DIALOG, {"view": _view, "host": host})
 	set_modal_active(false)
 
 

@@ -18,13 +18,16 @@ func _run() -> void:
 		await tests.it("keeps connection controls reachable when the window grows and shrinks", func() -> void:
 			await story.open()
 			tests.check(story.shell.nav_home.button_pressed, "Home starts active")
+			tests.check(story.shell.home.power.theme_type_variation == &"KitSuccessAction" and story.shell.home.power.get_theme_color("font_color") == Color.WHITE, "Connect uses the success button style with white text")
+			tests.check(story.shell.home.check_connection.disabled, "Diagnostics are unavailable before VPN connects")
 			tests.check(story.shell.home.scope.mascot.get_tooltip().is_empty() and story.shell.home.power.get_tooltip().is_empty() and story.shell.home.hero_status.get_tooltip().is_empty(), "Hovering over the frog, the labeled button or the normal status does not show redundant text")
-			for size: Vector2i in [Vector2i(320, 480), Vector2i(390, 844), Vector2i(768, 1024), Vector2i(1280, 800), Vector2i(320, 480)]:
+			for size: Vector2i in [Vector2i(320, 480), Vector2i(390, 844), Vector2i(600, 700), Vector2i(768, 1024), Vector2i(1280, 800), Vector2i(320, 480)]:
 				story.resize(size)
 				await story.frames()
 				var shell: AppView = story.shell
 				tests.check(story.fits(shell.home.power) and story.fits(shell.home.scope.mascot) and story.fits(shell.home.profile), "The frog, profile picker and Connect fit at %s" % size)
 				tests.check(story.fits(shell.nav_home), "Home navigation remains reachable after resizing")
+				tests.check(story.fits(shell.home.check_connection) and story.fits(shell.home.add_profile), "Both header actions remain reachable at %s" % size)
 				if shell.navigation.vertical == false:
 					tests.check(shell.page_scroll.get_global_rect().end.y <= shell.navigation.get_global_rect().position.y and story.fits(shell.navigation), "The pinned tabs never cover the scrolling area or scroll offscreen")
 				await story.capture("home-%d" % size.x)
@@ -49,29 +52,47 @@ func _run() -> void:
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.view.snapshot.active_profile_id = story.view.profiles[0].id
 			story.view.snapshot.stats.elapsed_seconds = 42.0
+			story.view.snapshot.stats.rx_bytes_per_second = 4096
+			story.view.snapshot.stats.tx_bytes_per_second = 2048
 			story.view.snapshot.stats.rx_bytes = 1048576
 			story.view.snapshot.stats.tx_bytes = 1024
 			story.view.snapshot.availability = VpnAvailability.from_wire({
-				"youtube": {"state": "ok", "latency_ms": 124},
-				"discord": {"state": "timeout", "latency_ms": 0},
-				"endpoint_attempts": 2,
-				"endpoint_timeouts": 1,
+				"vps": {"state": "interrupted", "received_bytes": 16384, "expected_bytes": 65536},
+				"youtube": {"state": "ok", "received_bytes": 65536, "expected_bytes": 65536},
+				"discord": {"state": "ok", "received_bytes": 24565, "expected_bytes": 24565},
+				"list_status": "not_listed",
 			})
 			story.shell.present(story.view)
 			await story.frames()
 			tests.check(story.shell.home.power.text == "Отключить" and story.shell.home.connection_status.text == "Подключено", "A confirmed session offers Disconnect")
-			tests.check(not story.shell.home.connection_spinner.is_visible_in_tree() and story.shell.home.power.theme_type_variation == &"KitHeroDisconnect", "The spinner stops and the button turns red after confirmation")
-			tests.check(story.shell.home.session_rx.text == "1.0 МиБ" and story.shell.home.session_time.text == "00:00:42", "The user can read supplied traffic and duration")
-			tests.check(story.fits(story.shell.home.status_block) and story.shell.home.youtube_result.text == "124 мс" and story.shell.home.discord_result.text == "Нет ответа", "Home displays measured latency and endpoint failure independently")
-			var error_color: Color = story.shell.home.get_theme_color("log_error", "AppDarkJournal")
-			tests.check(story.shell.home.discord_result.get_theme_color("font_color") == error_color and story.shell.home.youtube_result.get_theme_color("font_color") != error_color, "The failed check is red and the successful check keeps the normal color")
+			tests.check(not story.shell.home.connection_spinner.is_visible_in_tree() and story.shell.home.power.theme_type_variation == &"KitErrorAction" and story.shell.home.power.icon != null, "The spinner stops and the disconnect action uses the error button style")
+			tests.check(story.shell.home.power.get_theme_color("font_color") == Color.WHITE, "Disconnect keeps white text")
+			tests.check(story.fits(story.shell.home.status_block) and story.shell.home.rx.text == "4.0 КиБ/с" and story.shell.home.tx.text == "2.0 КиБ/с", "Home shows traffic rates independently of diagnostic results")
 			tests.check(story.shell.home.hero_status.text == "Подключено" and story.shell.home.hero_status.get_global_rect().end.y <= story.shell.home.power.get_global_rect().position.y, "The confirmed connection status is prominent above the action")
-			tests.check(story.fits(story.shell.home.rx) and story.fits(story.shell.home.tx) and not story.shell.home.session_time.is_visible_in_tree(), "Mobile statistics show only the essential column")
-			tests.check(story.fits(story.shell.home.youtube_result) and story.fits(story.shell.home.discord_result), "Mobile statistics include the YouTube and Discord pings")
+			tests.check(story.fits(story.shell.home.session_rx) and story.fits(story.shell.home.session_tx) and story.shell.home.session_rx.text == "1.0 МиБ" and story.shell.home.session_tx.text == "1.0 КиБ", "The traffic readout shows received and sent totals from the VPN session")
 			await story.capture("connected")
 			story.resize(Vector2i(320, 480))
 			await story.frames()
-			tests.check(story.fits(story.shell.home.rx) and story.fits(story.shell.home.tx) and story.fits(story.shell.home.youtube_result) and story.fits(story.shell.home.discord_result), "All four readings fit on a short phone without scrolling")
+			tests.check(story.fits(story.shell.home.rx) and story.fits(story.shell.home.tx), "The traffic readout fits on a 320×480 phone without scrolling")
+			tests.check(story.fits(story.shell.home.session_tx) and story.shell.home.session_rx.global_position.y >= story.shell.home.tx.get_global_rect().end.y, "On narrow screens the totals are below the rates")
+			await story.capture("connected-small-phone")
+			var check_requests: Array[bool] = []
+			SB.availability_check_requested.connect(func() -> void: check_requests.append(true), CONNECT_ONE_SHOT)
+			await story.click(story.shell.home.check_connection)
+			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
+			var check: Button = dialog.get_node("%Check") as Button
+			var vps: CheckValue = dialog.get_node("%VPS") as CheckValue
+			var youtube: CheckValue = dialog.get_node("%YouTube") as CheckValue
+			var discord: CheckValue = dialog.get_node("%Discord") as CheckValue
+			var lists: CheckValue = dialog.get_node("%Scanner") as CheckValue
+			var external: KitExternalLink = dialog.get_node("%BrowserCheck") as KitExternalLink
+			tests.check(check_requests.size() == 1 and story.fits(check) and story.fits(vps) and story.fits(youtube) and story.fits(discord), "Opening diagnostics starts checking immediately and all three downloads fit on a short phone")
+			tests.check(story.fits(external) and external.url == "https://cheburcheck.ru/check?target=example.invalid", "Cheburcheck opens the active profile host without its port")
+			tests.check(external.global_position.y >= check.get_global_rect().end.y and is_equal_approx(check.get_global_rect().get_center().x, external.get_global_rect().get_center().x), "Phone diagnostics stack and center both actions")
+			tests.check(lists.spinner.visible or lists.result.text in ["В списках не найден", "Нет результата"], "The dialog shows a list result or an explicit absence of one")
+			await story.capture("connection-check-phone")
+			await story.key(KEY_ESCAPE)
+			tests.check(not story.shell.dialog_manager.is_open, "Escape closes the connection check")
 			story.resize(Vector2i(1040, 700))
 			await story.frames()
 			var home: KitHome = story.shell.home
@@ -83,10 +104,17 @@ func _run() -> void:
 			tests.check(is_equal_approx(home.power.size.x, 200.0) and absf(home.power.get_global_rect().get_center().x - frog_area.get_center().x) <= 1.0, "The compact button is centered under the frog")
 			tests.check(status_area.position.x >= workspace.position.x and status_area.position.y >= home.power.get_global_rect().end.y, "Desktop statistics appear below the connection controls in the workspace")
 			tests.check(not home.logs_cell.is_visible_in_tree(), "Desktop Home does not show recent logs")
-			tests.check(story.shell.home.session_timeouts.text == "1 из 2", "Desktop shows real probe timeout counters from the snapshot")
-			tests.check(story.fits(home.session_time) and story.fits(home.session_tx) and home.session_plate.get_global_rect().position.x >= home.status_plate.get_global_rect().end.x, "Desktop session details appear in a second permanent column")
-			tests.check(story.fits(home.youtube_result) and story.fits(home.discord_result), "Both pings are visible on desktop")
+			tests.check(story.fits(home.rx) and story.fits(home.tx), "Desktop keeps both traffic rates visible")
+			tests.check(story.fits(home.session_tx) and is_equal_approx(home.session_rx.global_position.y, home.rx.global_position.y) and home.session_rx.global_position.x > home.rx.global_position.x, "On wide screens rates and totals sit side by side")
 			await story.capture("connected-desktop")
+			await story.click(home.check_connection)
+			dialog = story.shell.dialog_manager.current_dialog
+			check = dialog.get_node("%Check") as Button
+			external = dialog.get_node("%BrowserCheck") as KitExternalLink
+			var action_bounds: Rect2 = check.get_global_rect().merge(external.get_global_rect())
+			tests.check(external.global_position.x >= check.get_global_rect().end.x and is_equal_approx(check.global_position.y, external.global_position.y) and absf(action_bounds.get_center().x - get_viewport().get_visible_rect().get_center().x) <= 1.0, "Desktop diagnostics center both actions on one row")
+			await story.capture("connection-check-desktop")
+			await story.key(KEY_ESCAPE)
 			story.resize(Vector2i(390, 844))
 			await story.frames()
 			await story.click(story.shell.home.power)
@@ -94,7 +122,7 @@ func _run() -> void:
 			story.view.snapshot.state = Constants.ConnectionState.DISCONNECTING
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.discord_result.text == "—" and story.shell.home.session_tx.text == "—", "Stale measurements are hidden when the tunnel stops carrying traffic")
+			tests.check(story.shell.home.rx.text == "—" and story.shell.home.tx.text == "—", "Stale rates are hidden when the tunnel stops carrying traffic")
 			await story.click(story.shell.home.power)
 			tests.check(story.disconnections == 1 and story.shell.home.connection_status.text == "Отключение…", "Repeated activation cannot interrupt ongoing cleanup")
 		)

@@ -5,6 +5,8 @@ extends BaseSignalBus
 # Подключение: команды интерфейса и трея для VpnControl.
 signal connection_requested(profile_id: String)
 signal disconnection_requested
+signal availability_check_requested
+signal availability_check_rejected(message: String, service_unavailable: bool)
 
 # Состояние VPN: VpnControl уведомляет интерфейс.
 ## Снимок или статус синхронизации изменился. Текущее значение доступно в VpnControl.view.

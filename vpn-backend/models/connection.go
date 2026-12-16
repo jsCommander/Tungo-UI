@@ -27,20 +27,21 @@ const (
 	ProbeUnreachable VPNProbeState = "unreachable"
 	ProbeUnexpected  VPNProbeState = "unexpected_response"
 	ProbeUnavailable VPNProbeState = "unavailable"
+	ProbeInterrupted VPNProbeState = "interrupted"
 )
 
-type VPNEndpointProbe struct {
-	State     VPNProbeState `json:"state"`
-	LatencyMS int64         `json:"latency_ms"`
+type VPNTransferProbe struct {
+	State         VPNProbeState `json:"state"`
+	ReceivedBytes int64         `json:"received_bytes"`
+	ExpectedBytes int64         `json:"expected_bytes"`
 }
 
 type VPNAvailability struct {
-	CheckedAt string           `json:"checked_at"`
-	PublicIP  string           `json:"public_ip"`
-	YouTube   VPNEndpointProbe `json:"youtube"`
-	Discord   VPNEndpointProbe `json:"discord"`
-	Attempts  int              `json:"endpoint_attempts"`
-	Timeouts  int              `json:"endpoint_timeouts"`
+	VPS             VPNTransferProbe `json:"vps"`
+	YouTube         VPNTransferProbe `json:"youtube"`
+	Discord         VPNTransferProbe `json:"discord"`
+	ManualCheckedAt string           `json:"manual_checked_at,omitempty"`
+	ListStatus      string           `json:"list_status,omitempty"`
 }
 
 type VPNConnectionSnapshot struct {

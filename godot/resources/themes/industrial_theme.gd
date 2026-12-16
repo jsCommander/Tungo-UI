@@ -287,6 +287,34 @@ func _navigation_glow() -> GradientTexture2D:
 	return texture
 
 
+func _set_action_tone(variation: StringName, tone: Color, fill: Color = Color.TRANSPARENT) -> void:
+	var base: StringName = &"KitLabeledIconButton"
+	set_type_variation(variation, base)
+	var filled: bool = fill.a > 0.0
+	for state: String in BUTTON_STATES:
+		if state == "disabled" and not filled:
+			continue
+		var surface: IndustrialStyleBox = get_stylebox(state, base).duplicate() as IndustrialStyleBox
+		surface.rim = surface.rim.lerp(tone, 0.4)
+		if filled:
+			surface.face = fill
+			if state == "hover":
+				surface.face = fill.lightened(0.08)
+			elif state == "disabled":
+				surface.face = fill.lerp(Color("343940"), 0.35)
+			surface.highlight = surface.face.lightened(0.12)
+			var foreground: Color = Color("e2e8ec") if state == "disabled" else Color.WHITE
+			var font_state: String = "font_color" if state == "normal" else "font_%s_color" % state
+			set_color(font_state, variation, foreground)
+			set_color("icon_%s_color" % state, variation, foreground)
+		else:
+			set_color("icon_%s_color" % state, variation, tone)
+		set_stylebox(state, variation, surface)
+	set_color("icon_focus_color", variation, Color.WHITE if filled else tone)
+	if filled:
+		set_color("font_focus_color", variation, Color.WHITE)
+
+
 func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Color) -> void:
 	set_type_variation(&"KitHeading", &"Heading")
 	set_type_variation(&"KitFieldLabel", &"KitHeading")
@@ -297,14 +325,9 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	set_type_variation(&"KitNav", &"NavButton")
 	set_type_variation(&"KitConnect", &"PowerButton")
 	set_type_variation(&"KitDisconnect", &"DisconnectButton")
-	for variant: String in ["KitHeroConnect", "KitHeroDisconnect"]:
-		var source: String = "PowerButton" if variant == "KitHeroConnect" else "DisconnectButton"
-		set_type_variation(variant, source)
-		set_font_size("font_size", variant, 16)
-		for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-			var compact_power: StyleBox = get_stylebox(state, source).duplicate() as StyleBox
-			_margins(compact_power, Vector4(16, 8, 16, 8))
-			set_stylebox(state, variant, compact_power)
+	_set_action_tone(&"KitSuccessAction", get_color("log_core", "App"), Color("245f48"))
+	_set_action_tone(&"KitWarningAction", get_color("log_warn", "App"))
+	_set_action_tone(&"KitErrorAction", get_color("log_error", "App"), Color("892d3a"))
 	set_type_variation(&"KitStripValue", &"Label")
 	set_color("font_color", "KitStripValue", text)
 	set_type_variation(&"KitGlass", &"PanelContainer")
@@ -334,6 +357,9 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	set_stylebox("panel", "KitStatusWell", status_well)
 	set_type_variation(&"KitStatusValue", &"KitStripValue")
 	set_color("font_color", "KitStatusValue", Color("edf0f3"))
+	set_type_variation(&"KitStatusCaption", &"KitStatusValue")
+	set_color("font_color", "KitStatusCaption", Color("b9c3cc"))
+	set_font_size("font_size", "KitStatusCaption", 12)
 	set_type_variation(&"KitDesktopPage", &"ScrollContainer")
 	var page_insets: StyleBoxEmpty = StyleBoxEmpty.new()
 	_margins(page_insets, Vector4(16, 16, 16, 16))

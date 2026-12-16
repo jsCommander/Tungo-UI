@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -16,12 +17,15 @@ import (
 func TestAvailabilityValidatesEachResponseIndependently(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/ip":
-			fmt.Fprint(w, `{"ip":"8.8.8.8"}`)
+		case "/vps":
+			w.Header().Set("Content-Length", "65536")
+			fmt.Fprint(w, strings.Repeat("x", 16*1024))
 		case "/youtube":
-			w.WriteHeader(http.StatusNoContent)
+			fmt.Fprint(w, strings.Repeat("x", 80*1024))
 		case "/discord":
-			fmt.Fprint(w, `{"url":"wss://unrelated.example"}`)
+			fmt.Fprint(w, strings.Repeat("x", 24*1024))
+		case "/lists":
+			fmt.Fprint(w, `{"target":"vpn.example","blocked":true}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -29,9 +33,12 @@ func TestAvailabilityValidatesEachResponseIndependently(t *testing.T) {
 	defer server.Close()
 
 	report := checkAvailability(t.Context(), server.Client(), availabilityEndpoints{
-		ip: server.URL + "/ip", youtube: server.URL + "/youtube", discord: server.URL + "/discord",
+		vps: server.URL + "/vps", youtube: server.URL + "/youtube",
+		discord: server.URL + "/discord", lists: server.URL + "/lists",
 	})
-	if report.PublicIP != "8.8.8.8" || report.YouTube.State != models.ProbeOK || report.Discord.State != models.ProbeUnexpected {
+	if report.VPS.State != models.ProbeInterrupted || report.VPS.ReceivedBytes != 16*1024 || report.VPS.ExpectedBytes != controlDownloadBytes ||
+		report.YouTube.State != models.ProbeOK || report.YouTube.ReceivedBytes != controlDownloadBytes ||
+		report.Discord.State != models.ProbeOK || report.Discord.ReceivedBytes != 24*1024 || report.ListStatus != "listed" {
 		t.Fatalf("unexpected report: %+v", report)
 	}
 }
@@ -51,7 +58,7 @@ func TestAvailabilityDoesNotDialWithoutTunnelBinding(t *testing.T) {
 	defer server.Close()
 
 	client := boundAvailabilityClient(netip.MustParseAddr("127.0.0.1"), "4", []string{"127.0.0.1:53"}, "test", rejectProbeBinding{})
-	result := measureEndpoint(context.Background(), client, server.URL, func(*http.Response) bool { return true })
+	result := probeTransfer(context.Background(), client, server.URL)
 	if result.State != models.ProbeUnreachable || requests.Load() != 0 {
 		t.Fatalf("failed binding produced result %+v and %d direct requests", result, requests.Load())
 	}

@@ -4,10 +4,16 @@ class_name KitHome extends VBoxContainer
 
 const ERROR_TEXT: Color = Color("ff9c99")
 const HERO_POWER_WIDTH: float = 200.0
+const TRAFFIC_COLUMN_MIN_WIDTH: float = 200.0
+const CONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plug.svg")
+const DISCONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/unplug.svg")
+const CANCEL_ICON: Texture2D = preload("res://assets/ui/icons/lucide/x.svg")
+const ADD_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plus.svg")
 
 # --- Signals ---
 
 signal import_requested
+signal connection_check_requested
 signal profile_selected(index: int)
 signal power_requested
 signal mascot_petted
@@ -20,10 +26,12 @@ signal statistics_layout_changed
 # --- @onready ---
 
 @onready var profile: OptionButton = %Profile
-@onready var home_header: HBoxContainer = %HomeHeader
+@onready var home_header: HFlowContainer = %HomeHeader
+@onready var header_actions: HBoxContainer = %HeaderActions
 @onready var home_version: Label = %HomeVersion
 @onready var profile_row: HBoxContainer = %ProfileRow
 @onready var add_profile: Button = %AddProfile
+@onready var check_connection: Button = %CheckConnection
 @onready var power: Button = %Power
 @onready var connection_spinner: Control = %ConnectionSpinner
 @onready var scope: KitScope = %Scope
@@ -38,6 +46,7 @@ signal statistics_layout_changed
 @onready var readout: PanelContainer = %Readout
 @onready var readouts: BoxContainer = %Readouts
 @onready var status_plate: PanelContainer = %StatusPlate
+@onready var traffic_readouts: HFlowContainer = %TrafficReadouts
 @onready var session_plate: PanelContainer = %SessionPlate
 @onready var summary_heading: Label = %SummaryHeading
 @onready var status_values: GridContainer = %StatusValues
@@ -46,15 +55,10 @@ signal statistics_layout_changed
 @onready var connection_caption: Label = %ConnectionCaption
 @onready var rx: Label = %Download
 @onready var tx: Label = %Upload
-@onready var youtube_caption: Label = %YouTubeCaption
-@onready var youtube_result: Label = %YouTubeResult
-@onready var discord_caption: Label = %DiscordCaption
-@onready var discord_result: Label = %DiscordResult
 @onready var session_time: Label = %SessionTime
+@onready var time_caption: Label = %TimeCaption
 @onready var session_rx: Label = %SessionRx
 @onready var session_tx: Label = %SessionTx
-@onready var session_timeouts: Label = %SessionTimeouts
-@onready var timeout_caption: Label = %TimeoutCaption
 @onready var events_heading: Label = %EventsHeading
 @onready var entries: RichTextLabel = %Entries
 
@@ -62,7 +66,6 @@ signal statistics_layout_changed
 
 var _recent_lines: Array[String] = []
 var _recent_capacity: int = 1
-var _density: Constants.UiDensity = Constants.UiDensity.REGULAR
 
 # --- Lifecycle ---
 
@@ -71,16 +74,18 @@ func _ready() -> void:
 		scope.glass_display = false
 		home_header.show()
 		home_version.text = Constants.VERSION
-		add_profile.reparent(home_header, false)
+		add_profile.reparent(header_actions, false)
 		hero_status.show()
 		status_cell.item_rect_changed.connect(statistics_layout_changed.emit)
 		for panel: PanelContainer in [visual_cell, status_cell, readout]:
 			panel.theme_type_variation = &"KitBarePanel"
-		for plate: PanelContainer in [status_plate, session_plate]:
-			plate.theme_type_variation = &"KitStatusWell"
+		status_plate.theme_type_variation = &"KitStatusWell"
+		session_values.reparent(traffic_readouts, false)
+		session_plate.hide()
 		logs_cell.hide()
 		_configure_home()
 	add_profile.pressed.connect(import_requested.emit)
+	check_connection.pressed.connect(connection_check_requested.emit)
 	profile.item_selected.connect(profile_selected.emit)
 	power.pressed.connect(power_requested.emit)
 	scope.mascot.petted.connect(mascot_petted.emit)
@@ -88,12 +93,11 @@ func _ready() -> void:
 # --- Public ---
 
 func apply_density(density: Constants.UiDensity) -> void:
-	_density = density
 	var compact: bool = density == Constants.UiDensity.COMPACT
+	KitControlSize.present_icon_action(check_connection, compact)
+	KitControlSize.present_icon_action(add_profile, compact)
 	display.add_theme_constant_override("separation", 3 if compact else 6)
 	scope.custom_minimum_size = Vector2(0.0, 92.0 if compact else 108.0)
-	readouts.vertical = compact
-	_update_statistics_visibility()
 
 
 func statistics_bounds() -> Rect2:
@@ -135,14 +139,15 @@ func present(view: VpnView) -> void:
 		connection_status.remove_theme_color_override("font_color")
 	profile.disabled = not has_profiles or snapshot.is_active() or not view.synchronized
 	add_profile.disabled = not view.synchronized
+	check_connection.disabled = not connected
 	var connecting: bool = view.synchronized and state in [Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING]
 	power.disabled = not view.synchronized or snapshot.state == Constants.ConnectionState.DISCONNECTING
 	var disconnect: bool = state in [Constants.ConnectionState.CONNECTED, Constants.ConnectionState.DISCONNECTING]
 	if classic_panel:
-		power.theme_type_variation = &"KitHeroDisconnect" if disconnect else &"KitHeroConnect"
+		_present_power_style(has_profiles, connecting, disconnect)
 	else:
 		power.theme_type_variation = &"KitDisconnect" if disconnect else &"KitConnect"
-	power.set_pressed_no_signal(connecting or state == Constants.ConnectionState.CONNECTED)
+		power.set_pressed_no_signal(connecting or state == Constants.ConnectionState.CONNECTED)
 	power.text = VpnPresentation.action_text(snapshot, has_profiles) if not loading else "Загрузка…"
 	power.tooltip_text = "Отменить подключение" if connecting else ""
 	if connecting:
@@ -154,19 +159,8 @@ func present(view: VpnView) -> void:
 	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if connected else "—"
 	session_rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes) if connected else "—"
 	session_tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes) if connected else "—"
-	var availability: VpnAvailability = snapshot.availability if connected else null
-	set_timeout_summary("%d из %d" % [availability.timeouts, availability.attempts] if availability != null and availability.attempts > 0 else "—")
-	var youtube: VpnAvailability.Endpoint = availability.youtube if availability != null else null
-	var discord: VpnAvailability.Endpoint = availability.discord if availability != null else null
-	_present_probe(youtube_caption, youtube_result, VpnPresentation.endpoint_latency(youtube) if connected else "—", youtube != null and youtube.state != "ok")
-	_present_probe(discord_caption, discord_result, VpnPresentation.endpoint_latency(discord) if connected else "—", discord != null and discord.state != "ok")
 	if classic_panel:
 		_present_hero_status(state, failed)
-
-
-func set_timeout_summary(text: String) -> void:
-	session_timeouts.text = text
-	_update_timeout_visibility()
 
 
 func present_recent_log(lines: Array[String]) -> void:
@@ -220,24 +214,16 @@ func set_preview_layout(density: Constants.UiDensity, width: float, height: floa
 
 # --- Private ---
 
-func _update_statistics_visibility() -> void:
-	var regular: bool = _density == Constants.UiDensity.REGULAR
-	connection_caption.hide()
-	connection_status.hide()
-	session_plate.visible = regular
-	_update_timeout_visibility()
-
-
-func _update_timeout_visibility() -> void:
-	var show_timeouts: bool = not session_timeouts.text.is_empty() and (not classic_panel or _density == Constants.UiDensity.REGULAR)
-	timeout_caption.visible = show_timeouts
-	session_timeouts.visible = show_timeouts
-
-
 func _configure_home() -> void:
 	upper.vertical = true
 	readouts.vertical = true
 	summary_heading.hide()
+	connection_caption.hide()
+	connection_status.hide()
+	time_caption.hide()
+	session_time.hide()
+	status_values.custom_minimum_size.x = TRAFFIC_COLUMN_MIN_WIDTH
+	session_values.custom_minimum_size.x = TRAFFIC_COLUMN_MIN_WIDTH
 	for control: Control in [profile_row, grid]:
 		control.size_flags_horizontal = Control.SIZE_FILL
 		control.custom_minimum_size.x = 0.0
@@ -251,6 +237,8 @@ func _configure_home() -> void:
 	status_block.size_flags_horizontal = Control.SIZE_FILL
 	power.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	power.custom_minimum_size.x = HERO_POWER_WIDTH
+	power.toggle_mode = false
+	power.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_theme_constant_override("separation", 6)
 	grid.add_theme_constant_override("separation", 8)
 	upper.add_theme_constant_override("separation", 4)
@@ -260,6 +248,21 @@ func _configure_home() -> void:
 	scope.size_flags_horizontal = Control.SIZE_FILL
 	# The scope sizes its mascot relative to the allotted area.
 	scope.set_frog_size(0.94)
+
+
+func _present_power_style(has_profiles: bool, connecting: bool, disconnect: bool) -> void:
+	if connecting:
+		power.theme_type_variation = &"KitWarningAction"
+		power.icon = CANCEL_ICON
+	elif disconnect:
+		power.theme_type_variation = &"KitErrorAction"
+		power.icon = DISCONNECT_ICON
+	elif has_profiles:
+		power.theme_type_variation = &"KitSuccessAction"
+		power.icon = CONNECT_ICON
+	else:
+		power.theme_type_variation = &"KitLabeledIconButton"
+		power.icon = ADD_ICON
 
 
 func _present_hero_status(state: Constants.ConnectionState, failed: bool) -> void:
@@ -295,15 +298,6 @@ func _show_recent_lines() -> void:
 	var text: String = "\n".join(lines) if not lines.is_empty() else "Пока нет событий"
 	if entries.text != text:
 		entries.text = text
-
-
-func _present_probe(caption: Label, result: Label, value: String, failed: bool) -> void:
-	result.text = value
-	for label: Label in [caption, result]:
-		if failed:
-			label.add_theme_color_override("font_color", _error_color())
-		else:
-			label.remove_theme_color_override("font_color")
 
 
 func _error_color() -> Color:

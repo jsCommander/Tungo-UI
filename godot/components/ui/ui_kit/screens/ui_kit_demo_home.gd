@@ -2,8 +2,7 @@ class_name KitDemoHome extends KitHome
 
 # --- Constants ---
 
-const YOUTUBE_TIMES: Array[int] = [124, 132, 118]
-const DISCORD_TIMES: Array[int] = [86, 93, 0]
+const TRANSFER_BYTES: Array[int] = [65536, 65536, 16384]
 
 # --- Signals ---
 
@@ -17,9 +16,7 @@ var probe_clock: Timer = Timer.new()
 var _view: VpnView = VpnView.new()
 var _started_at: int
 var _probe_sample: int = 0
-var _probe_timeouts: int = 0
-var _probe_attempts: int = 0
-var _discord_timed_out: bool = false
+var _transfer_interrupted: bool = false
 
 # --- Lifecycle ---
 
@@ -61,9 +58,7 @@ func _on_power_requested() -> void:
 		_view.snapshot.state = Constants.ConnectionState.CONNECTED
 		_started_at = Time.get_ticks_msec()
 		_probe_sample = 0
-		_probe_attempts = 0
-		_probe_timeouts = 0
-		_discord_timed_out = false
+		_transfer_interrupted = false
 		probe_clock.start()
 		_refresh_endpoints()
 		demo_event.emit("VPN подключён")
@@ -77,19 +72,15 @@ func _on_power_requested() -> void:
 # --- Private ---
 
 func _refresh_endpoints() -> void:
-	var discord_ms: int = DISCORD_TIMES[_probe_sample]
-	var timed_out: bool = discord_ms == 0
+	var received: int = TRANSFER_BYTES[_probe_sample]
+	var interrupted: bool = received < 65536
 	_view.snapshot.availability = VpnAvailability.from_wire({
-		"youtube": {"state": "ok", "latency_ms": YOUTUBE_TIMES[_probe_sample]},
-		"discord": {"state": "timeout" if timed_out else "ok", "latency_ms": discord_ms},
+		"vps": {"state": "interrupted" if interrupted else "ok", "received_bytes": received, "expected_bytes": 65536},
 	})
-	_probe_sample = (_probe_sample + 1) % YOUTUBE_TIMES.size()
-	_probe_attempts += 2
-	if timed_out:
-		_probe_timeouts += 1
-	if timed_out != _discord_timed_out:
-		demo_event.emit("Discord: нет ответа" if timed_out else "Discord снова отвечает · %d мс" % discord_ms)
-	_discord_timed_out = timed_out
+	_probe_sample = (_probe_sample + 1) % TRANSFER_BYTES.size()
+	if interrupted != _transfer_interrupted:
+		demo_event.emit("Контрольная загрузка прервалась" if interrupted else "Контрольная загрузка завершена")
+	_transfer_interrupted = interrupted
 	_refresh_readouts()
 
 
@@ -105,4 +96,3 @@ func _refresh_readouts() -> void:
 		connection_status.text = "Ошибка"
 	elif _view.snapshot.state == Constants.ConnectionState.DISCONNECTED:
 		connection_status.text = "Неактивно"
-	set_timeout_summary("%d из %d" % [_probe_timeouts, _probe_attempts] if _view.snapshot.state == Constants.ConnectionState.CONNECTED else "—")

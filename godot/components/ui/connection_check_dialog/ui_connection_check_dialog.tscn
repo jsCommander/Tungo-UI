@@ -1,0 +1,166 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://components/ui/connection_check_dialog/ui_connection_check_dialog.gd" id="script"]
+[ext_resource type="Script" path="res://components/ui/dialog_panel/ui_dialog_panel.gd" id="sizing"]
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_page_scroll.gd" id="scroll"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_labeled_icon_button.tscn" id="button"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_close_button.tscn" id="close"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_external_link.tscn" id="link"]
+[ext_resource type="PackedScene" path="res://components/ui/connection_check_dialog/ui_check_value.tscn" id="value"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/gauge.svg" id="gauge"]
+
+[node name="ConnectionCheckDialog" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("script")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+layout_mode = 2
+script = ExtResource("sizing")
+preferred_width = 540.0
+
+[node name="ScrollLane" type="HBoxContainer" parent="Center/Panel" node_paths=PackedStringArray("viewport", "slider")]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("scroll")
+viewport = NodePath("Content")
+slider = NodePath("PageScroll")
+
+[node name="Content" type="ScrollContainer" parent="Center/Panel/ScrollLane"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 3
+follow_focus = true
+
+[node name="PageScroll" type="VSlider" parent="Center/Panel/ScrollLane"]
+visible = false
+layout_mode = 2
+focus_mode = 0
+
+[node name="Column" type="VBoxContainer" parent="Center/Panel/ScrollLane/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Header" type="HBoxContainer" parent="Center/Panel/ScrollLane/Content/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitHeading"
+autowrap_mode = 3
+text = "Диагностика"
+
+[node name="Close" parent="Center/Panel/ScrollLane/Content/Column/Header" instance=ExtResource("close")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Results" type="PanelContainer" parent="Center/Panel/ScrollLane/Content/Column"]
+layout_mode = 2
+theme_type_variation = &"KitStatusWell"
+
+[node name="Rows" type="GridContainer" parent="Center/Panel/ScrollLane/Content/Column/Results"]
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+
+[node name="ConnectionCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_type_variation = &"KitStatusCaption"
+text = "Соединение с VPS"
+
+[node name="Connection" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStatusValue"
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+horizontal_alignment = 2
+
+[node name="VPSCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStatusCaption"
+autowrap_mode = 3
+text = "Загрузка с VPS"
+
+[node name="VPS" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows" instance=ExtResource("value")]
+unique_name_in_owner = true
+layout_mode = 2
+accessibility_name = "Проверяем загрузку с VPS"
+
+[node name="YouTubeCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStatusCaption"
+autowrap_mode = 3
+text = "Загрузка с YouTube"
+
+[node name="YouTube" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows" instance=ExtResource("value")]
+unique_name_in_owner = true
+layout_mode = 2
+accessibility_name = "Проверяем загрузку с YouTube"
+
+[node name="DiscordCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStatusCaption"
+autowrap_mode = 3
+text = "Загрузка с Discord"
+
+[node name="Discord" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows" instance=ExtResource("value")]
+unique_name_in_owner = true
+layout_mode = 2
+accessibility_name = "Проверяем загрузку с Discord"
+
+[node name="ScannerCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStatusCaption"
+text = "Списки Cheburcheck"
+autowrap_mode = 3
+
+[node name="Scanner" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows" instance=ExtResource("value")]
+unique_name_in_owner = true
+layout_mode = 2
+accessibility_name = "Проверяем списки Cheburcheck"
+
+[node name="Actions" type="BoxContainer" parent="Center/Panel/ScrollLane/Content/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="Check" parent="Center/Panel/ScrollLane/Content/Column/Actions" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"KitSuccessAction"
+icon = ExtResource("gauge")
+text = "Проверить трафик"
+
+[node name="BrowserCheck" parent="Center/Panel/ScrollLane/Content/Column/Actions" instance=ExtResource("link")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Cheburcheck"
+
+[node name="Deadline" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 20.0
+one_shot = true

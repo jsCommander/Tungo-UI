@@ -92,6 +92,10 @@ func disconnect_profile() -> Response:
 	return await _request(HTTPClient.METHOD_POST, "/disconnect")
 
 
+func check_availability() -> Response:
+	return await _request(HTTPClient.METHOD_POST, "/availability/check")
+
+
 func save_settings(settings: ApplicationSettings) -> Response:
 	return await _request(HTTPClient.METHOD_PUT, "/settings", {"settings": settings.to_wire()})
 

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,13 +17,15 @@ import (
 	"time"
 
 	"tungo-app/vpn-backend/models"
-	"tungo-app/vpn-backend/utils"
 	"tungo/vpn"
 )
 
 const (
 	availabilityInterval = 5 * time.Minute
 	availabilityTimeout  = 8 * time.Second
+	controlDownloadBytes = 64 * 1024
+	youtubeDownloadURL   = "https://i.ytimg.com/vi/LXb3EKWsInQ/maxresdefault.jpg"
+	discordDownloadURL   = "https://discord.com/assets/favicon.ico"
 )
 
 type availabilitySocketBinder interface {
@@ -30,40 +33,70 @@ type availabilitySocketBinder interface {
 }
 
 type availabilityEndpoints struct {
-	ip, youtube, discord string
+	vps, youtube, discord, lists string
 }
 
-func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn.Configuration, addresses []string, sessionID string, binder availabilitySocketBinder) {
+func (s *VPNConnectionManager) RefreshAvailability() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.snapshot.State != models.Connected || s.refreshAvailability == nil {
+		return models.NewError("availability_unavailable", "Для проверки трафика подключите VPN.")
+	}
+	select {
+	case s.refreshAvailability <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn.Configuration, addresses []string, sessionID string, binder availabilitySocketBinder, refresh <-chan struct{}) {
 	ticker := time.NewTicker(availabilityInterval)
 	defer ticker.Stop()
 	endpoints := availabilityEndpoints{
-		ip:      "https://api64.ipify.org?format=json",
-		youtube: "https://www.youtube.com/generate_204",
-		discord: "https://discord.com/api/v10/gateway",
+		youtube: youtubeDownloadURL,
+		discord: discordDownloadURL,
 	}
+	server := config.WSSettings.Server
+	host := server.Domain
+	if host == "" {
+		host = server.IPv4
+	}
+	if host == "" {
+		host = server.IPv6
+	}
+	if host != "" {
+		endpoints.vps = (&url.URL{
+			Scheme: "https",
+			Host:   net.JoinHostPort(host, strconv.Itoa(config.WSSettings.Port)),
+			Path:   "/",
+		}).String()
+	}
+	listURL := "https://cheburcheck.ru/api/v1/check?target=" + url.QueryEscape(host)
+	manual := false
+	var lastManualCheck, lastListStatus string
 	for ctx.Err() == nil {
-		report := models.VPNAvailability{
-			CheckedAt: utils.UTCTimestamp(time.Now()),
-			YouTube:   models.VPNEndpointProbe{State: models.ProbeUnavailable},
-			Discord:   models.VPNEndpointProbe{State: models.ProbeUnavailable},
+		if manual && host != "" {
+			endpoints.lists = listURL
+		} else {
+			endpoints.lists = ""
 		}
+		report := models.VPNAvailability{}
 		if client := availabilityClient(config, addresses, binder); client != nil {
 			report = checkAvailability(ctx, client, endpoints)
 		}
+		if manual {
+			lastManualCheck = time.Now().UTC().Format(time.RFC3339Nano)
+			lastListStatus = report.ListStatus
+			if lastListStatus == "" {
+				lastListStatus = "unavailable"
+			}
+		}
+		report.ManualCheckedAt, report.ListStatus = lastManualCheck, lastListStatus
 		s.mu.Lock()
 		if ctx.Err() != nil || s.snapshot.SessionID != sessionID || s.snapshot.State != models.Connected {
 			s.mu.Unlock()
 			return
 		}
-		for _, probe := range []models.VPNEndpointProbe{report.YouTube, report.Discord} {
-			if probe.State != models.ProbeUnavailable {
-				s.probeAttempts++
-			}
-			if probe.State == models.ProbeTimeout {
-				s.probeTimeouts++
-			}
-		}
-		report.Attempts, report.Timeouts = s.probeAttempts, s.probeTimeouts
 		s.snapshot.Availability = &report
 		s.mu.Unlock()
 		s.changed()
@@ -71,6 +104,10 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			manual = false
+		case <-refresh:
+			manual = true
+			ticker.Reset(availabilityInterval)
 		}
 	}
 }
@@ -150,58 +187,87 @@ func boundAvailabilityClient(source netip.Addr, family string, dns []string, tun
 }
 
 func checkAvailability(ctx context.Context, client *http.Client, endpoints availabilityEndpoints) models.VPNAvailability {
-	report := models.VPNAvailability{CheckedAt: utils.UTCTimestamp(time.Now())}
+	report := models.VPNAvailability{}
 	var tasks sync.WaitGroup
 	tasks.Go(func() {
-		measureEndpoint(ctx, client, endpoints.ip, func(response *http.Response) bool {
-			var body struct{ IP string }
-			if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&body) != nil {
-				return false
-			}
-			address, err := netip.ParseAddr(body.IP)
-			if err != nil || !address.IsGlobalUnicast() || address.IsPrivate() {
-				return false
-			}
-			report.PublicIP = address.String()
-			return true
-		})
+		report.VPS = probeTransfer(ctx, client, endpoints.vps)
 	})
 	tasks.Go(func() {
-		report.YouTube = measureEndpoint(ctx, client, endpoints.youtube, func(response *http.Response) bool {
-			return response.StatusCode == http.StatusNoContent
-		})
+		report.YouTube = probeTransfer(ctx, client, endpoints.youtube)
 	})
 	tasks.Go(func() {
-		report.Discord = measureEndpoint(ctx, client, endpoints.discord, func(response *http.Response) bool {
-			var body struct{ URL string }
-			if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&body) != nil {
-				return false
-			}
-			gateway, err := url.Parse(body.URL)
-			return err == nil && gateway.Scheme == "wss" && gateway.Hostname() == "gateway.discord.gg"
-		})
+		report.Discord = probeTransfer(ctx, client, endpoints.discord)
 	})
+	if endpoints.lists != "" {
+		tasks.Go(func() {
+			report.ListStatus = probeBlocklists(ctx, client, endpoints.lists)
+		})
+	}
 	tasks.Wait()
 	return report
 }
 
-func measureEndpoint(ctx context.Context, client *http.Client, endpoint string, valid func(*http.Response) bool) models.VPNEndpointProbe {
+func probeBlocklists(ctx context.Context, client *http.Client, endpoint string) string {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return models.VPNEndpointProbe{State: models.ProbeUnavailable}
+		return "unavailable"
 	}
-	start := time.Now()
 	response, err := client.Do(request)
 	if err != nil {
-		var networkError net.Error
-		if errors.As(err, &networkError) && networkError.Timeout() {
-			return models.VPNEndpointProbe{State: models.ProbeTimeout}
-		}
-		return models.VPNEndpointProbe{State: models.ProbeUnreachable}
+		return "unavailable"
 	}
 	defer response.Body.Close()
-	if !valid(response) {
-		return models.VPNEndpointProbe{State: models.ProbeUnexpected}
+	var result struct {
+		Blocked *bool `json:"blocked"`
 	}
-	return models.VPNEndpointProbe{State: models.ProbeOK, LatencyMS: time.Since(start).Milliseconds()}
+	if response.StatusCode != http.StatusOK ||
+		json.NewDecoder(io.LimitReader(response.Body, 128<<10)).Decode(&result) != nil || result.Blocked == nil {
+		return "unavailable"
+	}
+	if *result.Blocked {
+		return "listed"
+	}
+	return "not_listed"
+}
+
+func probeTransfer(ctx context.Context, client *http.Client, endpoint string) models.VPNTransferProbe {
+	probe := models.VPNTransferProbe{State: models.ProbeUnavailable}
+	if endpoint == "" {
+		return probe
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return probe
+	}
+	request.Header.Set("Accept-Encoding", "identity")
+	response, err := client.Do(request)
+	if err != nil {
+		probe.State = models.ProbeUnreachable
+		var networkError net.Error
+		if errors.As(err, &networkError) && networkError.Timeout() {
+			probe.State = models.ProbeTimeout
+		}
+		return probe
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK || response.ContentLength == 0 {
+		probe.State = models.ProbeUnexpected
+		return probe
+	}
+	limit := int64(controlDownloadBytes)
+	if response.ContentLength > 0 {
+		probe.ExpectedBytes = min(response.ContentLength, limit)
+		limit = probe.ExpectedBytes
+	}
+	probe.ReceivedBytes, err = io.CopyN(io.Discard, response.Body, limit)
+	switch {
+	case err == nil || (err == io.EOF && probe.ExpectedBytes == 0 && probe.ReceivedBytes > 0):
+		probe.State = models.ProbeOK
+		probe.ExpectedBytes = probe.ReceivedBytes
+	case err == io.EOF && probe.ReceivedBytes == 0:
+		probe.State = models.ProbeUnexpected
+	default:
+		probe.State = models.ProbeInterrupted
+	}
+	return probe
 }
