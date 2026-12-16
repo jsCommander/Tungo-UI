@@ -51,7 +51,6 @@ enabled=PackedStringArray("res://addons/tungo/plugin.cfg")
 [gui]
 
 common/default_scroll_deadzone=12
-theme/custom="res://components/ui/ui_kit/marantz_light.tres"
 
 [rendering]
 

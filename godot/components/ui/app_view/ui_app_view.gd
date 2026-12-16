@@ -8,6 +8,7 @@ const CONFIRM_DIALOG: PackedScene = preload("res://components/ui/confirm_dialog/
 const JOURNAL_FILTER_DIALOG: PackedScene = preload("res://components/ui/journal_filter_dialog/ui_journal_filter_dialog.tscn")
 const JOURNAL_EXPORT_DIALOG: PackedScene = preload("res://components/ui/journal_export_dialog/ui_journal_export_dialog.tscn")
 const CONNECTION_CHECK_DIALOG: PackedScene = preload("res://components/ui/connection_check_dialog/ui_connection_check_dialog.tscn")
+const APP_THEME: Theme = preload("res://components/ui/ui_kit/marantz_light.tres")
 const JOURNAL_INLINE_FILTER_WIDTH: float = 900.0
 
 # --- @onready ---
@@ -87,6 +88,10 @@ var _journal_request_reset: int = 0
 var _frame: StyleBoxEmpty = StyleBoxEmpty.new()
 
 # --- Lifecycle ---
+
+func _enter_tree() -> void:
+	get_window().theme = APP_THEME
+
 
 func _input(event: InputEvent) -> void:
 	if _modal_active or pages.current_tab != Constants.Page.LOGS or not log_follow.button_pressed:
