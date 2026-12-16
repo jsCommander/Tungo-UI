@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -32,14 +33,31 @@ func TestAvailabilityValidatesEachResponseIndependently(t *testing.T) {
 	}))
 	defer server.Close()
 
+	var logMu sync.Mutex
+	var lines []string
 	report := checkAvailability(t.Context(), server.Client(), availabilityEndpoints{
 		vps: server.URL + "/vps", youtube: server.URL + "/youtube",
 		discord: server.URL + "/discord", lists: server.URL + "/lists",
+	}, func(level, message string) {
+		logMu.Lock()
+		defer logMu.Unlock()
+		lines = append(lines, level+" "+message)
 	})
 	if report.VPS.State != models.ProbeInterrupted || report.VPS.ReceivedBytes != 16*1024 || report.VPS.ExpectedBytes != controlDownloadBytes ||
 		report.YouTube.State != models.ProbeOK || report.YouTube.ReceivedBytes != controlDownloadBytes ||
 		report.Discord.State != models.ProbeOK || report.Discord.ReceivedBytes != 24*1024 || report.ListStatus != "listed" {
 		t.Fatalf("unexpected report: %+v", report)
+	}
+	logText := strings.Join(lines, "\n")
+	for _, entry := range []string{"debug VPS: HTTP 200", "debug VPS: Чтение ответа: Ответ оборвался",
+		"warn VPS: Итог: interrupted; получено 16384 Б, ожидалось 65536 Б",
+		"info YouTube: Итог: ok", "warn Cheburcheck: Итог проверки списков: listed"} {
+		if !strings.Contains(logText, entry) {
+			t.Errorf("missing diagnostic %q in:\n%s", entry, logText)
+		}
+	}
+	if strings.Contains(logText, server.Listener.Addr().String()) {
+		t.Errorf("diagnostics include the remote address:\n%s", logText)
 	}
 }
 
@@ -58,8 +76,16 @@ func TestAvailabilityDoesNotDialWithoutTunnelBinding(t *testing.T) {
 	defer server.Close()
 
 	client := boundAvailabilityClient(netip.MustParseAddr("127.0.0.1"), "4", []string{"127.0.0.1:53"}, "test", rejectProbeBinding{})
-	result := probeTransfer(context.Background(), client, server.URL)
+	var failure string
+	result := probeTransfer(context.Background(), client, server.URL, func(level, message string) {
+		if level == "error" {
+			failure = message
+		}
+	})
 	if result.State != models.ProbeUnreachable || requests.Load() != 0 {
 		t.Fatalf("failed binding produced result %+v and %d direct requests", result, requests.Load())
+	}
+	if failure != "Не удалось привязать сокет к VPN-туннелю" {
+		t.Errorf("expected safe binding error, got %q", failure)
 	}
 }

@@ -2,11 +2,14 @@ package vpnconnection
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -17,6 +20,7 @@ import (
 	"time"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
 	"tungo/vpn"
 )
 
@@ -34,6 +38,10 @@ type availabilitySocketBinder interface {
 type availabilityEndpoints struct {
 	vps, youtube, discord, lists string
 }
+
+type availabilityLog func(level, message string)
+
+var errAvailabilityBind = errors.New("availability socket binding failed")
 
 func (s *VPNConnectionManager) RefreshAvailability(requestID string) error {
 	s.mu.Lock()
@@ -82,10 +90,28 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 				return
 			}
 		}
+		started := time.Now()
+		log := func(level, message string) {
+			entry := journal.NewEntry(level, message)
+			entry.Component, entry.SessionID = "DIAGNOSTICS", sessionID
+			s.journal.Append(entry)
+		}
+		log("info", "Тесты диагностики запущены")
+		log("debug", fmt.Sprintf("HTTPS через туннель: таймаут %s, лимит загрузки %d Б, прямой повтор отключён",
+			availabilityTimeout, controlDownloadBytes))
+		s.changed()
 		report := models.VPNAvailability{}
 		if client := availabilityClient(config, addresses, binder); client != nil {
-			report = checkAvailability(ctx, client, endpoints)
+			report = checkAvailability(ctx, client, endpoints, log)
+		} else {
+			log("error", "Не удалось подготовить загрузки: у туннеля нет доступной пары адреса и DNS")
 		}
+		if ctx.Err() != nil {
+			log("warn", "Тесты прерваны: VPN-сеанс завершён или восстанавливается")
+			s.changed()
+			return
+		}
+		log("info", fmt.Sprintf("Тесты диагностики завершены за %s", time.Since(started).Round(time.Millisecond)))
 		report.RequestID = requestID
 		report.ManualCheckedAt = time.Now().UTC().Format(time.RFC3339Nano)
 		if report.ListStatus == "" {
@@ -137,7 +163,10 @@ func boundAvailabilityClient(source netip.Addr, family string, dns []string, tun
 		}); err != nil {
 			return err
 		}
-		return bindErr
+		if bindErr != nil {
+			return fmt.Errorf("%w: %w", errAvailabilityBind, bindErr)
+		}
+		return nil
 	}
 	ip := net.IP(source.AsSlice())
 	var nextServer atomic.Uint64
@@ -176,42 +205,76 @@ func boundAvailabilityClient(source netip.Addr, family string, dns []string, tun
 	}
 }
 
-func checkAvailability(ctx context.Context, client *http.Client, endpoints availabilityEndpoints) models.VPNAvailability {
+func checkAvailability(ctx context.Context, client *http.Client, endpoints availabilityEndpoints, log availabilityLog) models.VPNAvailability {
 	report := models.VPNAvailability{}
+	run := func(name, endpoint string) models.VPNTransferProbe {
+		started := time.Now()
+		trace := availabilityTrace(log, name)
+		trace("debug", "Проверка загрузки начата")
+		probe := probeTransfer(ctx, client, endpoint, trace)
+		level := "info"
+		if probe.State != models.ProbeOK {
+			level = "warn"
+		}
+		trace(level, fmt.Sprintf("Итог: %s; получено %d Б, ожидалось %d Б; %s",
+			probe.State, probe.ReceivedBytes, probe.ExpectedBytes, time.Since(started).Round(time.Millisecond)))
+		return probe
+	}
 	var tasks sync.WaitGroup
 	tasks.Go(func() {
-		report.VPS = probeTransfer(ctx, client, endpoints.vps)
+		report.VPS = run("VPS", endpoints.vps)
 	})
 	tasks.Go(func() {
-		report.YouTube = probeTransfer(ctx, client, endpoints.youtube)
+		report.YouTube = run("YouTube", endpoints.youtube)
 	})
 	tasks.Go(func() {
-		report.Discord = probeTransfer(ctx, client, endpoints.discord)
+		report.Discord = run("Discord", endpoints.discord)
 	})
 	if endpoints.lists != "" {
 		tasks.Go(func() {
-			report.ListStatus = probeBlocklists(ctx, client, endpoints.lists)
+			trace := availabilityTrace(log, "Cheburcheck")
+			trace("debug", "Проверка списков начата")
+			report.ListStatus = probeBlocklists(ctx, client, endpoints.lists, trace)
+			level := "info"
+			if report.ListStatus != "not_listed" {
+				level = "warn"
+			}
+			trace(level, "Итог проверки списков: "+report.ListStatus)
 		})
+	} else {
+		availabilityTrace(log, "Cheburcheck")("warn", "Проверка пропущена: адрес VPS не задан")
 	}
 	tasks.Wait()
 	return report
 }
 
-func probeBlocklists(ctx context.Context, client *http.Client, endpoint string) string {
+func availabilityTrace(log availabilityLog, name string) availabilityLog {
+	return func(level, message string) {
+		if log != nil {
+			log(level, name+": "+message)
+		}
+	}
+}
+
+func probeBlocklists(ctx context.Context, client *http.Client, endpoint string, log availabilityLog) string {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
+		log("error", "Не удалось сформировать HTTPS-запрос")
 		return "unavailable"
 	}
-	response, err := client.Do(request)
+	response, err := client.Do(traceAvailabilityRequest(request, log))
 	if err != nil {
+		log("error", availabilityError(err))
 		return "unavailable"
 	}
 	defer response.Body.Close()
+	log("debug", fmt.Sprintf("HTTP %d", response.StatusCode))
 	var result struct {
 		Blocked *bool `json:"blocked"`
 	}
 	if response.StatusCode != http.StatusOK ||
 		json.NewDecoder(io.LimitReader(response.Body, 128<<10)).Decode(&result) != nil || result.Blocked == nil {
+		log("warn", "Ответ не содержит результата проверки списков")
 		return "unavailable"
 	}
 	if *result.Blocked {
@@ -220,18 +283,21 @@ func probeBlocklists(ctx context.Context, client *http.Client, endpoint string) 
 	return "not_listed"
 }
 
-func probeTransfer(ctx context.Context, client *http.Client, endpoint string) models.VPNTransferProbe {
+func probeTransfer(ctx context.Context, client *http.Client, endpoint string, log availabilityLog) models.VPNTransferProbe {
 	probe := models.VPNTransferProbe{State: models.ProbeUnavailable}
 	if endpoint == "" {
+		log("debug", "Загрузка пропущена: адрес не задан")
 		return probe
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
+		log("error", "Не удалось сформировать HTTPS-запрос")
 		return probe
 	}
 	request.Header.Set("Accept-Encoding", "identity")
-	response, err := client.Do(request)
+	response, err := client.Do(traceAvailabilityRequest(request, log))
 	if err != nil {
+		log("error", availabilityError(err))
 		probe.State = models.ProbeUnreachable
 		var networkError net.Error
 		if errors.As(err, &networkError) && networkError.Timeout() {
@@ -240,6 +306,7 @@ func probeTransfer(ctx context.Context, client *http.Client, endpoint string) mo
 		return probe
 	}
 	defer response.Body.Close()
+	log("debug", fmt.Sprintf("HTTP %d; Content-Length: %d", response.StatusCode, response.ContentLength))
 	if response.StatusCode != http.StatusOK || response.ContentLength == 0 {
 		probe.State = models.ProbeUnexpected
 		return probe
@@ -258,6 +325,53 @@ func probeTransfer(ctx context.Context, client *http.Client, endpoint string) mo
 		probe.State = models.ProbeUnexpected
 	default:
 		probe.State = models.ProbeInterrupted
+		log("debug", "Чтение ответа: "+availabilityError(err))
 	}
 	return probe
+}
+
+func traceAvailabilityRequest(request *http.Request, log availabilityLog) *http.Request {
+	stage := func(name string, err error) {
+		if err != nil {
+			log("debug", name+": "+availabilityError(err))
+		} else {
+			log("debug", name+": успешно")
+		}
+	}
+	trace := &httptrace.ClientTrace{
+		DNSStart:          func(httptrace.DNSStartInfo) { log("debug", "Разрешение DNS через туннель") },
+		DNSDone:           func(info httptrace.DNSDoneInfo) { stage("DNS", info.Err) },
+		ConnectStart:      func(string, string) { log("debug", "Открытие TCP через туннель") },
+		ConnectDone:       func(_, _ string, err error) { stage("TCP", err) },
+		TLSHandshakeStart: func() { log("debug", "Начато рукопожатие TLS") },
+		TLSHandshakeDone:  func(_ tls.ConnectionState, err error) { stage("TLS", err) },
+	}
+	return request.WithContext(httptrace.WithClientTrace(request.Context(), trace))
+}
+
+func availabilityError(err error) string {
+	// Transport errors often contain the full URL, IP addresses, or DNS server.
+	var urlError *url.Error
+	if errors.As(err, &urlError) {
+		err = urlError.Err
+	}
+	var dnsError *net.DNSError
+	var opError *net.OpError
+	var networkError net.Error
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "Запрос отменён"
+	case errors.Is(err, errAvailabilityBind):
+		return "Не удалось привязать сокет к VPN-туннелю"
+	case errors.As(err, &dnsError):
+		return fmt.Sprintf("Ошибка DNS (таймаут: %t, имя не найдено: %t)", dnsError.IsTimeout, dnsError.IsNotFound)
+	case errors.As(err, &networkError) && networkError.Timeout():
+		return "Истёк таймаут запроса"
+	case errors.As(err, &opError):
+		return fmt.Sprintf("Сетевая операция %s не удалась (%T)", opError.Op, opError.Err)
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return "Ответ оборвался до ожидаемого объёма"
+	default:
+		return fmt.Sprintf("Ошибка запроса (%T)", err)
+	}
 }

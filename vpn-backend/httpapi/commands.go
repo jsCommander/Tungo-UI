@@ -100,6 +100,11 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		c.connection.Disconnect()
 	case "refresh_availability":
 		err = c.connection.RefreshAvailability(args.RequestID)
+		if err != nil {
+			entry := journal.NewEntry("warn", "Тесты диагностики не запущены: "+err.Error())
+			entry.Component = "DIAGNOSTICS"
+			c.journal.Append(entry)
+		}
 		result.Status = "accepted"
 	case "clear_journal":
 		err = c.journal.Clear()
