@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"tungo-app/vpn-backend/models"
@@ -87,5 +91,21 @@ func TestAvailabilityDoesNotDialWithoutTunnelBinding(t *testing.T) {
 	}
 	if failure != "Не удалось привязать сокет к VPN-туннелю" {
 		t.Errorf("expected safe binding error, got %q", failure)
+	}
+}
+
+func TestAvailabilityLogsErrnoWithoutEndpoint(t *testing.T) {
+	err := &url.Error{
+		Op: "Get", URL: "https://private.example/check?target=private",
+		Err: &net.OpError{
+			Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.ParseIP("192.0.2.7"), Port: 443},
+			Err: os.NewSyscallError("connect", syscall.ENETUNREACH),
+		},
+	}
+	message := availabilityError(err)
+	if !strings.Contains(message, syscall.ENETUNREACH.Error()) ||
+		!strings.Contains(message, fmt.Sprintf("errno %d", int(syscall.ENETUNREACH))) ||
+		strings.Contains(message, "private") || strings.Contains(message, "192.0.2.7") {
+		t.Fatalf("unexpected diagnostic: %q", message)
 	}
 }

@@ -358,6 +358,7 @@ func availabilityError(err error) string {
 	var dnsError *net.DNSError
 	var opError *net.OpError
 	var networkError net.Error
+	var errno syscall.Errno
 	switch {
 	case errors.Is(err, context.Canceled):
 		return "Запрос отменён"
@@ -367,6 +368,8 @@ func availabilityError(err error) string {
 		return fmt.Sprintf("Ошибка DNS (таймаут: %t, имя не найдено: %t)", dnsError.IsTimeout, dnsError.IsNotFound)
 	case errors.As(err, &networkError) && networkError.Timeout():
 		return "Истёк таймаут запроса"
+	case errors.As(err, &opError) && errors.As(err, &errno):
+		return fmt.Sprintf("Сетевая операция %s не удалась: %s (errno %d)", opError.Op, errno.Error(), int(errno))
 	case errors.As(err, &opError):
 		return fmt.Sprintf("Сетевая операция %s не удалась (%T)", opError.Op, opError.Err)
 	case errors.Is(err, io.ErrUnexpectedEOF):
