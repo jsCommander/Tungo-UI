@@ -25,14 +25,14 @@ func _init() -> void:
 # --- Private ---
 
 func _configure() -> void:
-	var text: Color = Color("202932") if light else Color("edf0f3")
-	var muted: Color = Color("46525b") if light else Color("a3adb7")
+	var text: Color = Color("101920") if light else Color("edf0f3")
+	var muted: Color = Color("293b49") if light else Color("a3adb7")
 	var steel: Color = Color("6f7e89") if light else Color("73808b")
-	var face: Color = Color("c4ccd2") if light else Color("242b31")
-	var high: Color = Color("e9edf0") if light else Color("4b555f")
-	var shadow: Color = Color("697680") if light else Color("070a0c")
-	var background: Color = Color("d8dfe4") if light else Color("20262c")
-	var gold_icon: Color = Color("79510c") if light else Color("ffdb68")
+	var face: Color = Color("bcc8d2") if light else Color("242b31")
+	var high: Color = Color("f4f9fd") if light else Color("4b555f")
+	var shadow: Color = Color("566573") if light else Color("070a0c")
+	var background: Color = Color("dce5ed") if light else Color("20262c")
+	var gold_icon: Color = Color("3b2709") if light else Color("ffdb68")
 	default_font = MONO
 	default_font_size = 14
 	set_color("background", "App", background)
@@ -66,7 +66,7 @@ func _configure() -> void:
 	set_stylebox("surface", "Industrial", surface)
 	set_stylebox("panel", "PanelContainer", surface)
 	set_type_variation(&"KitRaisedCard", &"PanelContainer")
-	var card: StyleBox = _metal(face.lightened(0.06), high, steel.darkened(0.18), shadow, 11, 4, Vector4(16, 10, 10, 10))
+	var card: StyleBox = _metal(face.lightened(0.24 if light else 0.06), high, steel.darkened(0.18), shadow, 11, 4, Vector4(16, 10, 10, 10))
 	set_stylebox("panel", "KitRaisedCard", card)
 	for index: int in 4:
 		var variation: String = ["AlertInfo", "AlertSuccess", "AlertWarning", "AlertError"][index]
@@ -78,9 +78,11 @@ func _configure() -> void:
 		set_type_variation(variation, "PanelContainer")
 		set_stylebox("panel", variation, alert)
 	set_stylebox("header", "Industrial", _metal(face.darkened(0.2), high, steel.darkened(0.2), shadow, 10, 0, Vector4.ZERO))
-	var normal: StyleBox = _metal(face, high, steel, shadow, 9, 3, Vector4(16, 12, 16, 12))
-	var hover: StyleBox = _metal(face.lightened(0.1), high.lightened(0.15), steel.lightened(0.2), shadow, 9, 3, Vector4(16, 12, 16, 12))
-	var pressed: StyleBox = _metal(face.darkened(0.13), face, steel, shadow, 9, 0, Vector4(16, 12, 16, 12))
+	var button_rim: Color = Color("d4e0ea") if light else steel
+	var button_depth: float = 6.0 if light else 3.0
+	var normal: StyleBox = _metal(face, high, button_rim, shadow, 9, button_depth, Vector4(16, 12, 16, 12))
+	var hover: StyleBox = _metal(face.lightened(0.3 if light else 0.1), high.lightened(0.15), button_rim.lightened(0.2), shadow, 9, button_depth, Vector4(16, 12, 16, 12))
+	var pressed: StyleBox = _metal(face.darkened(0.08 if light else 0.13), face, button_rim, shadow, 9, 0, Vector4(16, 12, 16, 12))
 	pressed.set("recessed", true)
 	var disabled: StyleBox = _metal(face, face, steel.darkened(0.35), shadow, 9, 1, Vector4(16, 12, 16, 12))
 	var focus: StyleBoxFlat = _flat(Color.TRANSPARENT, 0, 0, 0, 0)
@@ -95,6 +97,7 @@ func _configure() -> void:
 		set_stylebox("hover_pressed", control, pressed)
 		set_stylebox("disabled", control, disabled)
 		set_stylebox("focus", control, focus)
+		set_font("font", control, BOLD if light else MONO)
 		set_color("font_color", control, text)
 		set_color("font_hover_color", control, text)
 		set_color("font_pressed_color", control, text)
@@ -117,12 +120,14 @@ func _configure() -> void:
 	set_stylebox("separator", "HSeparator", _flat(steel.darkened(0.4), 0, 1, 0, 1))
 	set_type_variation("NavButton", "Button")
 	var nav_insets: Vector4 = Vector4(14, 10, 12, 10)
-	var nav: StyleBox = _metal(face, face.lightened(0.06), steel.darkened(0.25), shadow, 7, 2, nav_insets)
-	var nav_hover: StyleBox = _metal(face.lightened(0.1), high, steel.lightened(0.2), shadow, 7, 2, nav_insets)
-	var selected_face: Color = Color("e5dbaf") if light else Color("22251d")
-	var selected_rim: Color = Color("c9b15c")
-	var selected_text: Color = Color("4d3c0a") if light else Color("ffe390")
-	var selected: StyleBox = _metal(selected_face, face, selected_rim, shadow, 7, 0, nav_insets)
+	var nav_depth: float = 5.0 if light else 2.0
+	var nav: StyleBox = _metal(face, high if light else face.lightened(0.06), button_rim if light else steel.darkened(0.25), shadow, 7, nav_depth, nav_insets)
+	var nav_hover: StyleBox = _metal(face.lightened(0.3 if light else 0.1), high, button_rim.lightened(0.2), shadow, 7, nav_depth, nav_insets)
+	var selected_face: Color = Color("dbad53") if light else Color("22251d")
+	var selected_rim: Color = Color("c89534") if light else Color("c9b15c")
+	var selected_text: Color = Color("271a05") if light else Color("ffe390")
+	var selected_shadow: Color = Color("745123") if light else shadow
+	var selected: StyleBox = _metal(selected_face, face, selected_rim, selected_shadow, 7, 0, nav_insets)
 	selected.set("recessed", true)
 	var glow: GradientTexture2D = _navigation_glow()
 	selected.set("icon_glow", glow)
@@ -131,7 +136,7 @@ func _configure() -> void:
 	set_stylebox("pressed", "NavButton", selected)
 	set_stylebox("hover_pressed", "NavButton", selected)
 	set_type_variation(&"KitToggleButton", &"KitButton")
-	var active: StyleBox = _metal(selected_face, face, selected_rim, shadow, 9, 0, Vector4(16, 6, 16, 6))
+	var active: StyleBox = _metal(selected_face, face, selected_rim, selected_shadow, 9, 0, Vector4(16, 6, 16, 6))
 	active.set("recessed", true)
 	for state: String in ["normal", "hover", "disabled"]:
 		set_stylebox(state, "KitToggleButton", get_stylebox(state, "KitButton"))
@@ -149,7 +154,7 @@ func _configure() -> void:
 	for variant: String in ["NavButton", "KitLabeledToggleButton"]:
 		set_constant("h_separation", variant, 8)
 		set_constant("icon_max_width", variant, 22)
-		set_color("icon_normal_color", variant, muted)
+		set_color("icon_normal_color", variant, text if light else muted)
 		set_color("icon_hover_color", variant, text)
 		set_color("icon_focus_color", variant, text)
 		for state: String in ["pressed", "hover_pressed"]:
@@ -179,7 +184,7 @@ func _configure() -> void:
 	set_stylebox("disabled", "DisconnectButton", red_pressed)
 	set_stylebox("pressed", "DisconnectButton", red_pressed)
 	set_stylebox("hover_pressed", "DisconnectButton", red_pressed)
-	var well: StyleBox = _metal(face.darkened(0.32), face, steel.darkened(0.2), shadow, 7, 0, Vector4(12, 12, 12, 12))
+	var well: StyleBox = _metal(Color("e9f1f8") if light else face.darkened(0.32), face, steel.darkened(0.2), shadow, 7, 0, Vector4(12, 12, 12, 12))
 	well.set("recessed", true)
 	for control: String in ["LineEdit", "TextEdit", "PopupMenu"]:
 		set_stylebox("normal" if control != "PopupMenu" else "panel", control, well)
@@ -349,7 +354,7 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	set_constant("scrollbar_h_separation", "KitPanelViewport", 10)
 	set_type_variation(&"KitDialog", &"PanelContainer")
 	set_type_variation(&"KitSidebar", &"PanelContainer")
-	var rail_color: Color = Color("c5cdd3") if light else Color("171c21")
+	var rail_color: Color = Color("a7b7c5") if light else Color("171c21")
 	var sidebar: StyleBoxFlat = _flat(rail_color, 12, 14, 12, 12)
 	sidebar.border_width_right = 1
 	sidebar.border_color = Color("a6b0b8") if light else Color("3b454d")
@@ -417,6 +422,9 @@ func _metal(face: Color, high: Color, rim: Color, shadow: Color, cut: float, dep
 	style.set("shadow", shadow)
 	style.set("cut", cut)
 	style.set("depth", depth)
+	if light:
+		style.set("lower_edge", shadow.darkened(0.39))
+		style.set("recess_shading", 0.32)
 	_margins(style, margins)
 	return style
 

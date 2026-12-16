@@ -7,10 +7,12 @@ class_name IndustrialStyleBox extends StyleBox
 @export var highlight: Color = Color("505a63")
 @export var rim: Color = Color("737f89")
 @export var shadow: Color = Color("080b0e")
+@export var lower_edge: Color = Color.TRANSPARENT
 @export var cut: float = 9.0
 @export var depth: float = 4.0
 @export var borderless: bool = false
 @export var recessed: bool = false
+@export var recess_shading: float = 0.48
 @export var icon_glow: Texture2D
 @export var grip: bool = false
 
@@ -22,14 +24,14 @@ func _draw(canvas: RID, rect: Rect2) -> void:
 	if not borderless:
 		# Keep the raised edge inside the control's layout bounds.
 		var plate: Rect2 = Rect2(rect.position, Vector2(rect.size.x, maxf(0.0, rect.size.y - depth)))
-		_polygon(canvas, _outline(Rect2(plate.position + Vector2(0, depth), plate.size), cut), shadow)
+		_polygon(canvas, _outline(Rect2(plate.position + Vector2(0, depth), plate.size), cut), lower_edge if lower_edge.a > 0.0 else shadow)
 		_polygon(canvas, _outline(plate, cut), shadow)
 		var bevel: Rect2 = plate.grow(-2.0)
 		_gradient(canvas, bevel, maxf(cut - 2.0, 0.0), rim, shadow if recessed else face.darkened(0.4), recessed)
 		surface = plate.grow(-4.0)
 		surface_cut = maxf(cut - 4.0, 0.0)
 	if recessed:
-		_gradient(canvas, surface, surface_cut, face.darkened(0.48), face)
+		_gradient(canvas, surface, surface_cut, face.darkened(recess_shading), face)
 	else:
 		_gradient(canvas, surface, surface_cut, highlight, face)
 	if icon_glow != null:
