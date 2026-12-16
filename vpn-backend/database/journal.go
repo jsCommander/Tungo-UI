@@ -129,24 +129,44 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 	if len(query.Search) > 256 || len(query.Component) > 64 || len(query.BackendRunID) > 128 || len(query.SessionID) > 128 {
 		return nil, models.NewError("journal_query", "Недопустимый запрос журнала.")
 	}
-	switch query.Source {
-	case "", "CORE", "SERVICE", "UI", "IPC":
-	default:
-		return nil, models.NewError("journal_query", "Неизвестный источник журнала.")
+	if len(query.Sources) > 4 || len(query.Levels) > 4 {
+		return nil, models.NewError("journal_query", "Слишком много значений фильтра журнала.")
 	}
-	level := strings.ToLower(query.Level)
-	switch level {
-	case "", "debug", "info", "warn", "error":
-	default:
-		return nil, models.NewError("journal_query", "Неизвестный уровень журнала.")
+	sources := query.Sources
+	if sources == nil && query.Source != "" {
+		sources = []string{query.Source}
+	}
+	for _, source := range sources {
+		switch source {
+		case "CORE", "SERVICE", "UI", "IPC":
+		default:
+			return nil, models.NewError("journal_query", "Неизвестный источник журнала.")
+		}
+	}
+	levels := query.Levels
+	if levels == nil && query.Level != "" {
+		levels = []string{query.Level}
+	}
+	normalizedLevels := make([]string, len(levels))
+	for index, value := range levels {
+		level := strings.ToLower(value)
+		switch level {
+		case "debug", "info", "warn", "error":
+			normalizedLevels[index] = level
+		default:
+			return nil, models.NewError("journal_query", "Неизвестный уровень журнала.")
+		}
 	}
 	selection := db.Model(&journalRow{}).
 		Select("id, COALESCE(client_id, '') AS client_id, time, level, source, component, message, profile_name, session_id, backend_run_id, request_id")
-	if query.Source != "" {
-		selection = selection.Where("source = ?", query.Source)
+	if (sources != nil && len(sources) == 0) || (levels != nil && len(levels) == 0) {
+		selection = selection.Where("1 = 0")
 	}
-	if level != "" {
-		selection = selection.Where("LOWER(level) = ?", level)
+	if len(sources) > 0 {
+		selection = selection.Where("source IN ?", sources)
+	}
+	if len(normalizedLevels) > 0 {
+		selection = selection.Where("LOWER(level) IN ?", normalizedLevels)
 	}
 	if query.Component != "" {
 		selection = selection.Where("LOWER(component) = ?", strings.ToLower(query.Component))

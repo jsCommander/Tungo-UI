@@ -51,6 +51,7 @@ signal statistics_layout_changed
 @onready var summary_heading: Label = %SummaryHeading
 @onready var status_values: GridContainer = %StatusValues
 @onready var session_values: GridContainer = %SessionValues
+@onready var session_summary: GridContainer = %SessionSummary
 @onready var connection_status: Label = %ConnectionStatus
 @onready var connection_caption: Label = %ConnectionCaption
 @onready var rx: Label = %Download
@@ -59,6 +60,7 @@ signal statistics_layout_changed
 @onready var time_caption: Label = %TimeCaption
 @onready var session_rx: Label = %SessionRx
 @onready var session_tx: Label = %SessionTx
+@onready var session_interruptions: Label = %SessionInterruptions
 @onready var events_heading: Label = %EventsHeading
 @onready var entries: RichTextLabel = %Entries
 
@@ -156,9 +158,11 @@ func present(view: VpnView) -> void:
 	connection_spinner.visible = connecting
 	rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes_per_second) + "/с" if connected else "—"
 	tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes_per_second) + "/с" if connected else "—"
-	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if connected else "—"
+	var session_running: bool = connected or (view.synchronized and state == Constants.ConnectionState.RECONNECTING)
+	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if session_running else "—"
 	session_rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes) if connected else "—"
 	session_tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes) if connected else "—"
+	session_interruptions.text = str(snapshot.stats.interruptions) if session_running and snapshot.stats.interruptions >= 0 else "—"
 	if classic_panel:
 		_present_hero_status(state, failed)
 
@@ -220,10 +224,16 @@ func _configure_home() -> void:
 	summary_heading.hide()
 	connection_caption.hide()
 	connection_status.hide()
-	time_caption.hide()
-	session_time.hide()
+	time_caption.reparent(session_summary, false)
+	session_time.reparent(session_summary, false)
+	session_summary.move_child(time_caption, 0)
+	session_summary.move_child(session_time, 1)
+	traffic_readouts.move_child(session_summary, -1)
+	traffic_readouts.resized.connect(_update_session_summary)
+	_update_session_summary()
 	status_values.custom_minimum_size.x = TRAFFIC_COLUMN_MIN_WIDTH
 	session_values.custom_minimum_size.x = TRAFFIC_COLUMN_MIN_WIDTH
+	session_summary.custom_minimum_size.x = TRAFFIC_COLUMN_MIN_WIDTH
 	for control: Control in [profile_row, grid]:
 		control.size_flags_horizontal = Control.SIZE_FILL
 		control.custom_minimum_size.x = 0.0
@@ -248,6 +258,11 @@ func _configure_home() -> void:
 	scope.size_flags_horizontal = Control.SIZE_FILL
 	# The scope sizes its mascot relative to the allotted area.
 	scope.set_frog_size(0.94)
+
+
+func _update_session_summary() -> void:
+	var required: float = TRAFFIC_COLUMN_MIN_WIDTH * 3.0 + traffic_readouts.get_theme_constant("h_separation") * 2.0
+	session_summary.visible = traffic_readouts.size.x >= required
 
 
 func _present_power_style(has_profiles: bool, connecting: bool, disconnect: bool) -> void:
@@ -279,7 +294,7 @@ func _present_hero_status(state: Constants.ConnectionState, failed: bool) -> voi
 
 
 func _size_readout(compact: bool) -> void:
-	for table: GridContainer in [status_values, session_values]:
+	for table: GridContainer in [status_values, session_values, session_summary]:
 		table.add_theme_constant_override("v_separation", 2 if compact else 4)
 		for index: int in table.get_child_count():
 			var label: Label = table.get_child(index) as Label

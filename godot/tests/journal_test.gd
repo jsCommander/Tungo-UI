@@ -50,7 +50,8 @@ func _run() -> void:
 			]
 			story.present_journal()
 			await story.click(story.shell.nav_logs)
-			await story.choose(story.shell.log_filters.source, 2)
+			await story.menu_item(story.shell.log_filters.source, 2)
+			await story.key(KEY_ESCAPE, story.shell.log_filters.source.get_popup())
 			tests.check(story.fits(story.shell.log_filters.level) and not story.shell.log_filters_button.is_visible_in_tree() and story.shell.log_filters.source.global_position.x >= story.shell.log_search.get_global_rect().end.x and story.shell.log_export.global_position.y >= story.shell.log_search.get_global_rect().end.y and not story.shell.log_export.text.is_empty(), "Desktop shows only inline source and level, with labeled actions on the row below")
 			for control: Control in [story.shell.log_search, story.shell.log_filters.source, story.shell.log_export, story.shell.log_follow]:
 				tests.check(is_equal_approx(control.size.y, 44.0), "Standard text field, selector, action and checkbox share the Medium height")
@@ -67,7 +68,9 @@ func _run() -> void:
 		await tests.it("follows new entries without freezing collection when following is off", func() -> void:
 			await story.open(Vector2i(1280, 800))
 			await story.click(story.shell.nav_logs)
-			await story.choose(story.shell.log_filters.source, 3)
+			await story.menu_item(story.shell.log_filters.source, 0)
+			await story.menu_item(story.shell.log_filters.source, 1)
+			await story.key(KEY_ESCAPE, story.shell.log_filters.source.get_popup())
 			tests.check(story.shell.log_follow.button_pressed, "Following is enabled by default")
 			await story.click(story.shell.log_follow)
 			for index: int in 120:
@@ -171,28 +174,36 @@ func _run() -> void:
 				JournalEntry.from_wire({"time": "00:02", "level": "warn", "source": "CORE", "message": "session error, reconnecting"}),
 				JournalEntry.from_wire({"time": "00:03", "level": "error", "source": "CORE", "message": "[color=green]literal error[/color]"}),
 				JournalEntry.from_wire({"time": "00:04", "level": "info", "source": "IPC", "message": "Локальный канал открыт"}),
+				JournalEntry.from_wire({"time": "00:05", "level": "debug", "source": "CORE", "message": "Debug detail"}),
 			]
 			story.present_journal()
 			await story.frames()
 			var text: String = story.shell.log_text.get_parsed_text()
 			tests.check(text.contains("[UI/") and text.contains("[CORE/CLIENT]") and text.contains("[SERVICE]") and text.contains("[color=green]literal error[/color]"), "Origins are labeled and log text cannot inject color markup")
+			tests.check(text.contains("reconnecting") and not text.contains("Debug detail") and not text.contains("[IPC]"), "Default filters show INFO, WARN and ERROR without DEBUG or legacy IPC")
 			await story.capture("journal-sources")
 			await story.click(story.shell.log_filters_button)
 			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
 			var filters: JournalFilterGroup = dialog.get_node("%Filters") as JournalFilterGroup
-			await story.choose(filters.source, 2)
-			await story.choose(filters.level, 4)
+			await story.menu_item(filters.source, 0)
+			await story.menu_item(filters.source, 2)
+			await story.key(KEY_ESCAPE, filters.source.get_popup())
+			await story.menu_item(filters.level, 0)
+			await story.menu_item(filters.level, 1)
+			await story.menu_item(filters.level, 2)
+			await story.key(KEY_ESCAPE, filters.level.get_popup())
 			await story.choose(filters.recent_count, 2)
 			await story.capture("logs-filters-phone")
 			tests.check(story.shell.log_text.get_parsed_text() == text, "Edits in the dialog do not filter the logs before Apply")
 			await story.click(dialog.get_node("%Apply") as Button)
 			var filtered: String = story.shell.log_text.get_parsed_text()
-			tests.check(filtered.contains("[CORE] [color=green]literal error[/color]") and not filtered.contains("[UI/") and not filtered.contains("reconnecting"), "The modal applies both source and severity")
+			tests.check(filtered.contains("[CORE] [color=green]literal error[/color]") and filtered.contains("Debug detail") and not filtered.contains("[UI/") and not filtered.contains("reconnecting"), "The modal applies one source and two selected severity levels")
 			await story.click(story.shell.log_filters_button)
 			dialog = story.shell.dialog_manager.current_dialog
 			filters = dialog.get_node("%Filters") as JournalFilterGroup
-			tests.check(filters.source.selected == 2 and filters.level.selected == 4 and filters.recent_count.get_selected_id() == 1000, "Reopening the modal restores source, level and record count")
-			await story.choose(filters.source, 0)
+			tests.check(filters.source_field.selection() == PackedStringArray(["CORE"]) and filters.level_field.selection() == PackedStringArray(["DEBUG", "ERROR"]) and filters.recent_count.get_selected_id() == 1000, "Reopening the modal restores sources, levels and record count")
+			await story.menu_item(filters.source, 0)
+			await story.key(KEY_ESCAPE, filters.source.get_popup())
 			await story.click(dialog.get_node("%Cancel") as Button)
 			tests.check(story.shell.log_text.get_parsed_text() == filtered, "Cancel leaves the active filters unchanged")
 		)

@@ -630,13 +630,8 @@ func _refresh_profiles() -> void:
 
 func _render_logs() -> void:
 	var query: JournalQuery = _journal_filters()
-	var entries: Array[JournalEntry] = JournalFilter.select(_displayed_logs, query.search, query.source)
-	var visible_entries: Array[JournalEntry] = []
+	var visible_entries: Array[JournalEntry] = JournalFilter.select(_displayed_logs, query)
 	var lines: PackedStringArray = []
-	for entry: JournalEntry in entries:
-		if not query.level.is_empty() and entry.level != query.level:
-			continue
-		visible_entries.append(entry)
 	if _view.journal_revision > 0 and visible_entries.size() > query.limit:
 		visible_entries = visible_entries.slice(-query.limit)
 	for entry: JournalEntry in visible_entries:

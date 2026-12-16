@@ -48,7 +48,7 @@ func _ready() -> void:
 func _on_journal_requested(query: JournalQuery) -> void:
 	var page: JournalPage = JournalPage.new()
 	page.query = query
-	var matches: Array[JournalEntry] = JournalFilter.select(journal_entries, query.search, query.source)
+	var matches: Array[JournalEntry] = JournalFilter.select(journal_entries, query)
 	matches.reverse()
 	for entry: JournalEntry in matches:
 		if query.before_id > 0 and entry.id >= query.before_id:
@@ -239,8 +239,10 @@ func choose(option: OptionButton, index: int) -> void:
 
 
 func menu_item(menu: MenuButton, index: int) -> bool:
-	await click(menu)
-	return await _choose_item(menu.get_popup(), index)
+	var popup: PopupMenu = menu.get_popup()
+	if not popup.visible:
+		await click(menu)
+	return await _choose_item(popup, index)
 
 
 func type_text(control: Control, text: String, replace: bool = false) -> void:

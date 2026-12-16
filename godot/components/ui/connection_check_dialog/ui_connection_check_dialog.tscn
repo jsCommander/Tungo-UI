@@ -70,75 +70,36 @@ layout_mode = 2
 layout_mode = 2
 theme_type_variation = &"KitStatusWell"
 
-[node name="Rows" type="GridContainer" parent="Center/Panel/ScrollLane/Content/Column/Results"]
-layout_mode = 2
-columns = 2
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 6
-
-[node name="ConnectionCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
-layout_mode = 2
-size_flags_horizontal = 3
-autowrap_mode = 3
-theme_type_variation = &"KitStatusCaption"
-text = "Соединение с VPS"
-
-[node name="Connection" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
+[node name="ResultsGrid" type="GridContainer" parent="Center/Panel/ScrollLane/Content/Column/Results"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"KitStatusValue"
-theme_override_font_sizes/font_size = 12
-autowrap_mode = 3
-horizontal_alignment = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 4
+columns = 3
 
-[node name="VPSCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"KitStatusCaption"
-autowrap_mode = 3
-text = "Загрузка с VPS"
-
-[node name="VPS" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows" instance=ExtResource("value")]
+[node name="Connection" parent="." instance=ExtResource("value")]
 unique_name_in_owner = true
-layout_mode = 2
-accessibility_name = "Проверяем загрузку с VPS"
+caption_text = "Соединение с VPS"
 
-[node name="YouTubeCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"KitStatusCaption"
-autowrap_mode = 3
-text = "Загрузка с YouTube"
-
-[node name="YouTube" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows" instance=ExtResource("value")]
+[node name="VPS" parent="." instance=ExtResource("value")]
 unique_name_in_owner = true
-layout_mode = 2
-accessibility_name = "Проверяем загрузку с YouTube"
+pending_accessibility_name = "Проверяем загрузку с VPS"
+caption_text = "Загрузка с VPS"
 
-[node name="DiscordCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"KitStatusCaption"
-autowrap_mode = 3
-text = "Загрузка с Discord"
-
-[node name="Discord" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows" instance=ExtResource("value")]
+[node name="YouTube" parent="." instance=ExtResource("value")]
 unique_name_in_owner = true
-layout_mode = 2
-accessibility_name = "Проверяем загрузку с Discord"
+pending_accessibility_name = "Проверяем загрузку с YouTube"
+caption_text = "Загрузка с YouTube"
 
-[node name="ScannerCaption" type="Label" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"KitStatusCaption"
-text = "Списки Cheburcheck"
-autowrap_mode = 3
-
-[node name="Scanner" parent="Center/Panel/ScrollLane/Content/Column/Results/Rows" instance=ExtResource("value")]
+[node name="Discord" parent="." instance=ExtResource("value")]
 unique_name_in_owner = true
-layout_mode = 2
-accessibility_name = "Проверяем списки Cheburcheck"
+pending_accessibility_name = "Проверяем загрузку с Discord"
+caption_text = "Загрузка с Discord"
+
+[node name="Scanner" parent="." instance=ExtResource("value")]
+unique_name_in_owner = true
+pending_accessibility_name = "Проверяем списки Cheburcheck"
+caption_text = "Списки Cheburcheck"
 
 [node name="Actions" type="BoxContainer" parent="Center/Panel/ScrollLane/Content/Column"]
 unique_name_in_owner = true

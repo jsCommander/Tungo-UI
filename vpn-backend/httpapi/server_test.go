@@ -411,6 +411,14 @@ func TestAPISeparatesProfilesConnectionJournalAndPreferences(t *testing.T) {
 	if err := json.Unmarshal(reply.Body, &page); err != nil || reply.Status != 200 || len(page.Entries) != 1 || page.Entries[0].ClientID != "ui-event-1" {
 		t.Fatal("journal query failed", err)
 	}
+	reply = client.request(t, "GET", "/journal?sources=UI%2CSERVICE&levels=INFO%2CWARN&search="+url.QueryEscape("интерфейс"), nil)
+	if err := json.Unmarshal(reply.Body, &page); err != nil || reply.Status != 200 || len(page.Entries) != 1 || page.Entries[0].ClientID != "ui-event-1" {
+		t.Fatal("multi-select journal query failed", err)
+	}
+	reply = client.request(t, "GET", "/journal?sources=UI%2CSERVICE&levels=", nil)
+	if err := json.Unmarshal(reply.Body, &page); err != nil || reply.Status != 200 || len(page.Entries) != 0 {
+		t.Fatal("an empty level selection should match nothing", err)
+	}
 	settings := models.AppSettings{ThemeMode: "system", UIScale: 1}
 	settings.ThemeMode = "dark"
 	settings.SelectedProfileID = info.ID

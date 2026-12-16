@@ -12,11 +12,12 @@ const (
 )
 
 type VPNConnectionStats struct {
-	RXBytes uint64  `json:"rx_bytes"`
-	TXBytes uint64  `json:"tx_bytes"`
-	RXRate  uint64  `json:"rx_bytes_per_second"`
-	TXRate  uint64  `json:"tx_bytes_per_second"`
-	Elapsed float64 `json:"elapsed_seconds"`
+	RXBytes       uint64  `json:"rx_bytes"`
+	TXBytes       uint64  `json:"tx_bytes"`
+	RXRate        uint64  `json:"rx_bytes_per_second"`
+	TXRate        uint64  `json:"tx_bytes_per_second"`
+	Elapsed       float64 `json:"elapsed_seconds"`
+	Interruptions uint64  `json:"interruptions"`
 }
 
 type VPNProbeState string

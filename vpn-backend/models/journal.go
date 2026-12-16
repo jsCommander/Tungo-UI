@@ -17,16 +17,18 @@ type JournalEntry struct {
 }
 
 type JournalQuery struct {
-	BeforeID     int64  `json:"before_id"`
-	Limit        int    `json:"limit"`
-	Search       string `json:"search"`
-	Source       string `json:"source"`
-	Level        string `json:"level"`
-	Component    string `json:"component"`
-	BackendRunID string `json:"backend_run_id"`
-	SessionID    string `json:"session_id"`
-	From         string `json:"from"`
-	Until        string `json:"until"`
+	BeforeID     int64    `json:"before_id"`
+	Limit        int      `json:"limit"`
+	Search       string   `json:"search"`
+	Source       string   `json:"source"`
+	Level        string   `json:"level"`
+	Sources      []string `json:"sources"`
+	Levels       []string `json:"levels"`
+	Component    string   `json:"component"`
+	BackendRunID string   `json:"backend_run_id"`
+	SessionID    string   `json:"session_id"`
+	From         string   `json:"from"`
+	Until        string   `json:"until"`
 }
 
 type JournalPage struct {

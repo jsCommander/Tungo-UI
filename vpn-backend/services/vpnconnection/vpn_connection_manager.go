@@ -145,6 +145,10 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 					s.routingApplied = selection.Revision
 				}
 				snapshot.ProfileID, snapshot.SessionID = id, sessionID
+				snapshot.Stats.Interruptions = s.snapshot.Stats.Interruptions
+				if s.snapshot.State == models.Connected && snapshot.State == models.Reconnecting {
+					snapshot.Stats.Interruptions++
+				}
 				sameTunnel := snapshot.State == models.Connected && s.snapshot.State == models.Connected &&
 					slices.Equal(snapshot.Addresses, s.snapshot.Addresses)
 				if sameTunnel {
@@ -179,6 +183,9 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		s.mu.Lock()
 		s.refreshAvailability = nil
 		snapshot := s.snapshot
+		if ctx.Err() == nil && snapshot.State == models.Connected {
+			snapshot.Stats.Interruptions++
+		}
 		snapshot.State, snapshot.ProfileID = models.Disconnected, ""
 		snapshot.Addresses = []string{}
 		snapshot.Availability = nil

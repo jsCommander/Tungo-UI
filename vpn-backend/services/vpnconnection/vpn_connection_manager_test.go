@@ -155,6 +155,65 @@ func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 	}
 }
 
+func TestSessionCountsInterruptionsOncePerOutage(t *testing.T) {
+	states := make(chan models.VPNConnectionState)
+	updated := make(chan struct{})
+	runner := sessionFunc(func(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case state := <-states:
+				update(models.VPNConnectionSnapshot{State: state})
+				select {
+				case updated <- struct{}{}:
+				case <-ctx.Done():
+					return nil
+				}
+			}
+		}
+	})
+	f := newConnectionFixture(t, t.TempDir(), runner)
+	profile, err := f.profiles.Import("Fixture", fixtureJSON(t))
+	if err != nil || f.manager.Connect(profile.ID) != nil {
+		t.Fatal("cannot start", err)
+	}
+	for _, step := range []struct {
+		state models.VPNConnectionState
+		count uint64
+	}{
+		{models.Connecting, 0},
+		{models.Connected, 0},
+		{models.Reconnecting, 1},
+		{models.Reconnecting, 1},
+		{models.Connected, 1},
+		{models.Reconnecting, 2},
+		{models.Connected, 2},
+	} {
+		select {
+		case states <- step.state:
+		case <-time.After(time.Second):
+			t.Fatal("session did not receive the next state")
+		}
+		select {
+		case <-updated:
+		case <-time.After(time.Second):
+			t.Fatal("session did not publish the next state")
+		}
+		if got := f.manager.Snapshot().Stats.Interruptions; got != step.count {
+			t.Fatalf("%s: interruptions = %d, want %d", step.state, got, step.count)
+		}
+	}
+	f.manager.Close()
+	history, err := f.manager.History(1)
+	if err != nil || len(history) != 1 || history[0].Stats.Interruptions != 2 {
+		t.Fatalf("clean shutdown should preserve two interruptions: %+v, %v", history, err)
+	}
+	if err := f.manager.Connect(profile.ID); err != nil || f.manager.Snapshot().Stats.Interruptions != 0 {
+		t.Fatal("new session did not reset the counter", err)
+	}
+}
+
 func TestCleanupFailureBlocksReplacementAndIsRecorded(t *testing.T) {
 	runner := sessionFunc(func(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
 		update(models.VPNConnectionSnapshot{State: models.Connected})

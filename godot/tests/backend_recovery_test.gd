@@ -78,6 +78,12 @@ func _run() -> void:
 			await story.capture("native-service-recovered")
 			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.section_logs)
+			await story.click(story.shell.log_filters_button)
+			var filters_dialog: BaseDialog = story.shell.dialog_manager.current_dialog
+			var filters: JournalFilterGroup = filters_dialog.get_node("%Filters") as JournalFilterGroup
+			await story.menu_item(filters.level, 0)
+			await story.key(KEY_ESCAPE, filters.level.get_popup())
+			await story.click(filters_dialog.get_node("%Apply") as Button)
 			await story.until(func() -> bool:
 				var text: String = story.shell.log_text.get_parsed_text()
 				return text.contains("[HTTP · запуск") and text.contains("Запрос завершён: GET /state · HTTP 200") and text.contains("[UI/HTTP · запуск") and text.contains("[UI/WEBSOCKET · запуск") and text.contains("WebSocket /events недоступен") and text.contains("WebSocket /events открыта")

@@ -52,6 +52,7 @@ func _run() -> void:
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.view.snapshot.active_profile_id = story.view.profiles[0].id
 			story.view.snapshot.stats.elapsed_seconds = 42.0
+			story.view.snapshot.stats.interruptions = 2
 			story.view.snapshot.stats.rx_bytes_per_second = 4096
 			story.view.snapshot.stats.tx_bytes_per_second = 2048
 			story.view.snapshot.stats.rx_bytes = 1048576
@@ -86,11 +87,21 @@ func _run() -> void:
 			var discord: CheckValue = dialog.get_node("%Discord") as CheckValue
 			var lists: CheckValue = dialog.get_node("%Scanner") as CheckValue
 			var external: KitExternalLink = dialog.get_node("%BrowserCheck") as KitExternalLink
-			tests.check(check_requests.size() == 1 and story.fits(check) and story.fits(vps) and story.fits(youtube) and story.fits(discord), "Opening diagnostics starts checking immediately and all three downloads fit on a short phone")
+			tests.check(check_requests.is_empty() and story.fits(check) and story.fits(vps.status) and story.fits(youtube.status) and story.fits(discord.status), "Opening diagnostics does not start a check and all downloads fit on a short phone")
+			tests.check(vps.result.text == "16 / 64 КиБ" and vps.status.text == "Обрыв" and youtube.result.text == "64 / 64 КиБ" and youtube.status.text == "Загружено", "Downloads show received and expected sizes with a separate status")
+			tests.check(vps.result.get_theme_color("font_color") == vps.result.get_theme_color("log_error", "AppDarkJournal") and vps.caption.get_theme_color("font_color") == vps.result.get_theme_color("font_color") and youtube.result.get_theme_color("font_color") == youtube.result.get_theme_color("log_core", "AppDarkJournal"), "The label and byte count share their outcome color")
 			tests.check(story.fits(external) and external.url == "https://cheburcheck.ru/check?target=example.invalid", "Cheburcheck opens the active profile host without its port")
 			tests.check(external.global_position.y >= check.get_global_rect().end.y and is_equal_approx(check.get_global_rect().get_center().x, external.get_global_rect().get_center().x), "Phone diagnostics stack and center both actions")
-			tests.check(lists.spinner.visible or lists.result.text in ["В списках не найден", "Нет результата"], "The dialog shows a list result or an explicit absence of one")
+			tests.check(lists.result.text.is_empty() and lists.status.text == "В списках не найден", "The list verdict appears in the status column without a byte count")
 			await story.capture("connection-check-phone")
+			var pending_colors: Array[Color] = []
+			vps.spinner.visibility_changed.connect(func() -> void:
+				if vps.spinner.is_visible_in_tree():
+					pending_colors.append(vps.caption.get_theme_color("font_color"))
+			)
+			await story.click(check)
+			tests.check(check_requests.size() == 1, "Pressing Check traffic starts diagnostics")
+			tests.check(pending_colors.has(vps.caption.get_theme_color("log_warn", "AppDarkJournal")), "A running check turns its row yellow before any answer")
 			await story.key(KEY_ESCAPE)
 			tests.check(not story.shell.dialog_manager.is_open, "Escape closes the connection check")
 			story.resize(Vector2i(1040, 700))
@@ -106,11 +117,30 @@ func _run() -> void:
 			tests.check(not home.logs_cell.is_visible_in_tree(), "Desktop Home does not show recent logs")
 			tests.check(story.fits(home.rx) and story.fits(home.tx), "Desktop keeps both traffic rates visible")
 			tests.check(story.fits(home.session_tx) and is_equal_approx(home.session_rx.global_position.y, home.rx.global_position.y) and home.session_rx.global_position.x > home.rx.global_position.x, "On wide screens rates and totals sit side by side")
+			tests.check(story.fits(home.session_time) and home.session_time.text == "00:00:42" and home.session_interruptions.text == "2" and home.session_time.global_position.x > home.session_rx.global_position.x, "Wide screens show elapsed time and reported tunnel interruptions")
 			await story.capture("connected-desktop")
+			story.view.snapshot.state = Constants.ConnectionState.RECONNECTING
+			story.view.snapshot.stats.interruptions = 3
+			story.shell.present(story.view)
+			await story.frames()
+			tests.check(home.session_interruptions.text == "3" and home.rx.text == "—", "The counter remains readable while VPN reconnects")
+			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
+			story.shell.present(story.view)
+			await story.frames()
 			await story.click(home.check_connection)
 			dialog = story.shell.dialog_manager.current_dialog
 			check = dialog.get_node("%Check") as Button
 			external = dialog.get_node("%BrowserCheck") as KitExternalLink
+			vps = dialog.get_node("%VPS") as CheckValue
+			youtube = dialog.get_node("%YouTube") as CheckValue
+			lists = dialog.get_node("%Scanner") as CheckValue
+			story.resize(Vector2i(320, 480))
+			await story.frames()
+			tests.check(story.fits(external) and vps.status.global_position.y >= vps.result.get_global_rect().end.y, "An open dialog stacks the bytes and status at phone width")
+			story.resize(Vector2i(1040, 700))
+			await story.frames()
+			tests.check(vps.status.global_position.x >= vps.caption.get_global_rect().end.x and vps.result.global_position.x >= vps.status.get_global_rect().end.x and is_equal_approx(vps.result.get_global_rect().get_center().y, vps.caption.get_global_rect().get_center().y), "Desktop shows the name, verdict and byte count in that order on one line")
+			tests.check(is_equal_approx(vps.caption.global_position.x, youtube.caption.global_position.x) and is_equal_approx(vps.result.global_position.x, youtube.result.global_position.x) and is_equal_approx(vps.status.global_position.x, youtube.status.global_position.x) and is_equal_approx(vps.status.global_position.x, lists.status.global_position.x) and vps.result.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT and vps.status.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "Desktop left-aligns the names, byte counts and verdicts across rows")
 			var action_bounds: Rect2 = check.get_global_rect().merge(external.get_global_rect())
 			tests.check(external.global_position.x >= check.get_global_rect().end.x and is_equal_approx(check.global_position.y, external.global_position.y) and absf(action_bounds.get_center().x - get_viewport().get_visible_rect().get_center().x) <= 1.0, "Desktop diagnostics center both actions on one row")
 			await story.capture("connection-check-desktop")

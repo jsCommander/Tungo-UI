@@ -3,8 +3,8 @@ class_name JournalQuery extends RefCounted
 # --- State ---
 
 var search: String = ""
-var source: String = ""
-var level: String = ""
+var sources: PackedStringArray = ["UI", "CORE", "SERVICE"]
+var levels: PackedStringArray = ["INFO", "WARN", "ERROR"]
 var component: String = ""
 var backend_run_id: String = ""
 var session_id: String = ""
@@ -17,11 +17,11 @@ var limit: int = 100
 
 func parameters() -> String:
 	var filters: Dictionary = {
-		"search": search, "source": source, "level": level, "component": component,
+		"search": search, "component": component,
 		"backend_run_id": backend_run_id, "session_id": session_id, "from": from, "until": until,
 		"before_id": str(before_id), "limit": str(limit),
 	}
-	var parts: PackedStringArray = []
+	var parts: PackedStringArray = ["sources=" + ",".join(sources).uri_encode(), "levels=" + ",".join(levels).uri_encode()]
 	for key: String in filters:
 		if not String(filters[key]).is_empty():
 			parts.append(key + "=" + String(filters[key]).uri_encode())

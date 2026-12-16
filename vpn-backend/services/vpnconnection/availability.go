@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	availabilityInterval = 5 * time.Minute
 	availabilityTimeout  = 8 * time.Second
 	controlDownloadBytes = 64 * 1024
 	youtubeDownloadURL   = "https://i.ytimg.com/vi/LXb3EKWsInQ/maxresdefault.jpg"
@@ -50,8 +49,6 @@ func (s *VPNConnectionManager) RefreshAvailability() error {
 }
 
 func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn.Configuration, addresses []string, sessionID string, binder availabilitySocketBinder, refresh <-chan struct{}) {
-	ticker := time.NewTicker(availabilityInterval)
-	defer ticker.Stop()
 	endpoints := availabilityEndpoints{
 		youtube: youtubeDownloadURL,
 		discord: discordDownloadURL,
@@ -71,27 +68,26 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 			Path:   "/",
 		}).String()
 	}
-	listURL := "https://cheburcheck.ru/api/v1/check?target=" + url.QueryEscape(host)
-	manual := false
-	var lastManualCheck, lastListStatus string
-	for ctx.Err() == nil {
-		if manual && host != "" {
-			endpoints.lists = listURL
-		} else {
-			endpoints.lists = ""
+	if host != "" {
+		endpoints.lists = "https://cheburcheck.ru/api/v1/check?target=" + url.QueryEscape(host)
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-refresh:
+			if ctx.Err() != nil {
+				return
+			}
 		}
 		report := models.VPNAvailability{}
 		if client := availabilityClient(config, addresses, binder); client != nil {
 			report = checkAvailability(ctx, client, endpoints)
 		}
-		if manual {
-			lastManualCheck = time.Now().UTC().Format(time.RFC3339Nano)
-			lastListStatus = report.ListStatus
-			if lastListStatus == "" {
-				lastListStatus = "unavailable"
-			}
+		report.ManualCheckedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		if report.ListStatus == "" {
+			report.ListStatus = "unavailable"
 		}
-		report.ManualCheckedAt, report.ListStatus = lastManualCheck, lastListStatus
 		s.mu.Lock()
 		if ctx.Err() != nil || s.snapshot.SessionID != sessionID || s.snapshot.State != models.Connected {
 			s.mu.Unlock()
@@ -100,15 +96,6 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 		s.snapshot.Availability = &report
 		s.mu.Unlock()
 		s.changed()
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			manual = false
-		case <-refresh:
-			manual = true
-			ticker.Reset(availabilityInterval)
-		}
 	}
 }
 

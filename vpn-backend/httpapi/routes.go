@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"tungo-app/vpn-backend/models"
@@ -58,9 +59,21 @@ func journalFilters(r *http.Request) models.JournalQuery {
 	query := r.URL.Query()
 	return models.JournalQuery{
 		Search: query.Get("search"), Source: query.Get("source"), Level: query.Get("level"),
+		Sources:   journalSelection(query.Get("sources"), query.Has("sources")),
+		Levels:    journalSelection(query.Get("levels"), query.Has("levels")),
 		Component: query.Get("component"), BackendRunID: query.Get("backend_run_id"), SessionID: query.Get("session_id"),
 		From: query.Get("from"), Until: query.Get("until"),
 	}
+}
+
+func journalSelection(value string, present bool) []string {
+	if !present {
+		return nil
+	}
+	if value == "" {
+		return []string{}
+	}
+	return strings.Split(value, ",")
 }
 
 func (s *Server) exportJournal(w http.ResponseWriter, r *http.Request) {

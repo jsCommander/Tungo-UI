@@ -210,6 +210,25 @@ theme_type_variation = &"KitStripValue"
 text = "—"
 horizontal_alignment = 2
 
+[node name="SessionSummary" type="GridContainer" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/TrafficReadouts"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 2
+columns = 2
+
+[node name="InterruptionsCaption" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/TrafficReadouts/SessionSummary"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Обрывы за сеанс"
+tooltip_text = "Сколько раз прерывалось установленное VPN-соединение"
+
+[node name="SessionInterruptions" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/TrafficReadouts/SessionSummary"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "—"
+
 [node name="SessionPlate" type="PanelContainer" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -228,7 +247,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"KitStripValue"
-text = "Время"
+text = "Время сеанса"
 tooltip_text = "Время сессии"
 
 [node name="SessionTime" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]

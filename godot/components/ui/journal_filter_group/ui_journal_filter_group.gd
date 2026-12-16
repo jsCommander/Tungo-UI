@@ -16,43 +16,40 @@ signal changed
 
 # --- @onready ---
 
-@onready var source_field: KitSelectField = %Source
-@onready var level_field: KitSelectField = %Level
+@onready var source_field: KitMultiSelectField = %Source
+@onready var level_field: KitMultiSelectField = %Level
 @onready var recent_field: KitSelectField = %Recent
-@onready var source: OptionButton = source_field.select
-@onready var level: OptionButton = level_field.select
+@onready var source: MenuButton = source_field.menu
+@onready var level: MenuButton = level_field.menu
 @onready var recent_count: OptionButton = recent_field.select
 
 # --- Lifecycle ---
 
 func _ready() -> void:
+	var defaults: JournalQuery = JournalQuery.new()
+	source_field.configure("Источники", defaults.sources, defaults.sources, toolbar_layout)
+	level_field.configure("Уровни", LEVELS, defaults.levels, toolbar_layout)
 	if toolbar_layout:
-		for field: KitSelectField in [source_field, level_field, recent_field]:
-			field.show_caption = false
-			field.select.fit_to_longest_item = true
-	source.add_item("Все источники" if toolbar_layout else "Все")
-	for value: String in Constants.JOURNAL_SOURCES:
-		source.add_item(value)
-	level.add_item("Все уровни" if toolbar_layout else "Все")
-	for value: String in LEVELS:
-		level.add_item(value)
+		recent_field.show_caption = false
+		recent_count.fit_to_longest_item = true
 	for count: int in RECENT_COUNTS:
 		recent_count.add_item("Последние %d" % count if toolbar_layout else str(count), count)
 	recent_count.select(recent_count.get_item_index(DEFAULT_RECENT_COUNT))
-	for select: OptionButton in [source, level, recent_count]:
-		select.item_selected.connect(changed.emit.unbind(1))
+	source_field.changed.connect(changed.emit)
+	level_field.changed.connect(changed.emit)
+	recent_count.item_selected.connect(changed.emit.unbind(1))
 
 # --- Public ---
 
 func filters() -> JournalQuery:
 	var query: JournalQuery = JournalQuery.new()
-	query.source = Constants.JOURNAL_SOURCES[source.selected - 1] if source.selected > 0 else ""
-	query.level = LEVELS[level.selected - 1] if level.selected > 0 else ""
+	query.sources = source_field.selection()
+	query.levels = level_field.selection()
 	query.limit = recent_count.get_selected_id()
 	return query
 
 
 func present(query: JournalQuery) -> void:
-	source.select(Constants.JOURNAL_SOURCES.find(query.source) + 1)
-	level.select(LEVELS.find(query.level) + 1)
+	source_field.present(query.sources)
+	level_field.present(query.levels)
 	recent_count.select(recent_count.get_item_index(query.limit))

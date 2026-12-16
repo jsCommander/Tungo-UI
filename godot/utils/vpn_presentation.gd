@@ -35,16 +35,20 @@ static func diagnostic_connection(view: VpnView) -> String:
 	return status(view)
 
 
-static func transfer_result(probe: VpnAvailability.Download) -> String:
-	if probe == null:
-		return "Нет результата"
+static func transfer_progress(probe: VpnAvailability.Download) -> String:
+	if probe.expected_bytes <= 0:
+		return "%s / —" % VpnFormat.bytes(probe.received_bytes)
+	if probe.expected_bytes < 1024:
+		return "%d / %d Б" % [probe.received_bytes, probe.expected_bytes]
+	return "%s / %s КиБ" % [_kib(probe.received_bytes), _kib(probe.expected_bytes)]
+
+
+static func transfer_status(probe: VpnAvailability.Download) -> String:
 	match probe.state:
 		"ok":
-			return VpnFormat.bytes(probe.received_bytes)
+			return "Загружено"
 		"interrupted":
-			if probe.expected_bytes <= 0:
-				return "Обрыв · " + VpnFormat.bytes(probe.received_bytes)
-			return "Обрыв · %.1f / %.1f КиБ" % [probe.received_bytes / 1024.0, probe.expected_bytes / 1024.0]
+			return "Обрыв"
 		"timeout", "unreachable":
 			return "Нет ответа"
 		"unexpected_response":
@@ -58,3 +62,8 @@ static func profile_signature(view: VpnView, selected_id: String) -> String:
 	for profile: ProfileInfo in view.profiles:
 		fields.append_array([profile.id, profile.name, profile.endpoint])
 	return JSON.stringify(fields)
+
+# --- Private ---
+
+static func _kib(bytes: int) -> String:
+	return String.num(bytes / 1024.0, 0 if bytes % 1024 == 0 else 1)

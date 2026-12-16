@@ -2,11 +2,13 @@ extends BaseDialog
 
 # --- @onready ---
 
-@onready var connection: Label = %Connection
+@onready var connection: CheckValue = %Connection
 @onready var vps: CheckValue = %VPS
 @onready var youtube: CheckValue = %YouTube
 @onready var discord: CheckValue = %Discord
 @onready var scanner: CheckValue = %Scanner
+@onready var rows: Array[CheckValue] = [connection, vps, youtube, discord, scanner]
+@onready var results_grid: GridContainer = %ResultsGrid
 @onready var browser_check: KitExternalLink = %BrowserCheck
 @onready var actions: BoxContainer = %Actions
 @onready var check: Button = %Check
@@ -24,6 +26,8 @@ var _service_unavailable: bool
 # --- Lifecycle ---
 
 func _ready() -> void:
+	for row: CheckValue in rows:
+		row.add_to_grid(results_grid)
 	close.pressed.connect(close_dialog.bind({}))
 	check.pressed.connect(_on_check_pressed)
 	deadline.timeout.connect(_finish_with_error.bind("Служба не вернула результат проверки.", false))
@@ -35,7 +39,11 @@ func _ready() -> void:
 # --- Handlers ---
 
 func _on_viewport_resized() -> void:
-	actions.vertical = Constants.density_for_width(get_viewport_rect().size.x) == Constants.UiDensity.COMPACT
+	var compact: bool = Constants.density_for_width(get_viewport_rect().size.x) == Constants.UiDensity.COMPACT
+	actions.vertical = compact
+	results_grid.columns = 2 if compact else 3
+	for row: CheckValue in rows:
+		row.apply_compact_layout(compact)
 
 
 func _on_check_pressed() -> void:
@@ -61,8 +69,6 @@ func set_data(data: Dictionary) -> void:
 	browser_check.visible = not host.is_empty()
 	browser_check.url = "https://cheburcheck.ru/check?target=" + host.uri_encode() if browser_check.visible else ""
 	_present(data["view"] as VpnView)
-	if not check.disabled:
-		_on_check_pressed.call_deferred()
 
 # --- Private ---
 
@@ -77,15 +83,22 @@ func _present(view: VpnView) -> void:
 	if not connected or view.snapshot.session_id != _session or fresh_result:
 		deadline.stop()
 	var checking: bool = not deadline.is_stopped()
-	connection.text = "Статус недоступен" if _service_unavailable else VpnPresentation.diagnostic_connection(view)
-	connection.tooltip_text = _check_error if _service_unavailable else ""
+	var connection_text: String = "Статус недоступен" if _service_unavailable else VpnPresentation.diagnostic_connection(view)
+	var connection_tone: Constants.AlertKind = Constants.AlertKind.INFO
+	if _service_unavailable or not view.synchronized or view.snapshot.state == Constants.ConnectionState.ERROR:
+		connection_tone = Constants.AlertKind.ERROR
+	elif connected:
+		connection_tone = Constants.AlertKind.SUCCESS
+	elif view.snapshot.state == Constants.ConnectionState.RECONNECTING:
+		connection_tone = Constants.AlertKind.WARNING
+	connection.present(connection_text, false, _check_error if _service_unavailable else "", connection_tone)
 	if not connected or not _check_error.is_empty():
 		availability = null
 	var waiting_text: String = "—" if not connected else "Не проверено"
-	vps.present(VpnPresentation.transfer_result(availability.vps) if availability != null else waiting_text, checking, _check_error)
-	youtube.present(VpnPresentation.transfer_result(availability.youtube) if availability != null else waiting_text, checking, _check_error)
-	discord.present(VpnPresentation.transfer_result(availability.discord) if availability != null else waiting_text, checking, _check_error)
-	scanner.present(_list_result(availability), checking, _check_error)
+	vps.present_download(availability.vps if availability != null else null, waiting_text, checking, _check_error)
+	youtube.present_download(availability.youtube if availability != null else null, waiting_text, checking, _check_error)
+	discord.present_download(availability.discord if availability != null else null, waiting_text, checking, _check_error)
+	scanner.present(_list_result(availability), checking, _check_error, _list_tone(availability))
 	check.disabled = not connected or checking
 
 
@@ -103,6 +116,12 @@ func _list_result(availability: VpnAvailability) -> String:
 			return "В списках не найден"
 		_:
 			return "Не удалось проверить"
+
+
+func _list_tone(availability: VpnAvailability) -> Constants.AlertKind:
+	if availability == null or availability.list_status.is_empty():
+		return Constants.AlertKind.INFO if _check_error.is_empty() else Constants.AlertKind.ERROR
+	return Constants.AlertKind.SUCCESS if availability.list_status == "not_listed" else Constants.AlertKind.ERROR
 
 
 func _finish_with_error(message: String, service_unavailable: bool) -> void:
