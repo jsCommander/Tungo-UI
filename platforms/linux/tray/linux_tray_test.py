@@ -1,7 +1,7 @@
 """Real Linux tray protocol contracts on a private D-Bus, without Godot/profiles.
 
 Run with a Python providing dbus-python and PyGObject:
-    /usr/bin/python ui/platforms/linux/tray/linux_tray_test.py
+    /usr/bin/python platforms/linux/tray/linux_tray_test.py
 The outer process creates a disposable session bus; it never uses the desktop bus.
 """
 from __future__ import annotations

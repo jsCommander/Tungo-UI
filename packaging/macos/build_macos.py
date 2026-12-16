@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -98,7 +99,7 @@ def main() -> None:
         plist = plistlib.load(stream)
     plist["LSMinimumSystemVersion"] = "13.0"
     plist["NSHighResolutionCapable"] = True
-    plist["NSHumanReadableCopyright"] = "AGPL-3.0-only; source: https://github.com/jsCommander/TunGo"
+    plist["NSHumanReadableCopyright"] = "AGPL-3.0-only; source: https://github.com/jsCommander/Tungo-UI"
     with plist_path.open("wb") as stream:
         plistlib.dump(plist, stream)
     # Ad-hoc signing supports local testing. Public Gatekeeper distribution requires
@@ -136,7 +137,12 @@ def main() -> None:
         # A downloaded Go module/source archive need not be a Git checkout.
         library_files = [path for path in core.rglob("*") if path.is_file() and
                          not any(part.startswith(".") for part in path.relative_to(core).parts)]
+    go_version = re.search(r"^go (\S+)$", (ROOT / "go.mod").read_text(), re.M)[1]
+    workspace = f"go {go_version}\n\nuse ./ui\n\nreplace tungo => ./src\n".encode()
+    workspace_info = tarfile.TarInfo(f"TunGo-{version}/go.work")
+    workspace_info.size = len(workspace)
     with tarfile.open(source_path, "w:gz") as archive:
+        archive.addfile(workspace_info, io.BytesIO(workspace))
         for relative in sorted(set(files)):
             path = ROOT / relative
             if relative and path.is_file():

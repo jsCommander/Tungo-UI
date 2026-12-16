@@ -1,6 +1,6 @@
 """Safe replacement journeys against the real installer in a disposable container.
 
-LINUX_SETUP=/absolute/setup.run python3 ui/packaging/linux/build_linux_setup_reinstall_test.py
+LINUX_SETUP=/absolute/setup.run python3 packaging/linux/build_linux_setup_reinstall_test.py
 No host processes, system directories, profiles, VPN devices or sockets are mounted.
 """
 

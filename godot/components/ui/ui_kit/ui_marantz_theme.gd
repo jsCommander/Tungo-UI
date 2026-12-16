@@ -3,8 +3,6 @@ extends Theme
 
 # --- Constants ---
 
-const INTER: Font = preload("res://game_kit/fonts/Inter-VariableFont_opsz,wght.ttf")
-const MONO: Font = preload("res://resources/fonts/roboto_mono_regular.tres")
 const INK: Color = Color("22272a")
 const MUTED: Color = Color("495257")
 const BLUE: Color = Color("77d4ff")
@@ -14,7 +12,6 @@ const GLASS: Color = Color("0d283d")
 # --- Lifecycle ---
 
 func _init() -> void:
-	default_font = INTER
 	default_font_size = 15
 	set_color("font_color", "Label", INK)
 	set_type_variation(&"KitHeading", &"Label")
@@ -23,7 +20,6 @@ func _init() -> void:
 	set_font_size("font_size", "KitMuted", 13)
 	set_color("font_color", "KitMuted", MUTED)
 	set_type_variation(&"KitReadout", &"Label")
-	set_font("font", "KitReadout", MONO)
 	set_color("font_color", "KitReadout", LIGHT_BLUE)
 	set_type_variation(&"KitStripValue", &"KitReadout")
 	set_font_size("font_size", "KitStripValue", 12)
@@ -132,7 +128,6 @@ func _configure_glass() -> void:
 	set_type_variation(&"KitJournal", &"RichTextLabel")
 	set_stylebox("normal", "KitJournal", glass)
 	set_color("default_color", "KitJournal", LIGHT_BLUE)
-	set_font("normal_font", "KitJournal", MONO)
 	set_font_size("normal_font_size", "KitJournal", 13)
 	for control: String in ["LineEdit", "TextEdit", "OptionButton"]:
 		set_stylebox("normal", control, glass)

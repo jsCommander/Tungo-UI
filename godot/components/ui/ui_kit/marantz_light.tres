@@ -1,6 +1,11 @@
-[gd_resource type="Theme" load_steps=2 format=3]
+[gd_resource type="Theme" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://components/ui/ui_kit/ui_marantz_theme.gd" id="1"]
+[ext_resource type="FontFile" path="res://game_kit/fonts/Inter-VariableFont_opsz,wght.ttf" id="inter"]
+[ext_resource type="FontVariation" path="res://resources/fonts/roboto_mono_regular.tres" id="mono"]
 
 [resource]
 script = ExtResource("1")
+default_font = ExtResource("inter")
+KitJournal/fonts/normal_font = ExtResource("mono")
+KitReadout/fonts/font = ExtResource("mono")

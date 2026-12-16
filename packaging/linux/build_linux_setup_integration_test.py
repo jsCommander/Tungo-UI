@@ -1,6 +1,6 @@
 """Install and remove a real .run only inside disposable, unprivileged containers.
 
-Run from ui/: LINUX_SETUP=/absolute/path/TunGo-Setup.run python3 packaging/linux/build_linux_setup_integration_test.py
+Run from the repository root: LINUX_SETUP=/absolute/path/TunGo-Setup.run python3 packaging/linux/build_linux_setup_integration_test.py
 No host system directories, real profiles, display sockets or devices are mounted.
 """
 

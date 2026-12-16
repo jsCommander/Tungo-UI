@@ -156,7 +156,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
             path.chmod(mode)
     write_xml(config / "config.xml", "Installer", {
         "Name": "TunGo", "Version": version, "Title": "Установка TunGo",
-        "Publisher": "TunGo", "ProductUrl": "https://github.com/jsCommander/TunGo",
+        "Publisher": "TunGo", "ProductUrl": "https://github.com/jsCommander/Tungo-UI",
         "TargetDir": "/opt/TunGo", "AdminTargetDir": "/opt/TunGo",
         "InstallerWindowIcon": "tungo.png", "ControlScript": "controller.qs",
         "WizardStyle": "Modern", "StyleSheet": "style.qss",

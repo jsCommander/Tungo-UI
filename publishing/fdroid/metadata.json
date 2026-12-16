@@ -5,6 +5,6 @@
   "Categories": ["Connectivity", "Security"],
   "License": "AGPL-3.0-only",
   "AuthorName": "jscommander",
-  "SourceCode": "https://github.com/jsCommander/TunGo",
-  "IssueTracker": "https://github.com/jsCommander/TunGo/issues"
+  "SourceCode": "https://github.com/jsCommander/Tungo-UI",
+  "IssueTracker": "https://github.com/jsCommander/Tungo-UI/issues"
 }

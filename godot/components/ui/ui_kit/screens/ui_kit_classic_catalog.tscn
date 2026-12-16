@@ -95,7 +95,7 @@ accessibility_name = "Удалить"
 
 [node name="ExternalLink" parent="Scroll/Column/Buttons" instance=ExtResource("external_link")]
 layout_mode = 2
-url = "https://github.com/jsCommander/TunGo/tree/main/ui"
+url = "https://github.com/jsCommander/Tungo-UI"
 
 [node name="Navigation" type="HBoxContainer" parent="Scroll/Column"]
 layout_mode = 2

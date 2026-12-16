@@ -2,8 +2,7 @@
 
 ## Scope and Ownership
 
-- Paths below are relative to the application root (`ui/` in the combined
-  checkout, or the root of the future UI repository). Its Go module imports
+- Paths below are relative to the application repository root. Its Go module imports
   only `tungo/vpn`, never the VPN core's `internal` packages.
 - Keep the Godot project in `godot/`; `res://` resolves inside it. Godot-specific
   paths below are relative to that directory. The Go module lives at this root.

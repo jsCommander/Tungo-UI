@@ -391,7 +391,7 @@ url = "https://github.com/NLipatov/TunGo"
 [node name="Interface" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/About/Scroll/Column/Sources/Links" instance=ExtResource("external_link")]
 layout_mode = 2
 text = "Интерфейс"
-url = "https://github.com/jsCommander/TunGo/tree/main/ui"
+url = "https://github.com/jsCommander/Tungo-UI"
 
 [node name="Developers" type="VBoxContainer" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/About/Scroll/Column"]
 layout_mode = 2

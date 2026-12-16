@@ -36,6 +36,5 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-// Development checkout. In a separate app repository, point this replacement
-// at a TunGo source checkout, or replace it with a versioned core dependency.
-replace tungo => ../src
+// Use the fork's embedding API until the upstream core provides it.
+replace tungo => github.com/jsCommander/TunGo/src v0.0.0-20261209154023-2951b2f1fe17
