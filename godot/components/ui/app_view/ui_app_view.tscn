@@ -454,6 +454,7 @@ layout_mode = 2
 
 [node name="SoundRow" type="HBoxContainer" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/SoundPage"]
 layout_mode = 2
+size_flags_vertical = 0
 theme_override_constants/separation = 12
 
 [node name="SfxToggle" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/SoundPage/SoundRow" instance=ExtResource("switch")]
