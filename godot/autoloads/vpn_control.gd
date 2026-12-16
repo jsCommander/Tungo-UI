@@ -146,13 +146,13 @@ func _on_disconnection_requested() -> void:
 		_complete_operation(response)
 
 
-func _on_availability_check_requested() -> void:
+func _on_availability_check_requested(request_id: String) -> void:
 	if _api == null:
-		SB.availability_check_rejected.emit("Нет связи с локальной VPN-службой.", true)
+		SB.availability_check_rejected.emit(request_id, "Нет связи с локальной VPN-службой.")
 		return
-	var response: VpnApiClient.Response = await _api.check_availability()
+	var response: VpnApiClient.Response = await _api.check_availability(request_id)
 	if response.outcome != VpnApiClient.Outcome.OK:
-		SB.availability_check_rejected.emit(response.message, response.outcome == VpnApiClient.Outcome.NOT_SENT)
+		SB.availability_check_rejected.emit(request_id, response.message)
 
 
 func _on_profile_file_requested(path: String, profile_name: String) -> void:

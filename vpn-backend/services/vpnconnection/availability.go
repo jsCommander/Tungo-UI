@@ -35,20 +35,21 @@ type availabilityEndpoints struct {
 	vps, youtube, discord, lists string
 }
 
-func (s *VPNConnectionManager) RefreshAvailability() error {
+func (s *VPNConnectionManager) RefreshAvailability(requestID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.snapshot.State != models.Connected || s.refreshAvailability == nil {
 		return models.NewError("availability_unavailable", "Для проверки трафика подключите VPN.")
 	}
 	select {
-	case s.refreshAvailability <- struct{}{}:
+	case s.refreshAvailability <- requestID:
+		return nil
 	default:
+		return models.NewError("busy", "Проверка уже запланирована.")
 	}
-	return nil
 }
 
-func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn.Configuration, addresses []string, sessionID string, binder availabilitySocketBinder, refresh <-chan struct{}) {
+func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn.Configuration, addresses []string, sessionID string, binder availabilitySocketBinder, refresh <-chan string) {
 	endpoints := availabilityEndpoints{
 		youtube: youtubeDownloadURL,
 		discord: discordDownloadURL,
@@ -72,10 +73,11 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 		endpoints.lists = "https://cheburcheck.ru/api/v1/check?target=" + url.QueryEscape(host)
 	}
 	for {
+		var requestID string
 		select {
 		case <-ctx.Done():
 			return
-		case <-refresh:
+		case requestID = <-refresh:
 			if ctx.Err() != nil {
 				return
 			}
@@ -84,6 +86,7 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 		if client := availabilityClient(config, addresses, binder); client != nil {
 			report = checkAvailability(ctx, client, endpoints)
 		}
+		report.RequestID = requestID
 		report.ManualCheckedAt = time.Now().UTC().Format(time.RFC3339Nano)
 		if report.ListStatus == "" {
 			report.ListStatus = "unavailable"

@@ -57,12 +57,14 @@ func _run() -> void:
 			story.view.snapshot.stats.tx_bytes_per_second = 2048
 			story.view.snapshot.stats.rx_bytes = 1048576
 			story.view.snapshot.stats.tx_bytes = 1024
-			story.view.snapshot.availability = VpnAvailability.from_wire({
+			var download_report: Dictionary = {
+				"request_id": "previous-test",
 				"vps": {"state": "interrupted", "received_bytes": 16384, "expected_bytes": 65536},
 				"youtube": {"state": "ok", "received_bytes": 65536, "expected_bytes": 65536},
 				"discord": {"state": "ok", "received_bytes": 24565, "expected_bytes": 24565},
 				"list_status": "not_listed",
-			})
+			}
+			story.view.snapshot.availability = VpnAvailability.from_wire(download_report)
 			story.shell.present(story.view)
 			await story.frames()
 			tests.check(story.shell.home.power.text == "Отключить" and story.shell.home.connection_status.text == "Подключено", "A confirmed session offers Disconnect")
@@ -77,8 +79,12 @@ func _run() -> void:
 			tests.check(story.fits(story.shell.home.rx) and story.fits(story.shell.home.tx), "The traffic readout fits on a 320×480 phone without scrolling")
 			tests.check(story.fits(story.shell.home.session_tx) and story.shell.home.session_rx.global_position.y >= story.shell.home.tx.get_global_rect().end.y, "On narrow screens the totals are below the rates")
 			await story.capture("connected-small-phone")
-			var check_requests: Array[bool] = []
-			SB.availability_check_requested.connect(func() -> void: check_requests.append(true), CONNECT_ONE_SHOT)
+			var check_requests: Array[String] = []
+			var availability_listeners: Array[Dictionary] = []
+			availability_listeners.assign(SB.availability_check_requested.get_connections())
+			for listener: Dictionary in availability_listeners:
+				SB.availability_check_requested.disconnect(listener["callable"])
+			SB.availability_check_requested.connect(func(request_id: String) -> void: check_requests.append(request_id), CONNECT_ONE_SHOT)
 			await story.click(story.shell.home.check_connection)
 			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
 			var check: Button = dialog.get_node("%Check") as Button
@@ -87,24 +93,47 @@ func _run() -> void:
 			var discord: CheckValue = dialog.get_node("%Discord") as CheckValue
 			var lists: CheckValue = dialog.get_node("%Scanner") as CheckValue
 			var external: KitExternalLink = dialog.get_node("%BrowserCheck") as KitExternalLink
-			tests.check(check_requests.is_empty() and story.fits(check) and story.fits(vps.status) and story.fits(youtube.status) and story.fits(discord.status), "Opening diagnostics does not start a check and all downloads fit on a short phone")
-			tests.check(vps.result.text == "16 / 64 КиБ" and vps.status.text == "Обрыв" and youtube.result.text == "64 / 64 КиБ" and youtube.status.text == "Загружено", "Downloads show received and expected sizes with a separate status")
-			tests.check(vps.result.get_theme_color("font_color") == vps.result.get_theme_color("log_error", "AppDarkJournal") and vps.caption.get_theme_color("font_color") == vps.result.get_theme_color("font_color") and youtube.result.get_theme_color("font_color") == youtube.result.get_theme_color("log_core", "AppDarkJournal"), "The label and byte count share their outcome color")
+			tests.check(check_requests.is_empty() and story.fits(check) and story.fits(vps.result) and story.fits(youtube.result) and story.fits(discord.result), "Opening diagnostics does not start a check and all downloads fit on a short phone")
+			tests.check(check.text == "Запустить тесты" and vps.result.text == "Не проверено" and lists.result.text == "Не проверено", "Opening diagnostics hides the previous report")
 			tests.check(story.fits(external) and external.url == "https://cheburcheck.ru/check?target=example.invalid", "Cheburcheck opens the active profile host without its port")
 			tests.check(external.global_position.y >= check.get_global_rect().end.y and is_equal_approx(check.get_global_rect().get_center().x, external.get_global_rect().get_center().x), "Phone diagnostics stack and center both actions")
-			tests.check(lists.result.text.is_empty() and lists.status.text == "В списках не найден", "The list verdict appears in the status column without a byte count")
-			await story.capture("connection-check-phone")
+			await story.capture("connection-check-empty-phone")
 			var pending_colors: Array[Color] = []
 			vps.spinner.visibility_changed.connect(func() -> void:
 				if vps.spinner.is_visible_in_tree():
 					pending_colors.append(vps.caption.get_theme_color("font_color"))
 			)
 			await story.click(check)
-			tests.check(check_requests.size() == 1, "Pressing Check traffic starts diagnostics")
+			for listener: Dictionary in availability_listeners:
+				SB.availability_check_requested.connect(listener["callable"], listener["flags"])
+			tests.check(check_requests.size() == 1, "Pressing Start tests starts diagnostics")
 			tests.check(pending_colors.has(vps.caption.get_theme_color("log_warn", "AppDarkJournal")), "A running check turns its row yellow before any answer")
+			SB.vpn_state_changed.emit(story.view)
+			tests.check(vps.spinner.is_visible_in_tree(), "A report from a different request does not end the check")
+			download_report["request_id"] = check_requests.front() if not check_requests.is_empty() else ""
+			story.view.snapshot.availability = VpnAvailability.from_wire(download_report)
+			SB.vpn_state_changed.emit(story.view)
+			await story.frames()
+			tests.check(vps.result.text.replace("\u00a0", " ") == "Обрыв · 16 / 64 КиБ" and youtube.result.text.replace("\u00a0", " ") == "Загружено 64 / 64 КиБ", "The verdict and bytes appear together after the check")
+			tests.check(vps.result.get_theme_color("font_color") == vps.result.get_theme_color("log_error", "AppDarkJournal") and vps.caption.get_theme_color("font_color") == vps.result.get_theme_color("font_color") and youtube.result.get_theme_color("font_color") == youtube.result.get_theme_color("log_core", "AppDarkJournal"), "The label and result share their outcome color")
+			tests.check(lists.result.text == "В списках не найден" and story.fits(external), "The finished results and both actions fit on the phone")
+			await story.capture("connection-check-phone")
+			story.resize(Vector2i(1040, 700))
+			await story.frames()
+			tests.check(vps.result.global_position.x >= vps.caption.get_global_rect().end.x and is_equal_approx(vps.result.get_global_rect().get_center().y, vps.caption.get_global_rect().get_center().y), "Desktop keeps the name and completed result on one line")
+			tests.check(is_equal_approx(vps.result.global_position.x, youtube.result.global_position.x) and is_equal_approx(vps.result.global_position.x, lists.result.global_position.x), "Desktop aligns all results in one column")
+			var action_bounds: Rect2 = check.get_global_rect().merge(external.get_global_rect())
+			tests.check(external.global_position.x >= check.get_global_rect().end.x and is_equal_approx(check.global_position.y, external.global_position.y) and absf(action_bounds.get_center().x - get_viewport().get_visible_rect().get_center().x) <= 1.0, "Desktop diagnostics center both actions on one row")
+			await story.capture("connection-check-desktop")
 			await story.key(KEY_ESCAPE)
 			tests.check(not story.shell.dialog_manager.is_open, "Escape closes the connection check")
-			story.resize(Vector2i(1040, 700))
+			await story.click(story.shell.home.check_connection)
+			dialog = story.shell.dialog_manager.current_dialog
+			vps = dialog.get_node("%VPS") as CheckValue
+			SB.vpn_state_changed.emit(story.view)
+			tests.check(vps.result.text == "Не проверено", "Reopening diagnostics starts empty even when the backend still reports the previous result")
+			await story.capture("connection-check-empty-desktop")
+			await story.key(KEY_ESCAPE)
 			await story.frames()
 			var home: KitHome = story.shell.home
 			var profile_edges: Rect2 = home.profile_row.get_global_rect()
@@ -127,24 +156,6 @@ func _run() -> void:
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.shell.present(story.view)
 			await story.frames()
-			await story.click(home.check_connection)
-			dialog = story.shell.dialog_manager.current_dialog
-			check = dialog.get_node("%Check") as Button
-			external = dialog.get_node("%BrowserCheck") as KitExternalLink
-			vps = dialog.get_node("%VPS") as CheckValue
-			youtube = dialog.get_node("%YouTube") as CheckValue
-			lists = dialog.get_node("%Scanner") as CheckValue
-			story.resize(Vector2i(320, 480))
-			await story.frames()
-			tests.check(story.fits(external) and vps.status.global_position.y >= vps.result.get_global_rect().end.y, "An open dialog stacks the bytes and status at phone width")
-			story.resize(Vector2i(1040, 700))
-			await story.frames()
-			tests.check(vps.status.global_position.x >= vps.caption.get_global_rect().end.x and vps.result.global_position.x >= vps.status.get_global_rect().end.x and is_equal_approx(vps.result.get_global_rect().get_center().y, vps.caption.get_global_rect().get_center().y), "Desktop shows the name, verdict and byte count in that order on one line")
-			tests.check(is_equal_approx(vps.caption.global_position.x, youtube.caption.global_position.x) and is_equal_approx(vps.result.global_position.x, youtube.result.global_position.x) and is_equal_approx(vps.status.global_position.x, youtube.status.global_position.x) and is_equal_approx(vps.status.global_position.x, lists.status.global_position.x) and vps.result.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT and vps.status.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "Desktop left-aligns the names, byte counts and verdicts across rows")
-			var action_bounds: Rect2 = check.get_global_rect().merge(external.get_global_rect())
-			tests.check(external.global_position.x >= check.get_global_rect().end.x and is_equal_approx(check.global_position.y, external.global_position.y) and absf(action_bounds.get_center().x - get_viewport().get_visible_rect().get_center().x) <= 1.0, "Desktop diagnostics center both actions on one row")
-			await story.capture("connection-check-desktop")
-			await story.key(KEY_ESCAPE)
 			story.resize(Vector2i(390, 844))
 			await story.frames()
 			await story.click(story.shell.home.power)

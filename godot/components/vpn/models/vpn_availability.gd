@@ -15,7 +15,7 @@ class Download:
 var vps: Download
 var youtube: Download
 var discord: Download
-var manual_checked_at: String
+var request_id: String
 var list_status: String
 
 # --- Public ---
@@ -25,6 +25,6 @@ static func from_wire(data: Dictionary) -> VpnAvailability:
 	result.vps = Download.new(data.get("vps", {}))
 	result.youtube = Download.new(data.get("youtube", {}))
 	result.discord = Download.new(data.get("discord", {}))
-	result.manual_checked_at = data.get("manual_checked_at", "")
+	result.request_id = data.get("request_id", "")
 	result.list_status = data.get("list_status", "")
 	return result

@@ -92,8 +92,8 @@ func disconnect_profile() -> Response:
 	return await _request(HTTPClient.METHOD_POST, "/disconnect")
 
 
-func check_availability() -> Response:
-	return await _request(HTTPClient.METHOD_POST, "/availability/check")
+func check_availability(request_id: String) -> Response:
+	return await _request(HTTPClient.METHOD_POST, "/availability/check?request_id=" + request_id.uri_encode())
 
 
 func save_settings(settings: ApplicationSettings) -> Response:

@@ -18,6 +18,7 @@ type Arguments struct {
 	Query        models.JournalQuery        `json:"query"`
 	Settings     *models.AppSettings        `json:"settings"`
 	Limit        int                        `json:"limit"`
+	RequestID    string                     `json:"request_id"`
 }
 
 type Result struct {
@@ -98,7 +99,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		}
 		c.connection.Disconnect()
 	case "refresh_availability":
-		err = c.connection.RefreshAvailability()
+		err = c.connection.RefreshAvailability(args.RequestID)
 		result.Status = "accepted"
 	case "clear_journal":
 		err = c.journal.Clear()

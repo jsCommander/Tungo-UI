@@ -42,6 +42,7 @@ type VPNAvailability struct {
 	YouTube         VPNTransferProbe `json:"youtube"`
 	Discord         VPNTransferProbe `json:"discord"`
 	ManualCheckedAt string           `json:"manual_checked_at,omitempty"`
+	RequestID       string           `json:"request_id,omitempty"`
 	ListStatus      string           `json:"list_status,omitempty"`
 }
 

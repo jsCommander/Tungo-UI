@@ -29,32 +29,13 @@ static func action_text(snapshot: ConnectionSnapshot, has_profiles: bool) -> Str
 	return "Отменить" if snapshot.is_active() else "Подключить"
 
 
-static func diagnostic_connection(view: VpnView) -> String:
-	if not view.synchronized:
-		return "Нет данных"
-	return status(view)
-
-
-static func transfer_progress(probe: VpnAvailability.Download) -> String:
-	if probe.expected_bytes <= 0:
-		return "%s / —" % VpnFormat.bytes(probe.received_bytes)
-	if probe.expected_bytes < 1024:
-		return "%d / %d Б" % [probe.received_bytes, probe.expected_bytes]
-	return "%s / %s КиБ" % [_kib(probe.received_bytes), _kib(probe.expected_bytes)]
-
-
-static func transfer_status(probe: VpnAvailability.Download) -> String:
-	match probe.state:
-		"ok":
-			return "Загружено"
-		"interrupted":
-			return "Обрыв"
-		"timeout", "unreachable":
-			return "Нет ответа"
-		"unexpected_response":
-			return "Неожиданный ответ"
-		_:
-			return "Недоступно"
+static func download_result(probe: VpnAvailability.Download) -> String:
+	if probe.state == "ok":
+		return "Загружено %s" % _transfer_volume(probe)
+	var verdict: String = _transfer_status(probe)
+	if probe.received_bytes > 0 or probe.expected_bytes > 0:
+		return "%s · %s" % [verdict, _transfer_volume(probe)]
+	return verdict
 
 
 static func profile_signature(view: VpnView, selected_id: String) -> String:
@@ -64,6 +45,26 @@ static func profile_signature(view: VpnView, selected_id: String) -> String:
 	return JSON.stringify(fields)
 
 # --- Private ---
+
+static func _transfer_volume(probe: VpnAvailability.Download) -> String:
+	if probe.expected_bytes <= 0:
+		return VpnFormat.bytes(probe.received_bytes).replace(" ", "\u00a0")
+	if probe.expected_bytes < 1024:
+		return "%d\u00a0/\u00a0%d\u00a0Б" % [probe.received_bytes, probe.expected_bytes]
+	return "%s\u00a0/\u00a0%s\u00a0КиБ" % [_kib(probe.received_bytes), _kib(probe.expected_bytes)]
+
+
+static func _transfer_status(probe: VpnAvailability.Download) -> String:
+	match probe.state:
+		"interrupted":
+			return "Обрыв"
+		"timeout", "unreachable":
+			return "Нет ответа"
+		"unexpected_response":
+			return "Неожиданный ответ"
+		_:
+			return "Недоступно"
+
 
 static func _kib(bytes: int) -> String:
 	return String.num(bytes / 1024.0, 0 if bytes % 1024 == 0 else 1)
