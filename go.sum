@@ -18,8 +18,8 @@ github.com/jinzhu/inflection v1.0.0 h1:K317FqzuhWc8YvSVlFMCCUb36O/S9MCKRDI7QkRKD
 github.com/jinzhu/inflection v1.0.0/go.mod h1:h+uFLlag+Qp1Va5pdKtLDYj+kHp5pxUVkryuEj+Srlc=
 github.com/jinzhu/now v1.1.5 h1:/o9tlHleP7gOFmsnYNz3RGnqzefHA47wQpKrrdTIwXQ=
 github.com/jinzhu/now v1.1.5/go.mod h1:d3SSVoowX0Lcu0IBviAWJpolVfI5UJVZZ7cO71lE/z8=
-github.com/jsCommander/TunGo/src v0.0.0-20261209154023-2951b2f1fe17 h1:1hGysE1VlO9AcykZAQmOUTSxIjSNtD4/k69zNqe6Bds=
-github.com/jsCommander/TunGo/src v0.0.0-20261209154023-2951b2f1fe17/go.mod h1:LGGXt3StLCGidWQtMgpZs0ZkGHxJf5vdO0W4YEXNO9Y=
+github.com/jsCommander/TunGo/src v0.0.0-20261217085224-a447745c1b6b h1:gqvg8dMLELkoL8wCH3q9g5bAGhtRH/UNgeW1Hew0ZOs=
+github.com/jsCommander/TunGo/src v0.0.0-20261217085224-a447745c1b6b/go.mod h1:YCOzF4uUr+XcC6T72UPDVPFbUceO7NIhw1MZRLit8QM=
 github.com/klauspost/compress v1.20.1 h1:T7kKElXUMXrUJ2E9QhQhxFtcK5rPyLdsGZvdbLMPdiQ=
 github.com/klauspost/compress v1.20.1/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/kr/pretty v0.2.1 h1:Fmg33tUaq4/8ym9TJN1x7sLJnHVwhP33CNkpYV/7rwI=
