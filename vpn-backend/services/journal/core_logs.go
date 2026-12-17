@@ -203,6 +203,14 @@ func coreErrorKind(err error) string {
 	if errors.As(err, &network) && network.Timeout() {
 		return "network timeout"
 	}
+	// The embedded core does not expose these session errors as public types.
+	// Match complete literals and emit only fixed descriptions.
+	switch err.Error() {
+	case "resume detected":
+		return "system resume inferred from a clock gap"
+	case "server unreachable (no data for 15s)":
+		return "UDP liveness timeout: no authenticated packets from the server for 15s"
+	}
 	// The concrete error type is useful for diagnosis but contains no payload.
 	return fmt.Sprintf("%T (details redacted)", err)
 }

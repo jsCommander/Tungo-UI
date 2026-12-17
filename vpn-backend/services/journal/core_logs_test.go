@@ -80,3 +80,24 @@ func TestCoreJournalShowsConnectionStageWithoutSensitiveErrorPayloads(t *testing
 		})
 	}
 }
+
+func TestCoreJournalDistinguishesResumeFromUDPLivenessTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		message string
+		want    string
+	}{
+		{"resume detected", "system resume inferred from a clock gap"},
+		{"server unreachable (no data for 15s)", "UDP liveness timeout: no authenticated packets from the server for 15s"},
+		{"resume detected: private payload", "*errors.errorString (details redacted)"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			var entries []models.JournalEntry
+			logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { entries = append(entries, entry) }))
+			logger.Warn("session error, reconnecting", "err", errors.New(tc.message))
+			want := "session error, reconnecting · error=" + tc.want
+			if len(entries) != 1 || entries[0].Message != want {
+				t.Fatalf("journal = %+v, want %q", entries, want)
+			}
+		})
+	}
+}

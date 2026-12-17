@@ -331,7 +331,7 @@ func stateMessage(state models.VPNConnectionState) string {
 	case models.Connected:
 		return "VPN connected"
 	case models.Reconnecting:
-		return "Connection lost; reconnecting"
+		return "VPN tunnel reconnecting"
 	default:
 		return "Connecting"
 	}
