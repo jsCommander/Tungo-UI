@@ -6,25 +6,44 @@ import java.io.OutputStream
 
 /** A successful return means both close and a complete UTF-8 read-back succeeded. */
 internal object LogDocumentWriter {
+    enum class Stage(val diagnostic: String) {
+        OPEN_OUTPUT("journal_export_open_output_failed"),
+        WRITE("journal_export_write_failed"),
+        CLOSE_OUTPUT("journal_export_close_failed"),
+        OPEN_INPUT("journal_export_open_input_failed"),
+        VERIFY("journal_export_verify_failed")
+    }
+
+    class Failure(val stage: Stage, cause: Exception) : IOException(cause)
+
     fun write(bytes: ByteArray, openOutput: () -> OutputStream?, openInput: () -> InputStream?) {
         require(bytes.isNotEmpty()) { "Empty journal" }
-        (openOutput() ?: throw IOException("No output stream")).use { output ->
-            output.write(bytes)
-            output.flush()
-        }
-        (openInput() ?: throw IOException("No input stream")).use { input ->
-            val buffer = ByteArray(8192)
-            var offset = 0
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (count == 0 || count > bytes.size - offset) throw IOException("Invalid journal length")
-                for (index in 0 until count) {
-                    if (buffer[index] != bytes[offset + index]) throw IOException("Journal verification failed")
-                }
-                offset += count
+        var stage = Stage.OPEN_OUTPUT
+        try {
+            (openOutput() ?: throw IOException("No output stream")).use { output ->
+                stage = Stage.WRITE
+                output.write(bytes)
+                output.flush()
+                stage = Stage.CLOSE_OUTPUT
             }
-            if (offset != bytes.size) throw IOException("Incomplete journal")
+            stage = Stage.OPEN_INPUT
+            (openInput() ?: throw IOException("No input stream")).use { input ->
+                stage = Stage.VERIFY
+                val buffer = ByteArray(8192)
+                var offset = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count == 0 || count > bytes.size - offset) throw IOException("Invalid journal length")
+                    for (index in 0 until count) {
+                        if (buffer[index] != bytes[offset + index]) throw IOException("Journal verification failed")
+                    }
+                    offset += count
+                }
+                if (offset != bytes.size) throw IOException("Incomplete journal")
+            }
+        } catch (error: Exception) {
+            throw Failure(stage, error)
         }
     }
 }

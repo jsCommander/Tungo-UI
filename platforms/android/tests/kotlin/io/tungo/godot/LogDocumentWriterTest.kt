@@ -29,15 +29,22 @@ class LogDocumentWriterTest {
     }
 
     @Test fun rejectsMissingProviderStreams() {
-        assertThrows(IOException::class.java) { LogDocumentWriter.write(bytes, { null }, { null }) }
-        assertThrows(IOException::class.java) { LogDocumentWriter.write(bytes, { ByteArrayOutputStream() }, { null }) }
+        val outputFailure = assertThrows(LogDocumentWriter.Failure::class.java) {
+            LogDocumentWriter.write(bytes, { null }, { null })
+        }
+        assertEquals(LogDocumentWriter.Stage.OPEN_OUTPUT, outputFailure.stage)
+        val inputFailure = assertThrows(LogDocumentWriter.Failure::class.java) {
+            LogDocumentWriter.write(bytes, { ByteArrayOutputStream() }, { null })
+        }
+        assertEquals(LogDocumentWriter.Stage.OPEN_INPUT, inputFailure.stage)
     }
 
     @Test fun rejectsZeroTruncatedChangedAndExtraContent() {
         for (saved in listOf(byteArrayOf(), bytes.copyOf(bytes.size - 1), bytes.copyOf().apply { this[0] = 0 }, bytes + byteArrayOf(0))) {
-            assertThrows(IOException::class.java) {
+            val failure = assertThrows(LogDocumentWriter.Failure::class.java) {
                 LogDocumentWriter.write(bytes, { ByteArrayOutputStream() }, { ByteArrayInputStream(saved) })
             }
+            assertEquals(LogDocumentWriter.Stage.VERIFY, failure.stage)
         }
     }
 
@@ -49,9 +56,10 @@ class LogDocumentWriterTest {
                 override fun flush() { if (stage == "flush") throw IOException("Flush failed") }
                 override fun close() { closed = true; if (stage == "close") throw IOException("Close failed") }
             }
-            assertThrows(IOException::class.java) {
+            val failure = assertThrows(LogDocumentWriter.Failure::class.java) {
                 LogDocumentWriter.write(bytes, { output }, { fail("Must not verify a failed write"); null })
             }
+            assertEquals(if (stage == "close") LogDocumentWriter.Stage.CLOSE_OUTPUT else LogDocumentWriter.Stage.WRITE, failure.stage)
             assertTrue(closed)
         }
     }

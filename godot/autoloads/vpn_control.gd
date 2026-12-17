@@ -3,6 +3,17 @@ extends Node
 # --- Constants ---
 
 const RECOVERY_MS: int = 5000
+const JOURNAL_SAVE_DIAGNOSTICS: Dictionary[String, String] = {
+	"journal_export_unavailable": "VPN service unavailable for journal export",
+	"journal_export_picker_failed": "Could not open or complete the Android document picker",
+	"journal_export_no_document": "The Android document picker returned no destination",
+	"journal_export_access_denied": "Android denied access to the selected journal document",
+	"journal_export_open_output_failed": "Could not open the Android journal document for writing",
+	"journal_export_write_failed": "Could not write or flush the Android journal document",
+	"journal_export_close_failed": "Could not close the Android journal document after writing",
+	"journal_export_open_input_failed": "Could not reopen the Android journal document to verify the export",
+	"journal_export_verify_failed": "Could not verify the saved Android journal document",
+}
 
 # --- State ---
 
@@ -242,9 +253,15 @@ func _on_journal_clear_requested() -> void:
 
 func _on_journal_save_requested(content: String, filename: String) -> void:
 	if _api == null:
-		SB.journal_save_finished.emit("Не удалось открыть сохранение логов.", Constants.AlertKind.ERROR)
+		_on_journal_save_finished("Не удалось открыть сохранение логов.", Constants.AlertKind.ERROR, "journal_export_unavailable")
 	else:
 		_host.save_journal(content, filename)
+
+
+func _on_journal_save_finished(message: String, kind: Constants.AlertKind, diagnostic: String) -> void:
+	if JOURNAL_SAVE_DIAGNOSTICS.has(diagnostic):
+		_record_diagnostic(diagnostic, "WARN", "JOURNAL", JOURNAL_SAVE_DIAGNOSTICS[diagnostic])
+	SB.journal_save_finished.emit(message, kind)
 
 
 func _on_journal_requested(query: JournalQuery) -> void:
@@ -265,6 +282,7 @@ func _on_journal_requested(query: JournalQuery) -> void:
 
 func _on_journal_export_requested(period: Constants.JournalExportPeriod) -> void:
 	if _api == null or not _view.synchronized or _stopping:
+		_record_diagnostic("journal_export_unavailable", "WARN", "JOURNAL", JOURNAL_SAVE_DIAGNOSTICS["journal_export_unavailable"])
 		SB.journal_export_ready.emit("", "Логи VPN-службы недоступны.")
 		return
 	var response: VpnApiClient.Response = await _api.export_journal(period)
@@ -274,6 +292,7 @@ func _on_journal_export_requested(period: Constants.JournalExportPeriod) -> void
 		VpnApiClient.Outcome.CANCELLED:
 			SB.journal_export_ready.emit("", "Экспорт логов отменён.")
 		_:
+			_record_diagnostic("journal_export_read_failed", "WARN", "JOURNAL", "Could not read the journal export from the VPN service")
 			var message: String = "Не удалось выгрузить логи VPN." if response.outcome == VpnApiClient.Outcome.UNKNOWN else response.message
 			SB.journal_export_ready.emit("", message)
 			_refresh_on_unknown(response)
@@ -298,7 +317,7 @@ func start_backend(executable: String, fixture_directory: String = "", test_rout
 	add_child(_api)
 	_host.configure(executable, fixture_directory, test_routing)
 	_host.permission_result.connect(_on_permission_result)
-	_host.journal_save_finished.connect(SB.journal_save_finished.emit)
+	_host.journal_save_finished.connect(_on_journal_save_finished)
 	_started = true
 	_begin_recovery()
 	_probe()

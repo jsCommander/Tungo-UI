@@ -64,7 +64,7 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	event := models.ClientEvent{ID: "ui-1", Code: "app_opened"}
+	event := models.ClientEvent{ID: "ui-1", Code: "journal_export_open_output_failed"}
 	for range 2 {
 		if err := logs.RecordClientEvent(event); err != nil {
 			t.Fatal(err)
@@ -90,6 +90,10 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	entries, _, _ = restored.Snapshot()
 	if len(entries) != 1 || entries[0].ClientID != "ui-1" {
 		t.Fatal("UI event lost on restart")
+	}
+	if entry := entries[0]; entry.Level != "warn" || entry.Component != "JOURNAL" ||
+		entry.Message != "Could not open the Android journal document for writing" {
+		t.Fatal("journal export failure lost its safe diagnostic")
 	}
 	raw, _ := json.Marshal(entries)
 	if strings.Contains(string(raw), "private-config") {
