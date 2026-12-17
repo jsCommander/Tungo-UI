@@ -1,26 +1,44 @@
-# Графическое приложение TunGo
+# TunGo UI
 
-Приложение для Windows, macOS, Linux и Android: интерфейс Godot и Go-backend.
-VPN-ядро подключается через API `tungo/vpn`. Go автоматически скачивает
-закреплённую в `go.mod` ревизию [форка TunGo](https://github.com/jsCommander/TunGo).
+Всем привет! Тут лежит UI для VPN [TunGo](https://github.com/NLipatov/TunGo). Добавляешь свой профиль, жмёшь «Подключить» и всё. Ну и лягушка тут есть.
 
-## Сборка
+## Что умеет
 
-Команды запускаются из корня этого репозитория с Go 1.27.3, Python 3 и Godot.
-Для сборки установщиков нужны экспортные шаблоны той же версии Godot и
-инструменты целевой платформы. Параметры каждого скрипта доступны через `--help`.
+- Можно добавить профиль из файла, из буфера или руками. Если профилей несколько, между ними можно переключаться.
+- Видно скорость и сколько трафика прошло. Есть диагностика и логи, которые можно сохранить.
+- На Android можно пустить российские приложения мимо VPN. Обход для российских IP можно включить отдельно.
+- Есть светлая и тёмная темы, настройка масштаба, русский и английский.
 
-- `python3 packaging/build_desktop.py` — Go-бэкенд и процесс туннеля для текущей ОС.
-- `python3 packaging/macos/build_macos.py` — приложение и образ macOS.
-- `python3 packaging/linux/build_linux.py` — приложение для Linux.
-- `python3 packaging/android/build_android.py --go "$(command -v go)" --output releases/android` — тестовый APK для Android.
-- `python3 publishing/github_releases/publish.py --help` — сборка Linux `.run`, macOS Universal ZIP и подписанного Android APK с загрузкой в черновик GitHub Releases.
+## Скриншоты
 
-Проект для редактора Godot: `godot/project.godot`.
+### Десктопная версия
 
-## Документация
+<a href="docs/screenshots/desktop.png"><img src="docs/screenshots/desktop.png" alt="TunGo на компьютере: активное подключение и статистика" width="720"></a>
 
-- [Архитектура](docs/ARCHITECTURE.ru.md)
-- [Бизнес-термины](docs/BUSINESS_ENTITIES.ru.md)
+<details>
+<summary>Как выглядит диагностика</summary>
 
-Документация приложения находится в `docs/`.
+<img src="docs/screenshots/diagnostics.png" alt="Окно диагностики TunGo с результатами проверок" width="560">
+
+</details>
+
+### Мобильная версия
+
+<a href="docs/screenshots/mobile.png"><img src="docs/screenshots/mobile.png" alt="Главный экран TunGo в мобильной компоновке" width="300"></a>
+
+Профиль на скринах тестовый.
+
+## Как скачать
+
+Вот [свежий релиз на GitHub](https://github.com/jsCommander/Tungo-UI/releases/latest). Оттуда качаешь файл под свою систему:
+
+- **Linux x86-64:** скачиваешь `.run` и запускаешь `sh ./TunGo-Setup-*.run`. Откроется установщик.
+- **macOS (Intel и Apple Silicon):** распаковываешь `.zip` и переносишь `TunGo.app` в «Программы».
+- **Android ARM64:** скачиваешь и ставишь `.apk`.
+- **Windows:** готовой сборки пока нет.
+
+## Стек и детали
+
+UI на Godot 4 и GDScript, бэкенд на Go, VPN работает на [ядре TunGo](https://github.com/jsCommander/TunGo). Если хочется открыть проект в Godot, вот [`godot/project.godot`](godot/project.godot).
+
+Как всё устроено и как это собрать, написано в [документе про архитектуру](docs/ARCHITECTURE.ru.md).

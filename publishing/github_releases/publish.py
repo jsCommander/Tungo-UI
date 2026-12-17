@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build TunGo packages and upload them to a draft GitHub Release in jsCommander/Tungo-UI."""
+"""Build TunGo packages and publish them as the latest GitHub Release in jsCommander/Tungo-UI."""
 
 from __future__ import annotations
 
@@ -128,7 +128,7 @@ def main() -> None:
     output.mkdir(parents=True)
     artifacts = build_release(options, version[1], output)
     if not options.build_only:
-        run(gh, "release", "create", tag, "--repo", REPOSITORY, "--verify-tag", "--draft",
+        run(gh, "release", "create", tag, "--repo", REPOSITORY, "--verify-tag", "--latest",
             "--title", f"TunGo {version[1]}", "--generate-notes", *(str(path) for path in artifacts))
     print(f"Release files: {output}")
 
