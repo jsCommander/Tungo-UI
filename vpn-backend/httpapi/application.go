@@ -84,7 +84,7 @@ func (c *Application) viewLocked() models.AppView {
 	snapshot.Error = nil
 	connection.VPNConnectionSnapshot = snapshot
 	return models.AppView{
-		Version: "0.3.20", Profiles: c.profiles.List(), Snapshot: connection,
+		Version: "0.3.21", Profiles: c.profiles.List(), Snapshot: connection,
 		JournalRevision: revision, JournalReset: reset, JournalError: journalError,
 		Routing: c.connection.RoutingView(), Settings: c.settings.Snapshot(),
 	}
