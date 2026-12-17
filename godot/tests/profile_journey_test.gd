@@ -12,6 +12,7 @@ const PROFILE: Script = preload("res://tests/fixtures/native_profile.gd")
 # --- State ---
 
 var _directory: String = ""
+var _export_filename: String = ""
 var _started: bool = false
 var _received: bool = false
 var _stopped: bool = false
@@ -100,10 +101,8 @@ func _run() -> void:
 			story.resize(Vector2i(1280, 800))
 			await story.frames()
 			await story.scroll_to_top(story.shell.log_scroll)
-			var export_path: String = _directory.path_join("exported-journal.log")
 			story.shell.export_dialog.use_native_dialog = false
 			story.shell.export_dialog.current_dir = _directory
-			story.shell.export_dialog.current_file = "exported-journal.log"
 			await story.type_text(story.shell.log_search, "no matches in this view")
 			tests.check(story.shell.log_text.get_parsed_text().is_empty() and not story.shell.log_export.disabled, "Export stays available when the view filters hide all records")
 			await story.click(story.shell.log_export)
@@ -124,6 +123,9 @@ func _run() -> void:
 			await story.click(dialog.get_node("%Download") as Button)
 			if not await story.until(func() -> bool: return story.shell.export_dialog.visible, "The journal export is loaded from the backend"):
 				return
+			_export_filename = "tungo-%s-%s.log" % [Constants.VERSION, Time.get_date_string_from_system()]
+			tests.check(story.shell.export_dialog.current_file == _export_filename, "The default export name includes the app version and local date")
+			var export_path: String = _directory.path_join(_export_filename)
 			await story.key(KEY_ENTER, story.shell.export_dialog)
 			var exported: String = FileAccess.get_file_as_string(export_path)
 			tests.check(exported.contains("[DEBUG] [HTTP ·") and exported.contains("Тестовый профиль") and story.shell.alert.message_label.text == "Логи сохранены.", "Download includes the full run independently of search and confirms the save")
@@ -180,7 +182,10 @@ func _cleanup() -> void:
 	await story.cleanup()
 	if not _directory.is_empty():
 		await story.until(func() -> bool: return not FileAccess.file_exists(_directory.path_join("runtime/tungo-instance-lock.json")), "The fixture's runtime endpoint is released")
-		for path: String in ["exported-journal.log", "data/tungo.db", "data/tungo.db-journal", "runtime/control.lock", "data", "runtime", ""]:
+		var paths: Array[String] = ["data/tungo.db", "data/tungo.db-journal", "runtime/control.lock", "data", "runtime", ""]
+		if not _export_filename.is_empty():
+			paths.push_front(_export_filename)
+		for path: String in paths:
 			var target: String = _directory.path_join(path)
 			if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
 				var result: Error = DirAccess.remove_absolute(target)

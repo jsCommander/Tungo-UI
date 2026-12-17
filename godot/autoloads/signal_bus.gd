@@ -64,7 +64,7 @@ signal journal_export_requested(period: Constants.JournalExportPeriod)
 ## Служба вернула текст экспорта или сообщение об ошибке.
 signal journal_export_ready(content: String, message: String)
 ## Сохранить уже полученный текст через системный диалог Android.
-signal journal_save_requested(content: String)
+signal journal_save_requested(content: String, filename: String)
 ## Результат сохранения файла через Android.
 signal journal_save_finished(message: String, kind: Constants.AlertKind)
 

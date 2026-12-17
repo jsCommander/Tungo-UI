@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -14,6 +15,7 @@ internal class VpnNotification(private val context: Context) {
         const val ID = 17
         const val CHANNEL = "vpn"
         const val ACTION_DISCONNECT = "io.tungo.vpn.DISCONNECT"
+        const val ACTIVITY = "com.godot.game.GodotApp"
     }
 
     fun createChannel() {
@@ -40,7 +42,11 @@ internal class VpnNotification(private val context: Context) {
         val disconnect = PendingIntent.getService(context, 1,
             Intent(context, TunGoVpnService::class.java).setAction(ACTION_DISCONNECT),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val open = PendingIntent.getActivity(context, 0, VpnLauncherIcon.openIntent(context),
+        val openApp = Intent(Intent.ACTION_MAIN)
+            .setComponent(ComponentName(context.packageName, ACTIVITY))
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        val open = PendingIntent.getActivity(context, 0, openApp,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = Notification.Builder(context, CHANNEL)
             .setContentTitle(context.getString(R.string.vpn_title))

@@ -94,10 +94,10 @@ func request_apps() -> void:
 		apps_received.emit([], "Выбор приложений доступен только на Android.")
 
 
-func save_journal(content: String) -> void:
+func save_journal(content: String, filename: String) -> void:
 	if _android != null:
 		# Keep the native plugin method name at the Android boundary.
-		_android.call("export_logs", content)
+		_android.call("export_logs", content, filename)
 	else:
 		journal_save_finished.emit("Системное сохранение журнала недоступно.", Constants.AlertKind.ERROR)
 

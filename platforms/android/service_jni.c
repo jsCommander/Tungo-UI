@@ -1,10 +1,13 @@
 #include <jni.h>
+#include <pthread.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include "_cgo_export.h"
 
 static JavaVM *vm;
 static jobject service;
-static jmethodID open_tun,protect_socket,bind_availability_socket,foreground,state_changed;
+static pthread_mutex_t service_lock = PTHREAD_MUTEX_INITIALIZER;
+static jmethodID open_tun,protect_socket,availability_network,foreground,state_changed;
 
 static JNIEnv *environment(int *attached){
     JNIEnv *env=NULL;*attached=0;
@@ -15,18 +18,28 @@ static JNIEnv *environment(int *attached){
 }
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *machine,void *reserved){(void)reserved;vm=machine;return JNI_VERSION_1_6;}
 JNIEXPORT jboolean JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeStart(JNIEnv *env,jobject self,jstring root){
+    pthread_mutex_lock(&service_lock);
     if(!service){
         service=(*env)->NewGlobalRef(env,self);jclass cls=(*env)->GetObjectClass(env,self);
         open_tun=(*env)->GetMethodID(env,cls,"openTun","(Ljava/lang/String;)I");
         protect_socket=(*env)->GetMethodID(env,cls,"protectSocket","(I)Z");
-        bind_availability_socket=(*env)->GetMethodID(env,cls,"bindAvailabilitySocket","(ILjava/lang/String;)Z");
+        availability_network=(*env)->GetMethodID(env,cls,"availabilityNetworkHandle","(Ljava/lang/String;)J");
         foreground=(*env)->GetMethodID(env,cls,"setActive","(Z)V");
         state_changed=(*env)->GetMethodID(env,cls,"setState","(Ljava/lang/String;)V");(*env)->DeleteLocalRef(env,cls);
     }
+    pthread_mutex_unlock(&service_lock);
     const char *path=(*env)->GetStringUTFChars(env,root,NULL);
-    int ok=TungoAndroidStart((char *)path);(*env)->ReleaseStringUTFChars(env,root,path);return ok?JNI_TRUE:JNI_FALSE;
+    int ok=path?TungoAndroidStart((char *)path):0;
+    if(path)(*env)->ReleaseStringUTFChars(env,root,path);
+    return ok?JNI_TRUE:JNI_FALSE;
 }
-JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeStop(JNIEnv *env,jobject self){(void)self;TungoAndroidStop();if(service){(*env)->DeleteGlobalRef(env,service);service=NULL;}}
+JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeStop(JNIEnv *env,jobject self){
+    (void)self;
+    TungoAndroidStop();
+    pthread_mutex_lock(&service_lock);
+    if(service){(*env)->DeleteGlobalRef(env,service);service=NULL;}
+    pthread_mutex_unlock(&service_lock);
+}
 JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeDisconnect(JNIEnv *env,jobject self){(void)env;(void)self;TungoAndroidDisconnect();}
 int platform_open_tun(const char *configuration){
     int attached;JNIEnv *env=environment(&attached);if(!env)return -1;
@@ -40,16 +53,23 @@ int platform_protect(int fd){
     if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);ok=0;}
     if(attached)(*vm)->DetachCurrentThread(vm);return ok;
 }
-int platform_bind_availability(int fd, const char *source){
+uint64_t platform_availability_network(const char *source){
     int attached;JNIEnv *env=environment(&attached);if(!env)return 0;
-    jstring address=(*env)->NewStringUTF(env,source);
-    int ok=0;
-    if(address){
-        ok=(*env)->CallBooleanMethod(env,service,bind_availability_socket,fd,address);
-        (*env)->DeleteLocalRef(env,address);
+    pthread_mutex_lock(&service_lock);
+    jobject current=service?(*env)->NewLocalRef(env,service):NULL;
+    pthread_mutex_unlock(&service_lock);
+    jlong network=0;
+    if(current){
+        jstring address=(*env)->NewStringUTF(env,source);
+        if(address){
+            network=(*env)->CallLongMethod(env,current,availability_network,address);
+            (*env)->DeleteLocalRef(env,address);
+        }
+        (*env)->DeleteLocalRef(env,current);
     }
-    if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);ok=0;}
-    if(attached)(*vm)->DetachCurrentThread(vm);return ok;
+    if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);network=0;}
+    if(attached)(*vm)->DetachCurrentThread(vm);
+    return (uint64_t)network;
 }
 void platform_foreground(int active){
     int attached;JNIEnv *env=environment(&attached);if(!env)return;

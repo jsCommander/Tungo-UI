@@ -79,7 +79,8 @@ func TestAvailabilityDoesNotDialWithoutTunnelBinding(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := boundAvailabilityClient(netip.MustParseAddr("127.0.0.1"), "4", []string{"127.0.0.1:53"}, "test", rejectProbeBinding{})
+	dial := boundAvailabilityDialer(netip.MustParseAddr("127.0.0.1"), "4", []string{"127.0.0.1:53"}, "test", rejectProbeBinding{}, nil)
+	client := availabilityHTTPClient(dial)
 	var failure string
 	result := probeTransfer(context.Background(), client, server.URL, func(level, message string) {
 		if level == "error" {
@@ -91,6 +92,53 @@ func TestAvailabilityDoesNotDialWithoutTunnelBinding(t *testing.T) {
 	}
 	if failure != "Не удалось привязать сокет к VPN-туннелю" {
 		t.Errorf("expected safe binding error, got %q", failure)
+	}
+}
+
+type probeNetworkFixture struct {
+	lookups []string
+	binds   int
+}
+
+func (fixture *probeNetworkFixture) LookupAvailabilityIP(_ context.Context, _ netip.Addr, host string) ([]netip.Addr, error) {
+	fixture.lookups = append(fixture.lookups, host)
+	if host == "localhost" {
+		return nil, &net.DNSError{IsNotFound: true}
+	}
+	return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+}
+
+func (fixture *probeNetworkFixture) BindAvailabilitySocket(string, uintptr, netip.Addr, string) error {
+	fixture.binds++
+	return nil
+}
+
+func TestAvailabilityUsesPlatformDNSAndKeepsHTTPSBound(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.Host, "example.com:") {
+			t.Errorf("request lost the original host: %q", r.Host)
+		}
+		fmt.Fprint(w, "control bytes")
+	}))
+	defer server.Close()
+	fixture := &probeNetworkFixture{}
+	source := netip.MustParseAddr("127.0.0.1")
+	dial := boundAvailabilityDialer(source, "4", nil, "test", fixture, fixture)
+	client := availabilityHTTPClient(dial)
+	client.Transport.(*http.Transport).TLSClientConfig = server.Client().Transport.(*http.Transport).TLSClientConfig
+	log := func(string, string) {}
+
+	for host, want := range map[string]models.VPNProbeState{
+		"example.com": models.ProbeOK,
+		"localhost":   models.ProbeUnreachable,
+	} {
+		endpoint := strings.Replace(server.URL, source.String(), host, 1)
+		if got := probeTransfer(t.Context(), client, endpoint, log); got.State != want {
+			t.Fatalf("%s: got %+v, want %q", host, got, want)
+		}
+	}
+	if len(fixture.lookups) != 2 || fixture.binds != 1 {
+		t.Fatalf("expected a VPN lookup for both hosts and only one bound socket, got %+v", fixture)
 	}
 }
 

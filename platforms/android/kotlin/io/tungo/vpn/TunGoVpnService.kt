@@ -12,7 +12,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
-import android.os.ParcelFileDescriptor
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -34,7 +33,6 @@ class TunGoVpnService : VpnService() {
     private var destroyed = false
     private var state = "preparing"
     private val notification by lazy { VpnNotification(this) }
-    private val launcher by lazy { VpnLauncherIcon(this) }
     private val root by lazy { File(filesDir, "backend") }
     private val handler = Handler(Looper.getMainLooper()) { message ->
         if (message.what == 1) {
@@ -56,8 +54,6 @@ class TunGoVpnService : VpnService() {
         System.loadLibrary("tungo_service")
         root.mkdirs()
         ready = nativeStart(root.path)
-        // A newly created backend has no surviving network session.
-        launcher.present("disconnected")
     }
 
     override fun onBind(intent: Intent?): IBinder? =
@@ -120,18 +116,16 @@ class TunGoVpnService : VpnService() {
     fun protectSocket(fd: Int): Boolean = protect(fd)
 
     @Suppress("DEPRECATION")
-    fun bindAvailabilitySocket(fd: Int, source: String): Boolean {
+    fun availabilityNetworkHandle(source: String): Long {
         return try {
             val connectivity = getSystemService(ConnectivityManager::class.java)
             val address = InetAddress.getByName(source)
-            val tunnel = connectivity.allNetworks.singleOrNull { network ->
+            connectivity.allNetworks.singleOrNull { network ->
                 connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
                     connectivity.getLinkProperties(network)?.linkAddresses?.any { it.address == address } == true
-            } ?: return false
-            ParcelFileDescriptor.fromFd(fd).use { tunnel.bindSocket(it.fileDescriptor) }
-            true
+            }?.networkHandle ?: 0
         } catch (_: Exception) {
-            false
+            0
         }
     }
 
@@ -157,7 +151,6 @@ class TunGoVpnService : VpnService() {
         handler.post {
             if (destroyed || this.state == state) return@post
             this.state = state
-            launcher.present(state)
             if (foreground) showNotification()
         }
     }
@@ -184,7 +177,6 @@ class TunGoVpnService : VpnService() {
         destroyed = true
         handler.removeCallbacksAndMessages(null)
         nativeStop()
-        launcher.present(if (state == "error") "error" else "disconnected")
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

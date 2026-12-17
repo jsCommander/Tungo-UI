@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -151,6 +152,10 @@ func TestJournalDiagnosticsAreFilteredPagedAndExportedAcrossBackendRuns(t *testi
 	if len(runs.Entries) != 3 || runs.Entries[0].BackendRunID == run || runs.Entries[1].BackendRunID != run ||
 		!strings.Contains(runs.Entries[1].Message, "остановлен") {
 		t.Fatal("backend runs were not separated across restart", runs)
+	}
+	missing := filepath.Join(dir, "unavailable-system-temp")
+	for _, variable := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(variable, missing)
 	}
 	export := second.request(t, "GET", "/journal/export?level=DEBUG&component=HTTP&backend_run_id="+run+"&limit=1", nil)
 	text := string(export.Body)

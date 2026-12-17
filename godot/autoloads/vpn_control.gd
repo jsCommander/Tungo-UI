@@ -287,11 +287,11 @@ func _on_journal_clear_requested() -> void:
 	_complete_operation(response)
 
 
-func _on_journal_save_requested(content: String) -> void:
+func _on_journal_save_requested(content: String, filename: String) -> void:
 	if _api == null:
 		SB.journal_save_finished.emit("Не удалось открыть сохранение логов.", Constants.AlertKind.ERROR)
 	else:
-		_host.save_journal(content)
+		_host.save_journal(content, filename)
 
 
 func _on_journal_requested(query: JournalQuery) -> void:

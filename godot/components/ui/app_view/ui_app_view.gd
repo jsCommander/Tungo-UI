@@ -486,11 +486,14 @@ func present_journal_export(content: String, message: String) -> void:
 	elif _export_to_clipboard:
 		DisplayServer.clipboard_set(content)
 		finish_journal_save("Логи скопированы.", Constants.AlertKind.SUCCESS)
-	elif OS.has_feature("android"):
-		SB.journal_save_requested.emit(content)
 	else:
-		_export_content = content
-		export_dialog.popup_centered()
+		var filename: String = "tungo-%s-%s.log" % [Constants.VERSION, Time.get_date_string_from_system()]
+		if OS.has_feature("android"):
+			SB.journal_save_requested.emit(content, filename)
+		else:
+			_export_content = content
+			export_dialog.current_file = filename
+			export_dialog.popup_centered()
 
 
 func present(next: VpnView) -> void:

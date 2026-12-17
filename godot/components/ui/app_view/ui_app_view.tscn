@@ -503,4 +503,3 @@ file_mode = 4
 access = 2
 use_native_dialog = true
 filters = PackedStringArray("*.log ; Файл логов")
-current_file = "TunGo.log"

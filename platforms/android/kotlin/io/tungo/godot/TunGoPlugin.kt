@@ -76,7 +76,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot fun get_density(): Double = context.resources.displayMetrics.density.toDouble()
 
-    @UsedByGodot fun export_logs(content: String) {
+    @UsedByGodot fun export_logs(content: String, filename: String) {
         // Snapshot before the document picker pauses the Activity. Never treat a
         // content:// URI as a filesystem path or log its URI/payload.
         val bytes = content.toByteArray(Charsets.UTF_8)
@@ -93,7 +93,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                 host.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_TITLE, "TunGo.log")
+                    putExtra(Intent.EXTRA_TITLE, filename)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 }, 742)
             } catch (_: Exception) {

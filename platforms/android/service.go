@@ -68,8 +68,7 @@ func TungoAndroidStart(root *C.char) C.int {
 		return 0
 	}
 	journal.SilenceCoreLogs()
-	// VpnService excludes this application, so Android's resolver uses the
-	// underlying network, including when a tunnel is already established.
+	// Ordinary lookups use Android's resolver. Probes select the VPN network explicitly.
 	net.DefaultResolver = &net.Resolver{PreferGo: false}
 	controller, err := httpapi.NewApplication(db, Runner{}, false)
 	if err != nil {

@@ -35,6 +35,12 @@ type availabilitySocketBinder interface {
 	BindAvailabilitySocket(network string, fd uintptr, source netip.Addr, tunnelName string) error
 }
 
+type availabilityResolver interface {
+	LookupAvailabilityIP(ctx context.Context, source netip.Addr, host string) ([]netip.Addr, error)
+}
+
+type availabilityDial func(context.Context, string, string) (net.Conn, error)
+
 type availabilityEndpoints struct {
 	vps, youtube, discord, lists string
 }
@@ -133,6 +139,8 @@ func availabilityClient(config vpn.Configuration, addresses []string, binder ava
 	if err != nil {
 		return nil
 	}
+	var dialers []availabilityDial
+	platformResolver, _ := binder.(availabilityResolver)
 	for _, address := range addresses {
 		source, err := netip.ParseAddr(address)
 		if err != nil {
@@ -148,14 +156,34 @@ func availabilityClient(config vpn.Configuration, addresses []string, binder ava
 				dns = append(dns, net.JoinHostPort(addr.String(), "53"))
 			}
 		}
-		if len(dns) != 0 {
-			return boundAvailabilityClient(source, family, dns, settings.TunName, binder)
+		if len(dns) != 0 || platformResolver != nil {
+			dial := boundAvailabilityDialer(source, family, dns, settings.TunName, binder, platformResolver)
+			if platformResolver == nil {
+				return availabilityHTTPClient(dial)
+			}
+			dialers = append(dialers, dial)
 		}
 	}
-	return nil
+	if len(dialers) == 0 {
+		return nil
+	}
+	return availabilityHTTPClient(func(ctx context.Context, network, target string) (net.Conn, error) {
+		var lastErr error
+		for _, dial := range dialers {
+			conn, err := dial(ctx, network, target)
+			if err == nil {
+				return conn, nil
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			lastErr = err
+		}
+		return nil, lastErr
+	})
 }
 
-func boundAvailabilityClient(source netip.Addr, family string, dns []string, tunnelName string, binder availabilitySocketBinder) *http.Client {
+func boundAvailabilityDialer(source netip.Addr, family string, dns []string, tunnelName string, binder availabilitySocketBinder, platformResolver availabilityResolver) availabilityDial {
 	bind := func(network, _ string, raw syscall.RawConn) error {
 		var bindErr error
 		if err := raw.Control(func(fd uintptr) {
@@ -169,8 +197,48 @@ func boundAvailabilityClient(source netip.Addr, family string, dns []string, tun
 		return nil
 	}
 	ip := net.IP(source.AsSlice())
+	dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: ip}, Control: bind}
+	if platformResolver != nil {
+		return func(ctx context.Context, _, target string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(target)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := netip.ParseAddr(host); err == nil {
+				return dialer.DialContext(ctx, "tcp"+family, target)
+			}
+			trace := httptrace.ContextClientTrace(ctx)
+			if trace != nil && trace.DNSStart != nil {
+				trace.DNSStart(httptrace.DNSStartInfo{Host: host})
+			}
+			addresses, err := platformResolver.LookupAvailabilityIP(ctx, source, host)
+			if err == nil && len(addresses) == 0 {
+				err = &net.DNSError{Err: "no address for the tunnel family", IsNotFound: true}
+			}
+			if trace != nil && trace.DNSDone != nil {
+				trace.DNSDone(httptrace.DNSDoneInfo{Err: err})
+			}
+			if err != nil {
+				return nil, err
+			}
+			for _, address := range addresses {
+				if address.Is4() != source.Is4() {
+					continue
+				}
+				conn, dialErr := dialer.DialContext(ctx, "tcp"+family, net.JoinHostPort(address.String(), port))
+				if dialErr == nil {
+					return conn, nil
+				}
+				err = dialErr
+			}
+			if err == nil {
+				err = &net.DNSError{Err: "no address for the tunnel family", IsNotFound: true}
+			}
+			return nil, err
+		}
+	}
 	var nextServer atomic.Uint64
-	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+	dialer.Resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		// Use only tunnel DNS. Never fall back to the host resolver or an unbound socket.
 		var local net.Addr = &net.UDPAddr{IP: ip}
 		protocol := "udp"
@@ -192,14 +260,17 @@ func boundAvailabilityClient(source netip.Addr, family string, dns []string, tun
 		}
 		return nil, lastErr
 	}}
-	dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: ip}, Control: bind, Resolver: resolver}
+	return func(ctx context.Context, _, target string) (net.Conn, error) {
+		return dialer.DialContext(ctx, "tcp"+family, target)
+	}
+}
+
+func availabilityHTTPClient(dial availabilityDial) *http.Client {
 	return &http.Client{
 		Timeout: availabilityTimeout,
 		Transport: &http.Transport{
 			DisableKeepAlives: true,
-			DialContext: func(ctx context.Context, _, target string) (net.Conn, error) {
-				return dialer.DialContext(ctx, "tcp"+family, target)
-			},
+			DialContext:       dial,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -365,7 +436,16 @@ func availabilityError(err error) string {
 	case errors.Is(err, errAvailabilityBind):
 		return "Не удалось привязать сокет к VPN-туннелю"
 	case errors.As(err, &dnsError):
-		return fmt.Sprintf("Ошибка DNS (таймаут: %t, имя не найдено: %t)", dnsError.IsTimeout, dnsError.IsNotFound)
+		switch {
+		case dnsError.IsTimeout:
+			return "DNS через VPN не ответил вовремя"
+		case dnsError.IsNotFound:
+			return "DNS через VPN не вернул адрес"
+		case dnsError.IsTemporary:
+			return "Временная ошибка DNS через VPN"
+		default:
+			return "Не удалось разрешить имя через DNS VPN"
+		}
 	case errors.As(err, &networkError) && networkError.Timeout():
 		return "Истёк таймаут запроса"
 	case errors.As(err, &opError) && errors.As(err, &errno):

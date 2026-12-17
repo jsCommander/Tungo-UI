@@ -86,12 +86,13 @@ class VpnNotificationTest {
     }
 
     @Test fun tappingNotificationOpensApplication() {
-        val activity = ComponentName(context.packageName, VpnLauncherIcon.ACTIVITY)
+        val activity = ComponentName(context.packageName, VpnNotification.ACTIVITY)
         val pending = notifications.build("connected").contentIntent
         assertNotNull(pending)
         assertTrue(shadowOf(pending).isActivity)
         assertTrue(shadowOf(pending).isImmutable)
         assertEquals(activity, shadowOf(pending).savedIntent.component)
+        assertTrue(context.packageManager.getActivityInfo(activity, 0).enabled)
     }
 
     @Test fun channelIsQuietAndDoesNotBadgeApplication() {

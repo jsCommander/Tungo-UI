@@ -1,12 +1,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -84,20 +84,14 @@ func journalSelection(value string, present bool) []string {
 }
 
 func (s *Server) exportJournal(w http.ResponseWriter, r *http.Request) {
-	temp, err := os.CreateTemp("", "tungo-journal-export-*.txt")
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "journal_export", "Не удалось подготовить экспорт журнала.")
-		return
-	}
-	defer os.Remove(temp.Name())
-	defer temp.Close()
+	var content bytes.Buffer
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	var exportErr error
 	if period := r.URL.Query().Get("period"); period != "" {
-		exportErr = s.app.journal.ExportPeriod(ctx, period, temp)
+		exportErr = s.app.journal.ExportPeriod(ctx, period, &content)
 	} else {
-		exportErr = s.app.journal.Export(ctx, journalFilters(r), temp)
+		exportErr = s.app.journal.Export(ctx, journalFilters(r), &content)
 	}
 	if exportErr != nil {
 		var failure *models.AppError
@@ -108,13 +102,9 @@ func (s *Server) exportJournal(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if _, err := temp.Seek(0, io.SeekStart); err != nil {
-		writeError(w, http.StatusInternalServerError, "journal_export", "Не удалось прочитать подготовленный экспорт.")
-		return
-	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="TunGo.log"`)
-	http.ServeContent(w, r, "TunGo.log", time.Time{}, temp)
+	http.ServeContent(w, r, "TunGo.log", time.Time{}, bytes.NewReader(content.Bytes()))
 }
 
 func (s *Server) sessions(w http.ResponseWriter, r *http.Request) {
