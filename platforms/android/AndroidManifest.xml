@@ -4,8 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Installed-app selection is a local, core VPN split-tunneling feature.
-         The catalogue is never uploaded or included in diagnostics. -->
+    <!-- VpnService.Builder verifies package visibility when applying the built-in bypass preset. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <application>
         <meta-data android:name="org.godotengine.plugin.v2.TunGoPlatform" android:value="io.tungo.godot.TunGoPlugin" />

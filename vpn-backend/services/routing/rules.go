@@ -20,21 +20,21 @@ func New(db *database.Database) *Rules {
 		return r
 	}
 	if found {
-		r.settings, r.loadError = Normalize(value)
+		r.settings, r.loadError = value, Validate(value)
 		return r
 	}
 	r.loadError = models.NewError("routing_migration", "legacy routing rules were not migrated")
 	return r
 }
 
-func (r *Rules) Settings() models.AppRoutingSettings { return Clone(r.settings) }
+func (r *Rules) Settings() models.AppRoutingSettings { return r.settings }
 func (r *Rules) Failure() error                      { return r.loadError }
 
 func (r *Rules) Save(settings models.AppRoutingSettings) error {
 	if err := r.db.SaveRouting(settings); err != nil {
 		return err
 	}
-	r.settings = Clone(settings)
+	r.settings = settings
 	r.loadError = nil
 	return nil
 }

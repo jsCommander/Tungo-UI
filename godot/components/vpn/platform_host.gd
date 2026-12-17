@@ -3,7 +3,6 @@ class_name VpnPlatformHost extends RefCounted
 # --- Signals ---
 
 signal permission_result(profile_id: String, granted: bool)
-signal apps_received(apps: Array[RoutingApp], message: String)
 signal journal_save_finished(message: String, kind: Constants.AlertKind)
 
 # --- State ---
@@ -26,7 +25,6 @@ func configure(executable: String, fixture: String, test_routing: bool = false) 
 		if Engine.has_singleton("TunGoPlatform"):
 			_android = Engine.get_singleton("TunGoPlatform")
 			_android.connect("vpn_permission", _on_permission_result)
-			_android.connect("apps_received", _on_apps_received)
 			_android.connect("logs_exported", _on_logs_exported)
 			_android.call("start_backend")
 		return
@@ -87,13 +85,6 @@ func display_scale() -> float:
 	return 1.0
 
 
-func request_apps() -> void:
-	if _android != null:
-		_android.call("request_apps")
-	else:
-		apps_received.emit([], "Выбор приложений доступен только на Android.")
-
-
 func save_journal(content: String, filename: String) -> void:
 	if _android != null:
 		# Keep the native plugin method name at the Android boundary.
@@ -106,7 +97,6 @@ func close() -> void:
 	if _android != null:
 		_android.call("detach_ui")
 		_android.disconnect("vpn_permission", _on_permission_result)
-		_android.disconnect("apps_received", _on_apps_received)
 		_android.disconnect("logs_exported", _on_logs_exported)
 		_android = null
 
@@ -123,16 +113,3 @@ func _on_logs_exported(code: int, success: bool) -> void:
 
 func _on_permission_result(profile_id: String, granted: bool) -> void:
 	permission_result.emit(profile_id, granted)
-
-
-func _on_apps_received(payload: String) -> void:
-	var data: Variant = JSON.parse_string(payload)
-	var apps: Array[RoutingApp] = []
-	if not data is Dictionary or not data.get("apps") is Array:
-		apps_received.emit(apps, VpnPresentation.error_message(Constants.ErrorCode.ROUTING_APPS))
-		return
-	for entry: Dictionary in data["apps"]:
-		apps.append(RoutingApp.from_wire(entry, true))
-	apps.sort_custom(func(left: RoutingApp, right: RoutingApp) -> bool: return left.name.naturalnocasecmp_to(right.name) < 0)
-	var failure: Variant = data.get("error")
-	apps_received.emit(apps, VpnPresentation.error_message(VpnError.read_code(failure.get("code"), Constants.ErrorCode.ROUTING_APPS)) if failure is Dictionary else "")

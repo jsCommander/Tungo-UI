@@ -111,7 +111,7 @@ func (Runner) Run(ctx context.Context, config vpn.Configuration, update func(mod
 		TunFactory: func(config *vpn.Configuration) (vpn.TunManager, error) {
 			return &tunnel{
 				config:   *config,
-				excluded: routing.ExcludedPackages(vpnconnection.SessionRouting(ctx), routing.Preset()),
+				excluded: routing.ExcludedPackages(vpnconnection.SessionRouting(ctx)),
 			}, nil
 		},
 	})

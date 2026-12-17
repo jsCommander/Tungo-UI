@@ -49,8 +49,6 @@ const LOG_LINES: Array[String] = [
 @onready var open_logs: Button = %OpenLogs
 @onready var russian_apps: KitSwitch = %RussianApps
 @onready var routing_status: Label = %RoutingStatus
-@onready var personal_app: KitSwitch = %PersonalApp
-@onready var personal_status: Label = %PersonalStatus
 @onready var theme_choice: OptionButton = %ThemeChoice
 @onready var theme_feedback: Label = %ThemeFeedback
 @onready var profile_name: LineEdit = %ProfileName
@@ -89,7 +87,6 @@ func _ready() -> void:
 	open_appearance.pressed.connect(_show_page.bind(Page.APPEARANCE))
 	open_about.pressed.connect(_show_page.bind(Page.ABOUT))
 	russian_apps.toggled.connect(_on_russian_apps_toggled)
-	personal_app.toggled.connect(_on_personal_app_toggled)
 	for option: String in ["Системная", "Светлая · Marantz", "Тёмная"]:
 		theme_choice.add_item(option)
 	theme_choice.select(1)
@@ -198,10 +195,6 @@ func _on_demo_event(message: String) -> void:
 
 func _on_russian_apps_toggled(enabled: bool) -> void:
 	routing_status.text = "СберБанк Онлайн · без VPN по набору" if enabled else "СберБанк Онлайн · через VPN"
-
-
-func _on_personal_app_toggled(enabled: bool) -> void:
-	personal_status.text = "Без VPN · личное правило" if enabled else "Через VPN"
 
 
 func _on_theme_selected(index: int) -> void:

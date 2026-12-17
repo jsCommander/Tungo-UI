@@ -10,10 +10,6 @@ var view: VpnView:
 	get:
 		return _view
 var local_journal_entries: Array[JournalEntry] = []
-var apps: Array[RoutingApp] = []
-var apps_message: String = ""
-var apps_loading: bool = false
-var apps_received: bool = false
 
 var _view: VpnView = VpnView.new()
 var _api: VpnApiClient
@@ -57,7 +53,6 @@ func _ready() -> void:
 	SB.profile_update_requested.connect(_on_profile_update_requested)
 	SB.journal_ui_event.connect(_on_journal_ui_event)
 	SB.routing_requested.connect(_on_routing_requested)
-	SB.app_catalog_requested.connect(_on_app_catalog_requested)
 	SB.journal_clear_requested.connect(_on_journal_clear_requested)
 	SB.journal_save_requested.connect(_on_journal_save_requested)
 	SB.journal_requested.connect(_on_journal_requested)
@@ -90,8 +85,6 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED and _api != null:
 		_on_journal_ui_event("app_resumed", "APP", "Interface resumed; VPN state refresh requested")
 		_refresh()
-		if apps_received:
-			_on_app_catalog_requested()
 
 
 func _process(_delta: float) -> void:
@@ -194,26 +187,6 @@ func _on_routing_requested(settings: AppRoutingSettings, reset: bool) -> void:
 		return
 	_complete_operation(response)
 	SB.routing_saved.emit(response.message)
-
-
-func _on_app_catalog_requested() -> void:
-	if apps_loading:
-		return
-	if _api == null:
-		_report_operation("VPN-компонент недоступен.")
-		return
-	apps_loading = true
-	SB.app_catalog_changed.emit()
-	_host.request_apps()
-
-
-func _on_apps_received(next: Array[RoutingApp], message: String) -> void:
-	apps_loading = false
-	apps_received = message.is_empty()
-	apps_message = message
-	if message.is_empty():
-		apps = next
-	SB.app_catalog_changed.emit()
 
 
 func _on_journal_ui_event(code: String, component: String, message: String) -> void:
@@ -325,7 +298,6 @@ func start_backend(executable: String, fixture_directory: String = "", test_rout
 	add_child(_api)
 	_host.configure(executable, fixture_directory, test_routing)
 	_host.permission_result.connect(_on_permission_result)
-	_host.apps_received.connect(_on_apps_received)
 	_host.journal_save_finished.connect(SB.journal_save_finished.emit)
 	_started = true
 	_begin_recovery()

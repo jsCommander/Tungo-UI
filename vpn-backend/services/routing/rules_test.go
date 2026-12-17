@@ -15,8 +15,7 @@ func TestJSONRoutingMigratesOnceAndLeavesOriginalUntouched(t *testing.T) {
 	settings := routing.Default()
 	settings.Revision = 42
 	settings.RUPreset = false
-	settings.BypassPackages = []string{"com.example.direct"}
-	raw := []byte(`{"version":1,"settings":{"revision":42,"ru_preset":false,"bypass_packages":["com.example.direct"],"vpn_packages":[]}}`)
+	raw := []byte(`{"version":1,"settings":{"revision":42,"ru_preset":false,"bypass_packages":["com.example.direct"],"vpn_packages":["ru.sberbankmobile"]}}`)
 	if err := os.Mkdir(filepath.Join(dir, "profiles"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +35,7 @@ func TestJSONRoutingMigratesOnceAndLeavesOriginalUntouched(t *testing.T) {
 	if rules.Failure() != nil || !reflect.DeepEqual(rules.Settings(), settings) {
 		t.Fatal("routing migration failed")
 	}
-	next := routing.Clone(settings)
+	next := settings
 	next.Revision++
 	next.RUPreset = true
 	next.IPRoutePreset = false

@@ -85,10 +85,6 @@ func reset() -> void:
 	SD.select_profile("")
 	VpnControl.set_fixture_view(VpnView.new())
 	VpnControl.local_journal_entries.clear()
-	VpnControl.apps.clear()
-	VpnControl.apps_received = false
-	VpnControl.apps_loading = false
-	VpnControl.apps_message = ""
 	view = VpnView.new()
 	view.received = true
 	view.synchronized = true

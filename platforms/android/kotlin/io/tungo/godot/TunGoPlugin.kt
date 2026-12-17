@@ -5,29 +5,20 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.content.pm.ApplicationInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.VpnService
 import android.provider.DocumentsContract
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
-import android.util.Base64
 import io.tungo.vpn.TunGoVpnService
 import io.tungo.vpn.VpnNotificationPermission
 import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
 import org.godotengine.godot.plugin.SignalInfo
 import org.godotengine.godot.plugin.UsedByGodot
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 
 class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     @Volatile private var connectionData = ""
@@ -35,8 +26,6 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     private var pendingProfile = ""
     private var service: Messenger? = null
     private val main = Handler(Looper.getMainLooper())
-    private val appReader = Executors.newSingleThreadExecutor()
-    private val readingApps = AtomicBoolean(false)
     private val documentWriter = Executors.newSingleThreadExecutor()
     private var pendingLogExport: ByteArray? = null
     private var exportingLogs = false
@@ -56,7 +45,6 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun getPluginName() = "TunGoPlatform"
     override fun getPluginSignals() = setOf(
         SignalInfo("vpn_permission", String::class.java, Boolean::class.javaObjectType),
-        SignalInfo("apps_received", String::class.java),
         SignalInfo("logs_exported", Integer::class.java, Boolean::class.javaObjectType)
     )
 
@@ -136,53 +124,6 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
-    @UsedByGodot fun request_apps() {
-        if (destroyed || !readingApps.compareAndSet(false, true)) return
-        appReader.execute {
-            val result = JSONObject()
-            try {
-                val manager = context.packageManager
-                val installed = if (Build.VERSION.SDK_INT >= 33) {
-                    manager.getInstalledApplications(android.content.pm.PackageManager.ApplicationInfoFlags.of(0))
-                } else {
-                    @Suppress("DEPRECATION")
-                    manager.getInstalledApplications(0)
-                }
-                val apps = JSONArray()
-                for (app in installed) {
-                    if (Thread.currentThread().isInterrupted) break
-                    if (app.packageName == context.packageName) continue
-                    val launchable = manager.getLaunchIntentForPackage(app.packageName) != null
-                    val entry = JSONObject().put("package_id", app.packageName)
-                        .put("name", app.loadLabel(manager).toString())
-                        .put("system", app.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0)
-                        .put("launchable", launchable)
-                    if (launchable) {
-                        try {
-                            val drawable = app.loadIcon(manager)
-                            val bitmap = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)
-                            drawable.setBounds(0, 0, 40, 40)
-                            drawable.draw(Canvas(bitmap))
-                            val bytes = ByteArrayOutputStream()
-                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
-                            bitmap.recycle()
-                            entry.put("icon", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
-                        } catch (_: Exception) {
-                            // A missing app icon must not hide an installed package.
-                        }
-                    }
-                    apps.put(entry)
-                }
-                result.put("apps", apps).put("error", JSONObject.NULL)
-            } catch (_: Exception) {
-                result.put("apps", JSONArray()).put("error", JSONObject().put("code", 107))
-            } finally {
-                readingApps.set(false)
-            }
-            main.post { if (!destroyed) emitSignal("apps_received", result.toString()) }
-        }
-    }
-
     @UsedByGodot fun prepare_connect(profileId: String): Boolean {
         main.post {
             if (destroyed || pendingProfile.isNotEmpty()) return@post
@@ -227,7 +168,6 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun onMainDestroy() {
         destroyed = true
         pendingProfile = ""
-        appReader.shutdownNow()
         // Let an accepted document write close and verify, even if the UI exits.
         pendingLogExport = null
         documentWriter.shutdown()

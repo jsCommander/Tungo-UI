@@ -21,9 +21,6 @@ msgstr "Settings"
 msgid "Назад в настройки"
 msgstr "Back to Settings"
 
-msgid "Назад к маршрутизации"
-msgstr "Back to Routing"
-
 msgid "Назад"
 msgstr "Back"
 
@@ -273,18 +270,6 @@ msgstr "Edit profile"
 msgid "Удалить профиль"
 msgstr "Delete profile"
 
-msgid "Своё исключение из VPN"
-msgstr "Custom VPN exclusion"
-
-msgid "Личная настройка"
-msgstr "Custom rule"
-
-msgid "Сбросить личное правило"
-msgstr "Reset custom rule"
-
-msgid "%s — своё исключение из VPN"
-msgstr "%s — custom VPN exclusion"
-
 msgid "Сбросить правила"
 msgstr "Reset rules"
 
@@ -297,35 +282,11 @@ msgstr "Russian apps"
 msgid "Стандартный список без VPN"
 msgstr "Default bypass list"
 
-msgid "Свои приложения"
-msgstr "Custom apps"
-
-msgid "Выбрать приложения"
-msgstr "Choose apps"
-
 msgid "Российские IP вне VPN"
 msgstr "Russian IPs bypass VPN"
 
 msgid "Когда включено, трафик к российским IP-адресам идёт в обход VPN."
 msgstr "When enabled, traffic to Russian IP addresses bypasses the VPN."
-
-msgid "Отмеченные приложения — без VPN."
-msgstr "Selected apps bypass the VPN."
-
-msgid "Найти приложение"
-msgstr "Find an app"
-
-msgid "Параметры списка"
-msgstr "List options"
-
-msgid "Повторить"
-msgstr "Retry"
-
-msgid "Системные приложения"
-msgstr "System apps"
-
-msgid "Обновить список"
-msgstr "Refresh list"
 
 msgid "Ожидаем данные от VPN-службы…"
 msgstr "Waiting for VPN settings…"
@@ -338,24 +299,6 @@ msgstr "Saving…"
 
 msgid "Применяем изменения…"
 msgstr "Applying changes…"
-
-msgid "Загрузка приложений…"
-msgstr "Loading apps…"
-
-msgid "Также в российском наборе"
-msgstr "Also in the Russian preset"
-
-msgid "Личное правило: через VPN"
-msgstr "Custom rule: use VPN"
-
-msgid "Не установлено"
-msgstr "Not installed"
-
-msgid "Ничего не найдено."
-msgstr "No results found."
-
-msgid "Нет доступных приложений."
-msgstr "No apps available."
 
 msgid "все"
 msgstr "all"

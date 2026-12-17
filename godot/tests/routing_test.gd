@@ -15,35 +15,20 @@ func _ready() -> void:
 
 func _run() -> void:
 	await tests.describe("Application routing", func() -> void:
-		await tests.it("opens the enabled Russian default and chooses personal apps from the installed catalogue", func() -> void:
-			_prepare_catalog()
+		await tests.it("opens the two enabled Russian presets on Android", func() -> void:
 			await story.open()
 			_present_android()
 			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.section_routing)
 			var page: RoutingPage = story.shell.routing_page
-			tests.check(story.fits(page.preset_toggle) and page.preset_toggle.button_pressed and not page.status.visible, "The Russian default is enabled with one reachable toggle and no idle service report")
+			tests.check(story.fits(page.preset_toggle) and page.preset_toggle.button_pressed, "The application preset is enabled and reachable")
+			tests.check(story.fits(page.ip_route_toggle) and page.ip_route_toggle.button_pressed and not page.feedback.visible, "The IP preset is enabled and reachable, with no idle service report")
 			await story.capture("routing-overview")
-			await story.click(page.choose_apps)
-			tests.check(page.rows.get_child_count() == 3, "Personal selection lists installed user apps, not missing preset entries or hidden system components")
-			await story.type_text(page.search, "ru.sberbankmobile")
-			var row: RoutingAppRow = page.rows.get_child(0) as RoutingAppRow
-			tests.check(not row.bypass.button_pressed and row.note.text == "Также в российском наборе", "An inherited Russian exclusion is not misrepresented as a personal checkbox")
-			await story.type_text(page.search, "example.player", true)
-			row = page.rows.get_child(0) as RoutingAppRow
-			tests.check(page.rows.get_child_count() == 1 and row.app_name.text == "Мой плеер", "Installed personal apps can be found by exact package identifier")
-			await story.capture("routing-personal-picker")
-			await story.menu_item(page.list_actions, 0)
-			await story.type_text(page.search, "system", true)
-			row = page.rows.get_child(0) as RoutingAppRow
-			tests.check(row.app_name.text == "Системный компонент", "The optional system-app menu exposes installed components")
 			await story.click(page.back)
-			await story.click(page.back)
-			tests.check(story.shell.settings_sections.is_visible_in_tree() and story.connections == 0 and story.disconnections == 0, "Browsing the catalogue never starts or stops VPN")
+			tests.check(story.shell.settings_sections.is_visible_in_tree() and story.connections == 0 and story.disconnections == 0, "Browsing routing never starts or stops VPN")
 		)
 
 		await tests.it("shows automatic application without asking the user to reconnect", func() -> void:
-			_prepare_catalog()
 			await story.open()
 			_present_android()
 			story.view.snapshot.state = Constants.ConnectionState.DISCONNECTING
@@ -54,7 +39,7 @@ func _run() -> void:
 			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.section_routing)
 			var page: RoutingPage = story.shell.routing_page
-			tests.check(page.status.message_label.text == "Применяем изменения…" and story.fits(page.choose_apps), "An automatic routing restart is shown as pending, not as already applied or a request for manual action")
+			tests.check(page.status.message_label.text == "Применяем изменения…" and story.fits(page.ip_route_toggle), "An automatic routing restart is shown as pending, not as already applied or a request for manual action")
 			tests.check(story.connections == 0 and story.disconnections == 0, "Opening the pending page does not send duplicate connection commands")
 			await story.capture("routing-applying")
 		)
@@ -71,7 +56,6 @@ func _run() -> void:
 		)
 
 		await tests.it("keeps remembered routing quiet while the service is being checked", func() -> void:
-			_prepare_catalog()
 			await story.open()
 			_present_android()
 			await story.click(story.shell.nav_settings)
@@ -99,7 +83,7 @@ func _run() -> void:
 			await story.click(story.shell.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(story.fits(page.ip_route_toggle) and page.ip_route_toggle.button_pressed, "Desktop exposes the IP route preset and enables it by default")
-			tests.check(not page.preset_toggle.is_visible_in_tree() and not page.choose_apps.is_visible_in_tree(), "Desktop does not show Android-only application controls")
+			tests.check(not page.preset_toggle.is_visible_in_tree(), "Desktop does not show the Android-only application toggle")
 			await story.capture("routing-desktop")
 			story.view.routing.settings.ip_route_preset = false
 			story.shell.present(story.view)
@@ -110,40 +94,19 @@ func _run() -> void:
 			tests.check(story.fits(story.shell.section_appearance) and story.shell.section_about.global_position.y > story.shell.section_routing.global_position.y, "About is last in desktop Settings")
 		)
 
-		await tests.it("opens personal checkboxes with touch on a narrow phone", func() -> void:
-			_prepare_catalog()
-			story.touch_mode()
+		await tests.it("keeps both toggles reachable on a narrow phone", func() -> void:
 			await story.open(Vector2i(320, 640))
 			_present_android()
-			await story.tap(story.shell.nav_settings)
-			await story.tap(story.shell.section_routing)
+			await story.click(story.shell.nav_settings)
+			await story.click(story.shell.section_routing)
 			var page: RoutingPage = story.shell.routing_page
-			tests.check(story.fits(page.preset_toggle), "The single Russian toggle fits a narrow phone")
-			await story.tap(page.choose_apps)
-			if not tests.check(page.list_tools.is_visible_in_tree() and page.rows.get_child_count() > 0, "Touch opens the installed-app checklist"):
-				return
-			var row: RoutingAppRow = page.rows.get_child(0) as RoutingAppRow
-			tests.check(story.fits(page.search) and story.fits(row.bypass), "The installed-app search and checkbox are touch-reachable without horizontal scrolling")
+			tests.check(story.fits(page.preset_toggle) and story.fits(page.ip_route_toggle), "Both routing toggles fit without scrolling")
 			await story.capture("routing-narrow")
 		)
 	)
 	await tests.finish()
 
 
-func _prepare_catalog() -> void:
-	VpnControl.apps = [
-		RoutingApp.from_wire({"package_id": "ru.sberbankmobile", "name": "СберБанк Онлайн", "launchable": true}, true),
-		RoutingApp.from_wire({"package_id": "com.example.player", "name": "Мой плеер", "launchable": true}, true),
-		RoutingApp.from_wire({"package_id": "com.example.browser", "name": "Браузер", "launchable": true}, true),
-		RoutingApp.from_wire({"package_id": "com.example.system", "name": "Системный компонент", "launchable": false, "system": true}, true),
-	]
-	VpnControl.apps_received = true
-
-
 func _present_android() -> void:
 	story.view.routing.supported = true
-	story.view.routing.preset = [
-		RoutingApp.from_wire({"package_id": "ru.sberbankmobile", "name": "СберБанк Онлайн"}),
-		RoutingApp.from_wire({"package_id": "ru.rostel", "name": "Госуслуги"}),
-	]
 	story.shell.present(story.view)

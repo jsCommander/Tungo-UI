@@ -243,16 +243,10 @@ theme_type_variation = &"KitMuted"
 text = "СберБанк Онлайн · без VPN по набору"
 autowrap_mode = 3
 
-[node name="PersonalApp" parent="Center/Receiver/Layout/ScrollLane/Workspace/Content/Pages/Routing" instance=ExtResource("7")]
-unique_name_in_owner = true
+[node name="RussianIPs" parent="Center/Receiver/Layout/ScrollLane/Workspace/Content/Pages/Routing" instance=ExtResource("7")]
 layout_mode = 2
-text = "Мой плеер"
-
-[node name="PersonalStatus" type="Label" parent="Center/Receiver/Layout/ScrollLane/Workspace/Content/Pages/Routing"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"KitMuted"
-text = "Через VPN"
+button_pressed = true
+text = "Российские IP вне VPN"
 
 [node name="Appearance" type="VBoxContainer" parent="Center/Receiver/Layout/ScrollLane/Workspace/Content/Pages"]
 layout_mode = 2

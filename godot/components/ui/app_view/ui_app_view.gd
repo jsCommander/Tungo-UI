@@ -141,7 +141,6 @@ func _ready() -> void:
 	section_routing.pressed.connect(show_page.bind(Constants.Page.ROUTING))
 	routing_page.back_requested.connect(show_page.bind(Constants.Page.SETTINGS))
 	routing_page.settings_requested.connect(SB.routing_requested.emit)
-	routing_page.catalog_requested.connect(SB.app_catalog_requested.emit)
 	routing_page.scroll_reset_requested.connect(_on_scroll_reset_requested)
 	section_logs.pressed.connect(show_page.bind(Constants.Page.LOGS))
 	section_about.pressed.connect(show_page.bind(Constants.Page.ABOUT))
@@ -187,14 +186,12 @@ func _ready() -> void:
 	SB.journal_received.connect(present_journal)
 	SB.journal_query_failed.connect(finish_journal_query)
 	SB.journal_export_ready.connect(present_journal_export)
-	SB.app_catalog_changed.connect(_on_app_catalog_changed)
 	SB.routing_saved.connect(routing_page.finish_save)
 	SD.appearance_changed.connect(apply_appearance)
 	SD.language_changed.connect(_on_language_changed)
 	apply_appearance()
 	present(VpnControl.view)
 	_on_journal_local_entries_changed()
-	_on_app_catalog_changed()
 
 
 # --- Handlers ---
@@ -346,10 +343,6 @@ func _on_profile_delete_requested(profile_id: String) -> void:
 	set_modal_active(false)
 	if result.get("confirmed", false):
 		SB.profile_delete_requested.emit(profile_id)
-
-
-func _on_app_catalog_changed() -> void:
-	routing_page.present_catalog(VpnControl.apps, VpnControl.apps_received, VpnControl.apps_loading, VpnControl.apps_message)
 
 
 func _on_journal_local_entries_changed() -> void:

@@ -171,8 +171,14 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE) 
 	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if session_running else "—"
 	session_rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes) if connected else "—"
 	session_tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes) if connected else "—"
-	session_interruptions.text = str(snapshot.stats.interruptions) if session_running and snapshot.stats.interruptions >= 0 else "—"
+	var interruptions: int = snapshot.stats.interruptions if session_running else -1
+	session_interruptions.text = str(interruptions) if interruptions >= 0 else "—"
 	if classic_panel:
+		if interruptions >= 0:
+			var color: Color = get_theme_color("log_warn", "AppDarkJournal") if interruptions > 0 else Color.WHITE
+			session_interruptions.add_theme_color_override("font_color", color)
+		else:
+			session_interruptions.remove_theme_color_override("font_color")
 		var error_code: int = command_error_code if command_error_code != Constants.ErrorCode.NONE else VpnPresentation.connection_error_code(view)
 		_present_hero_status(state, loading, error_code)
 
@@ -239,8 +245,7 @@ func _configure_home() -> void:
 	session_summary.move_child(time_caption, 0)
 	session_summary.move_child(session_time, 1)
 	traffic_readouts.move_child(session_summary, -1)
-	traffic_readouts.resized.connect(_update_session_summary)
-	_update_session_summary()
+	session_summary.show()
 	status_values.custom_minimum_size.x = TRAFFIC_COLUMN_MIN_WIDTH
 	session_values.custom_minimum_size.x = TRAFFIC_COLUMN_MIN_WIDTH
 	session_summary.custom_minimum_size.x = TRAFFIC_COLUMN_MIN_WIDTH
@@ -267,11 +272,6 @@ func _configure_home() -> void:
 	scope.size_flags_horizontal = Control.SIZE_FILL
 	# The scope sizes its mascot relative to the allotted area.
 	scope.set_frog_size(0.94)
-
-
-func _update_session_summary() -> void:
-	var required: float = TRAFFIC_COLUMN_MIN_WIDTH * 3.0 + traffic_readouts.get_theme_constant("h_separation") * 2.0
-	session_summary.visible = traffic_readouts.size.x >= required
 
 
 func _present_power_style(has_profiles: bool, connecting: bool, disconnect: bool) -> void:

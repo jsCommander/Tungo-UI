@@ -3,7 +3,6 @@ package vpnconnection
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/services/journal"
@@ -16,7 +15,7 @@ type routingContextKey struct{}
 // SessionRouting returns the session's immutable selection, not live settings.
 func SessionRouting(ctx context.Context) models.AppRoutingSettings {
 	settings, _ := ctx.Value(routingContextKey{}).(models.AppRoutingSettings)
-	return routing.Clone(settings)
+	return settings
 }
 
 func (s *VPNConnectionManager) routingSupported() bool {
@@ -27,10 +26,7 @@ func (s *VPNConnectionManager) routingSupported() bool {
 func (s *VPNConnectionManager) RoutingView() models.AppRoutingView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := models.AppRoutingView{Supported: s.routingSupported(), Settings: s.routes.Settings(), Preset: []models.RoutingApp{}, AppliedRevision: s.routingApplied}
-	if v.Supported {
-		v.Preset = routing.Preset()
-	}
+	v := models.AppRoutingView{Supported: s.routingSupported(), Settings: s.routes.Settings(), AppliedRevision: s.routingApplied}
 	if err := s.routes.Failure(); err != nil {
 		var failure *models.AppError
 		if errors.As(err, &failure) {
@@ -48,11 +44,7 @@ func (s *VPNConnectionManager) routingDiffers(next models.AppRoutingSettings) bo
 	if s.routingSession.IPRoutePreset != next.IPRoutePreset {
 		return true
 	}
-	if !s.routingSupported() {
-		return false
-	}
-	preset := routing.Preset()
-	return !slices.Equal(routing.ExcludedPackages(s.routingSession, preset), routing.ExcludedPackages(next, preset))
+	return s.routingSupported() && s.routingSession.RUPreset != next.RUPreset
 }
 
 // SaveRouting persists first, then replaces an active tunnel after cleanup.
@@ -74,25 +66,23 @@ func (s *VPNConnectionManager) SaveRouting(settings models.AppRoutingSettings, r
 		settings = routing.Default()
 		settings.Revision = current.Revision
 	}
-	next, err := routing.Normalize(settings)
-	if err != nil {
+	if err := routing.Validate(settings); err != nil {
 		return err
 	}
-	if !reset && !s.routingSupported() && (next.RUPreset != current.RUPreset ||
-		!slices.Equal(next.BypassPackages, current.BypassPackages) || !slices.Equal(next.VPNPackages, current.VPNPackages)) {
+	if !reset && !s.routingSupported() && settings.RUPreset != current.RUPreset {
 		return models.NewError("routing_unsupported", "per-app routing is not supported on this platform")
 	}
-	if next.Revision == 1<<63-1 {
+	if settings.Revision == 1<<63-1 {
 		return models.NewError("routing_revision", "routing version limit reached; settings unchanged")
 	}
-	next.Revision++
-	if err := s.routes.Save(next); err != nil {
+	settings.Revision++
+	if err := s.routes.Save(settings); err != nil {
 		return err
 	}
 	entry := journal.NewEntry("info", "Routing settings saved")
 	entry.Component, entry.SessionID = "ROUTING", s.snapshot.SessionID
 	s.journal.Append(entry)
-	if s.cancel != nil && s.routingDiffers(next) && (s.snapshot.State != "disconnecting" || s.routingRestart != "") {
+	if s.cancel != nil && s.routingDiffers(settings) && (s.snapshot.State != "disconnecting" || s.routingRestart != "") {
 		s.routingRestart = s.snapshot.ProfileID
 		if s.snapshot.State != "disconnecting" {
 			s.logProfile("info", "Reconnecting VPN to apply routing settings", s.snapshot.ProfileID, s.snapshot.SessionID)

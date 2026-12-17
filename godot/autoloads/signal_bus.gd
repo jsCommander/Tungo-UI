@@ -29,13 +29,11 @@ signal profile_delete_requested(profile_id: String)
 signal profile_update_requested(profile_id: String, profile_name: String, content: String)
 signal profile_update_finished(profile_id: String, message: String)
 
-# Маршрутизация: сохранить или сбросить правила, запросить каталог приложений.
+# Маршрутизация: сохранить или сбросить настройки.
 signal routing_requested(settings: AppRoutingSettings, reset: bool)
 ## Результат сохранения или сброса. Пустое сообщение означает успех.
 signal routing_saved(message: String)
-signal app_catalog_requested
 ## Изменились данные каталога, ошибка или статус загрузки.
-signal app_catalog_changed
 
 # Общий результат операции для интерфейса.
 ## Пустое сообщение означает успех; непустое содержит описание проблемы.

@@ -31,47 +31,29 @@ type routingPlatformSession struct {
 
 func (r routingPlatformSession) SetActive(active bool) { r.active <- active }
 
-func TestRoutingChoicesPersistAndRejectStaleOrInvalidEdits(t *testing.T) {
+func TestRoutingChoicesPersistAndRejectStaleEdits(t *testing.T) {
 	dir := t.TempDir()
 	f := newConnectionFixture(t, dir, routingSession{})
 	initial := f.manager.RoutingView()
-	if !initial.Supported || !initial.Settings.RUPreset || len(initial.Preset) != 112 {
+	defaultExcluded := routing.ExcludedPackages(initial.Settings)
+	if !initial.Supported || !initial.Settings.RUPreset || len(defaultExcluded) != 112 {
 		t.Fatal("missing default preset")
 	}
-	defaultExcluded := routing.ExcludedPackages(initial.Settings, initial.Preset)
 	if !slices.Contains(defaultExcluded, "ru.oneme.app") || !slices.Contains(defaultExcluded, "ru.sbcs.store") ||
 		!slices.Contains(defaultExcluded, "ru.rshb.dbo") || slices.Contains(defaultExcluded, "ru.utk.dostavka") {
 		t.Fatal("expanded preset does not select the expected Android packages")
 	}
 	r := initial.Settings
-	r.BypassPackages = []string{"com.example.personal", "com.example.personal"}
-	r.VPNPackages = []string{"ru.sberbankmobile"}
+	r.RUPreset = false
 	if err := f.manager.SaveRouting(r, false); err != nil {
 		t.Fatal(err)
 	}
 	if f.manager.SaveRouting(r, false) == nil {
 		t.Fatal("stale edit accepted")
 	}
-	r = f.manager.RoutingView().Settings
-	excluded := routing.ExcludedPackages(r, routing.Preset())
-	if slices.Contains(excluded, "ru.sberbankmobile") || !slices.Contains(excluded, "com.example.personal") || !slices.Contains(excluded, "ru.rostel") || len(r.BypassPackages) != 1 {
-		t.Fatal("override/preset normalization lost")
-	}
-	r.RUPreset = false
-	if err := f.manager.SaveRouting(r, false); err != nil {
-		t.Fatal(err)
-	}
 	expected := f.manager.RoutingView().Settings
-	for _, id := range []string{"ru.*", "com.example\nsecret-marker", "", "https://example.invalid/private"} {
-		next := routing.Clone(expected)
-		next.BypassPackages = []string{id}
-		err := f.manager.SaveRouting(next, false)
-		if err == nil || strings.Contains(err.Error(), "secret-marker") || strings.Contains(err.Error(), "example.invalid") {
-			t.Fatal("unsafe validation", err)
-		}
-		if !reflect.DeepEqual(expected, f.manager.RoutingView().Settings) {
-			t.Fatal("invalid edit changed settings")
-		}
+	if len(routing.ExcludedPackages(expected)) != 0 || !expected.IPRoutePreset {
+		t.Fatal("disabling the application preset must only remove application exclusions")
 	}
 	restored := newConnectionFixture(t, dir, routingSession{}).manager.RoutingView().Settings
 	if !reflect.DeepEqual(expected, restored) {
@@ -79,7 +61,7 @@ func TestRoutingChoicesPersistAndRejectStaleOrInvalidEdits(t *testing.T) {
 	}
 	entries, _, _ := f.logs.Snapshot()
 	logs, _ := json.Marshal(entries)
-	if strings.Contains(string(logs), "com.example.personal") || strings.Contains(string(logs), "ru.sberbankmobile") {
+	if strings.Contains(string(logs), "ru.sberbankmobile") {
 		t.Fatal("application choices leaked")
 	}
 }
@@ -104,7 +86,7 @@ func TestRoutingReplacementWaitsForCleanupAndUsesLatestSelection(t *testing.T) {
 	}
 	first := <-started
 	r := f.manager.RoutingView().Settings
-	r.BypassPackages = []string{"com.example.direct"}
+	r.RUPreset = false
 	if err := f.manager.SaveRouting(r, false); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +95,7 @@ func TestRoutingReplacementWaitsForCleanupAndUsesLatestSelection(t *testing.T) {
 		t.Fatal("new routes falsely confirmed before cleanup")
 	}
 	r = view.Settings
-	r.BypassPackages = []string{"com.example.direct", "com.example.latest"}
+	r.IPRoutePreset = false
 	if err := f.manager.SaveRouting(r, false); err != nil {
 		t.Fatal(err)
 	}
@@ -126,10 +108,10 @@ func TestRoutingReplacementWaitsForCleanupAndUsesLatestSelection(t *testing.T) {
 	select {
 	case next := <-started:
 		view = f.manager.RoutingView()
-		if !slices.Contains(routing.ExcludedPackages(next, routing.Preset()), "com.example.latest") || view.Pending || view.AppliedRevision != next.Revision {
+		if next.RUPreset || next.IPRoutePreset || view.Pending || view.AppliedRevision != next.Revision {
 			t.Fatal("latest selection not confirmed")
 		}
-		if slices.Contains(routing.ExcludedPackages(first, routing.Preset()), "com.example.direct") {
+		if !first.RUPreset || !first.IPRoutePreset {
 			t.Fatal("first selection mutated")
 		}
 	case <-time.After(time.Second):
@@ -194,7 +176,6 @@ func TestEquivalentRoutingDoesNotRestartAndFailedCleanupBlocksRestart(t *testing
 	}
 	<-started
 	r := f.manager.RoutingView().Settings
-	r.BypassPackages = []string{"ru.sberbankmobile"}
 	if err := f.manager.SaveRouting(r, false); err != nil {
 		t.Fatal(err)
 	}
@@ -257,13 +238,13 @@ func TestUnsupportedRoutingAndDatabaseFailureDoNotChangeConfirmedSettings(t *tes
 	view := desktop.manager.RoutingView()
 	appEdit := view.Settings
 	appEdit.RUPreset = !appEdit.RUPreset
-	if view.Supported || len(view.Preset) != 0 || desktop.manager.SaveRouting(appEdit, false) == nil {
+	if view.Supported || desktop.manager.SaveRouting(appEdit, false) == nil {
 		t.Fatal("desktop advertised app routing")
 	}
 	f := newConnectionFixture(t, t.TempDir(), routingSession{})
 	before := f.manager.RoutingView().Settings
 	f.db.Close()
-	next := routing.Clone(before)
+	next := before
 	next.RUPreset = false
 	if f.manager.SaveRouting(next, false) == nil || !reflect.DeepEqual(before, f.manager.RoutingView().Settings) {
 		t.Fatal("unsaved settings published")

@@ -33,10 +33,10 @@ func MigrateJSON(db *database.Database) error {
 		if json.Unmarshal(raw, &source) != nil || source.Version != 1 {
 			return models.NewError("routing_migration", "invalid legacy routing rules; original JSON unchanged")
 		}
-		settings, err = Normalize(source.Settings)
-		if err != nil {
+		if err := Validate(source.Settings); err != nil {
 			return err
 		}
+		settings = source.Settings
 	}
 	return db.MigrateRouting(settings)
 }

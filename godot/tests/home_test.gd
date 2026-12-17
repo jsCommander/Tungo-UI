@@ -52,7 +52,7 @@ func _run() -> void:
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.view.snapshot.active_profile_id = story.view.profiles[0].id
 			story.view.snapshot.stats.elapsed_seconds = 42.0
-			story.view.snapshot.stats.interruptions = 2
+			story.view.snapshot.stats.interruptions = 0
 			story.view.snapshot.stats.rx_bytes_per_second = 4096
 			story.view.snapshot.stats.tx_bytes_per_second = 2048
 			story.view.snapshot.stats.rx_bytes = 1048576
@@ -72,11 +72,18 @@ func _run() -> void:
 			tests.check(story.fits(story.shell.home.status_block) and story.shell.home.rx.text == "4.0 КиБ/с" and story.shell.home.tx.text == "2.0 КиБ/с", "Home shows traffic rates independently of diagnostic results")
 			tests.check(story.shell.home.hero_status.text == "Подключено" and story.shell.home.hero_status.get_global_rect().end.y <= story.shell.home.power.get_global_rect().position.y, "The confirmed connection status is prominent above the action")
 			tests.check(story.fits(story.shell.home.session_rx) and story.fits(story.shell.home.session_tx) and story.shell.home.session_rx.text == "1.0 МиБ" and story.shell.home.session_tx.text == "1.0 КиБ", "The traffic readout shows received and sent totals from the VPN session")
+			var interruptions: Label = story.shell.home.session_interruptions
+			tests.check(story.fits(interruptions) and interruptions.text == "0" and interruptions.get_theme_color("font_color") == Color.WHITE, "The phone shows zero interruptions in white")
+			story.view.snapshot.stats.interruptions = 2
+			story.shell.present(story.view)
+			await story.frames()
+			tests.check(interruptions.text == "2" and interruptions.get_theme_color("font_color") == interruptions.get_theme_color("log_warn", "AppDarkJournal"), "The phone shows a nonzero count in yellow")
 			await story.capture("connected")
 			story.resize(Vector2i(320, 480))
 			await story.frames()
 			tests.check(story.fits(story.shell.home.rx) and story.fits(story.shell.home.tx), "The traffic readout fits on a 320×480 phone without scrolling")
 			tests.check(story.fits(story.shell.home.session_tx) and story.shell.home.session_rx.global_position.y >= story.shell.home.tx.get_global_rect().end.y, "On narrow screens the totals are below the rates")
+			tests.check(story.fits(story.shell.home.session_time) and story.fits(interruptions) and story.shell.home.session_time.text == "00:00:42" and story.shell.home.session_time.global_position.y >= story.shell.home.session_tx.get_global_rect().end.y, "On a short phone the duration and interruptions fit below the traffic totals")
 			await story.capture("connected-small-phone")
 			var check_requests: Array[String] = []
 			var availability_listeners: Array[Dictionary] = []
