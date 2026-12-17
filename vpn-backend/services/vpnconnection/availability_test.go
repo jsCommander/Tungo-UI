@@ -22,39 +22,48 @@ import (
 func TestAvailabilityValidatesEachResponseIndependently(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/vps":
-			w.Header().Set("Content-Length", "65536")
-			fmt.Fprint(w, strings.Repeat("x", 16*1024))
 		case "/youtube":
 			fmt.Fprint(w, strings.Repeat("x", 80*1024))
 		case "/discord":
-			fmt.Fprint(w, strings.Repeat("x", 24*1024))
-		case "/lists":
-			fmt.Fprint(w, `{"target":"vpn.example","blocked":true}`)
+			w.Header().Set("Content-Length", "65536")
+			fmt.Fprint(w, strings.Repeat("x", 16*1024))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer server.Close()
+	listsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/lists" {
+			t.Errorf("unexpected system request: %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `{"target":"vpn.example","blocked":true}`)
+	}))
+	defer listsServer.Close()
 
 	var logMu sync.Mutex
 	var lines []string
-	report := checkAvailability(t.Context(), server.Client(), availabilityEndpoints{
-		vps: server.URL + "/vps", youtube: server.URL + "/youtube",
-		discord: server.URL + "/discord", lists: server.URL + "/lists",
-	}, func(level, message string) {
+	systemClient := availabilityHTTPClient(nil)
+	endpoints := availabilityEndpoints{
+		youtube: server.URL + "/youtube",
+		discord: server.URL + "/discord",
+		lists:   listsServer.URL + "/lists",
+	}
+	log := func(level, message string) {
 		logMu.Lock()
 		defer logMu.Unlock()
 		lines = append(lines, level+" "+message)
-	})
-	if report.VPS.State != models.ProbeInterrupted || report.VPS.ReceivedBytes != 16*1024 || report.VPS.ExpectedBytes != controlDownloadBytes ||
+	}
+	report := checkAvailability(t.Context(), server.Client(), systemClient, endpoints, log)
+	if report.Discord.State != models.ProbeInterrupted || report.Discord.ReceivedBytes != 16*1024 || report.Discord.ExpectedBytes != controlDownloadBytes ||
 		report.YouTube.State != models.ProbeOK || report.YouTube.ReceivedBytes != controlDownloadBytes ||
-		report.Discord.State != models.ProbeOK || report.Discord.ReceivedBytes != 24*1024 || report.ListStatus != "listed" {
+		report.ListStatus != "listed" {
 		t.Fatalf("unexpected report: %+v", report)
 	}
 	logText := strings.Join(lines, "\n")
-	for _, entry := range []string{"debug VPS: HTTP 200", "debug VPS: Reading response: Response ended before the expected byte count",
-		"warn VPS: Result: interrupted; received 16384 bytes, expected 65536 bytes",
+	for _, entry := range []string{"debug Discord: HTTP 200", "debug Discord: Reading response: Response ended before the expected byte count",
+		"warn Discord: Result: interrupted; received 16384 bytes, expected 65536 bytes",
 		"info YouTube: Result: ok", "warn Cheburcheck: Blocklist result: listed"} {
 		if !strings.Contains(logText, entry) {
 			t.Errorf("missing diagnostic %q in:\n%s", entry, logText)
@@ -62,6 +71,10 @@ func TestAvailabilityValidatesEachResponseIndependently(t *testing.T) {
 	}
 	if strings.Contains(logText, server.Listener.Addr().String()) {
 		t.Errorf("diagnostics include the remote address:\n%s", logText)
+	}
+	report = checkAvailability(t.Context(), nil, systemClient, endpoints, log)
+	if report.ListStatus != "listed" || report.YouTube.State == models.ProbeOK || report.Discord.State == models.ProbeOK {
+		t.Fatalf("unexpected report without tunnel client: %+v", report)
 	}
 }
 
@@ -155,5 +168,28 @@ func TestAvailabilityLogsErrnoWithoutEndpoint(t *testing.T) {
 		!strings.Contains(message, fmt.Sprintf("errno %d", int(syscall.ENETUNREACH))) ||
 		strings.Contains(message, "private") || strings.Contains(message, "192.0.2.7") {
 		t.Fatalf("unexpected diagnostic: %q", message)
+	}
+}
+
+type probeDiagnosticError struct{}
+
+func (probeDiagnosticError) Error() string { return "private network details" }
+func (probeDiagnosticError) AvailabilityDiagnostic() string {
+	return "Android VPN network lookup (IPv4): Android returned networks but none marked as VPN"
+}
+
+func TestAvailabilityLogsSafePlatformDiagnostic(t *testing.T) {
+	detail := probeDiagnosticError{}
+	for _, test := range []struct {
+		err  error
+		want string
+	}{
+		{detail, detail.AvailabilityDiagnostic()},
+		{fmt.Errorf("%w: %w", errAvailabilityBind, detail), "Could not bind socket to the VPN tunnel: " + detail.AvailabilityDiagnostic()},
+	} {
+		wrapped := &url.Error{Op: "Get", URL: "https://private.example/", Err: test.err}
+		if got := availabilityError(wrapped); got != test.want {
+			t.Errorf("got %q, want %q", got, test.want)
+		}
 	}
 }

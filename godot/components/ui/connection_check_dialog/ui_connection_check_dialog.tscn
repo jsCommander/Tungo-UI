@@ -77,11 +77,6 @@ theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 4
 columns = 2
 
-[node name="VPS" parent="." instance=ExtResource("value")]
-unique_name_in_owner = true
-pending_accessibility_name = "Проверяем загрузку с VPS"
-caption_text = "Загрузка с VPS"
-
 [node name="YouTube" parent="." instance=ExtResource("value")]
 unique_name_in_owner = true
 pending_accessibility_name = "Проверяем загрузку с YouTube"

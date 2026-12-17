@@ -12,7 +12,6 @@ import (
 	"net/http/httptrace"
 	"net/netip"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -42,7 +41,7 @@ type availabilityResolver interface {
 type availabilityDial func(context.Context, string, string) (net.Conn, error)
 
 type availabilityEndpoints struct {
-	vps, youtube, discord, lists string
+	youtube, discord, lists string
 }
 
 type availabilityLog func(level, message string)
@@ -77,15 +76,9 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 		host = server.IPv6
 	}
 	if host != "" {
-		endpoints.vps = (&url.URL{
-			Scheme: "https",
-			Host:   net.JoinHostPort(host, strconv.Itoa(config.WSSettings.Port)),
-			Path:   "/",
-		}).String()
-	}
-	if host != "" {
 		endpoints.lists = "https://cheburcheck.ru/api/v1/check?target=" + url.QueryEscape(host)
 	}
+	systemClient := availabilityHTTPClient(nil)
 	for {
 		var requestID string
 		select {
@@ -106,12 +99,8 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 		log("debug", fmt.Sprintf("Tunnel HTTPS: timeout %s, download limit %d bytes, direct fallback disabled",
 			availabilityTimeout, controlDownloadBytes))
 		s.changed()
-		report := models.VPNAvailability{}
-		if client := availabilityClient(config, addresses, binder); client != nil {
-			report = checkAvailability(ctx, client, endpoints, log)
-		} else {
-			log("error", "No usable tunnel address or DNS configuration for probes")
-		}
+		tunnelClient := availabilityClient(config, addresses, binder)
+		report := checkAvailability(ctx, tunnelClient, systemClient, endpoints, log)
 		if ctx.Err() != nil {
 			log("warn", "Probes cancelled: VPN session ended or is reconnecting")
 			s.changed()
@@ -276,13 +265,13 @@ func availabilityHTTPClient(dial availabilityDial) *http.Client {
 	}
 }
 
-func checkAvailability(ctx context.Context, client *http.Client, endpoints availabilityEndpoints, log availabilityLog) models.VPNAvailability {
+func checkAvailability(ctx context.Context, tunnelClient, systemClient *http.Client, endpoints availabilityEndpoints, log availabilityLog) models.VPNAvailability {
 	report := models.VPNAvailability{}
 	run := func(name, endpoint string) models.VPNTransferProbe {
 		started := time.Now()
 		trace := availabilityTrace(log, name)
 		trace("debug", "Download probe started")
-		probe := probeTransfer(ctx, client, endpoint, trace)
+		probe := probeTransfer(ctx, tunnelClient, endpoint, trace)
 		level := "info"
 		if probe.State != models.ProbeOK {
 			level = "warn"
@@ -292,20 +281,21 @@ func checkAvailability(ctx context.Context, client *http.Client, endpoints avail
 		return probe
 	}
 	var tasks sync.WaitGroup
-	tasks.Go(func() {
-		report.VPS = run("VPS", endpoints.vps)
-	})
-	tasks.Go(func() {
-		report.YouTube = run("YouTube", endpoints.youtube)
-	})
-	tasks.Go(func() {
-		report.Discord = run("Discord", endpoints.discord)
-	})
+	if tunnelClient != nil {
+		tasks.Go(func() {
+			report.YouTube = run("YouTube", endpoints.youtube)
+		})
+		tasks.Go(func() {
+			report.Discord = run("Discord", endpoints.discord)
+		})
+	} else {
+		log("error", "No usable tunnel address or DNS configuration for download probes")
+	}
 	if endpoints.lists != "" {
 		tasks.Go(func() {
 			trace := availabilityTrace(log, "Cheburcheck")
-			trace("debug", "Blocklist check started")
-			report.ListStatus = probeBlocklists(ctx, client, endpoints.lists, trace)
+			trace("debug", "Blocklist check started using system routing")
+			report.ListStatus = probeBlocklists(ctx, systemClient, endpoints.lists, trace)
 			level := "info"
 			if report.ListStatus != "not_listed" {
 				level = "warn"
@@ -333,7 +323,7 @@ func probeBlocklists(ctx context.Context, client *http.Client, endpoint string, 
 		log("error", "Could not create HTTPS request")
 		return "unavailable"
 	}
-	response, err := client.Do(traceAvailabilityRequest(request, log))
+	response, err := client.Do(traceAvailabilityRequest(request, log, false))
 	if err != nil {
 		log("error", availabilityError(err))
 		return "unavailable"
@@ -366,7 +356,7 @@ func probeTransfer(ctx context.Context, client *http.Client, endpoint string, lo
 		return probe
 	}
 	request.Header.Set("Accept-Encoding", "identity")
-	response, err := client.Do(traceAvailabilityRequest(request, log))
+	response, err := client.Do(traceAvailabilityRequest(request, log, true))
 	if err != nil {
 		log("error", availabilityError(err))
 		probe.State = models.ProbeUnreachable
@@ -401,7 +391,7 @@ func probeTransfer(ctx context.Context, client *http.Client, endpoint string, lo
 	return probe
 }
 
-func traceAvailabilityRequest(request *http.Request, log availabilityLog) *http.Request {
+func traceAvailabilityRequest(request *http.Request, log availabilityLog, throughTunnel bool) *http.Request {
 	stage := func(name string, err error) {
 		if err != nil {
 			log("debug", name+": "+availabilityError(err))
@@ -409,10 +399,14 @@ func traceAvailabilityRequest(request *http.Request, log availabilityLog) *http.
 			log("debug", name+": succeeded")
 		}
 	}
+	dnsStart, connectStart := "Resolving DNS using the system resolver", "Opening TCP connection using system routing"
+	if throughTunnel {
+		dnsStart, connectStart = "Resolving DNS through the tunnel", "Opening TCP connection through the tunnel"
+	}
 	trace := &httptrace.ClientTrace{
-		DNSStart:          func(httptrace.DNSStartInfo) { log("debug", "Resolving DNS through the tunnel") },
+		DNSStart:          func(httptrace.DNSStartInfo) { log("debug", dnsStart) },
 		DNSDone:           func(info httptrace.DNSDoneInfo) { stage("DNS", info.Err) },
-		ConnectStart:      func(string, string) { log("debug", "Opening TCP connection through the tunnel") },
+		ConnectStart:      func(string, string) { log("debug", connectStart) },
 		ConnectDone:       func(_, _ string, err error) { stage("TCP", err) },
 		TLSHandshakeStart: func() { log("debug", "TLS handshake started") },
 		TLSHandshakeDone:  func(_ tls.ConnectionState, err error) { stage("TLS", err) },
@@ -430,9 +424,16 @@ func availabilityError(err error) string {
 	var opError *net.OpError
 	var networkError net.Error
 	var errno syscall.Errno
+	// Platform errors can opt in with a message built only from safe diagnostic values.
+	var diagnostic interface{ AvailabilityDiagnostic() string }
 	switch {
 	case errors.Is(err, context.Canceled):
 		return "Request cancelled"
+	case errors.As(err, &diagnostic):
+		if errors.Is(err, errAvailabilityBind) {
+			return "Could not bind socket to the VPN tunnel: " + diagnostic.AvailabilityDiagnostic()
+		}
+		return diagnostic.AvailabilityDiagnostic()
 	case errors.Is(err, errAvailabilityBind):
 		return "Could not bind socket to the VPN tunnel"
 	case errors.As(err, &dnsError):

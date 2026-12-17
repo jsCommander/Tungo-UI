@@ -23,6 +23,16 @@ class TunGoVpnService : VpnService() {
         const val TUN_PERMISSION = -2
         const val TUN_CONFIGURATION = -3
         const val TUN_SYSTEM = -4
+
+        // Shared with availability.go. JNI reserves -1 and -2 for bridge failures.
+        const val AVAILABILITY_NO_NETWORKS = -3L
+        const val AVAILABILITY_NO_VPN = -4L
+        const val AVAILABILITY_NO_MATCH = -5L
+        const val AVAILABILITY_MULTIPLE_MATCHES = -6L
+        const val AVAILABILITY_MISSING_CAPABILITIES = -7L
+        const val AVAILABILITY_PERMISSION = -8L
+        const val AVAILABILITY_LOOKUP_FAILED = -9L
+        const val AVAILABILITY_MISSING_LINK_PROPERTIES = -10L
     }
     private external fun nativeStart(root: String): Boolean
     private external fun nativeStop()
@@ -120,12 +130,42 @@ class TunGoVpnService : VpnService() {
         return try {
             val connectivity = getSystemService(ConnectivityManager::class.java)
             val address = InetAddress.getByName(source)
-            connectivity.allNetworks.singleOrNull { network ->
-                connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
-                    connectivity.getLinkProperties(network)?.linkAddresses?.any { it.address == address } == true
-            }?.networkHandle ?: 0
+            val networks = connectivity.allNetworks
+            if (networks.isEmpty()) return AVAILABILITY_NO_NETWORKS
+
+            var vpnVisible = false
+            var missingCapabilities = false
+            var missingLinkProperties = false
+            var matchingHandle = 0L
+            for (network in networks) {
+                val capabilities = connectivity.getNetworkCapabilities(network)
+                if (capabilities == null) {
+                    missingCapabilities = true
+                    continue
+                }
+                if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+                vpnVisible = true
+                val properties = connectivity.getLinkProperties(network)
+                if (properties == null) {
+                    missingLinkProperties = true
+                    continue
+                }
+                if (properties.linkAddresses.any { it.address == address }) {
+                    if (matchingHandle != 0L) return AVAILABILITY_MULTIPLE_MATCHES
+                    matchingHandle = network.networkHandle
+                }
+            }
+            when {
+                matchingHandle != 0L -> matchingHandle
+                missingLinkProperties -> AVAILABILITY_MISSING_LINK_PROPERTIES
+                missingCapabilities -> AVAILABILITY_MISSING_CAPABILITIES
+                !vpnVisible -> AVAILABILITY_NO_VPN
+                else -> AVAILABILITY_NO_MATCH
+            }
+        } catch (_: SecurityException) {
+            AVAILABILITY_PERMISSION
         } catch (_: Exception) {
-            0
+            AVAILABILITY_LOOKUP_FAILED
         }
     }
 

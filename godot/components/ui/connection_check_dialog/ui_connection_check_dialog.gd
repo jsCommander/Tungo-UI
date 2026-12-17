@@ -2,11 +2,10 @@ extends BaseDialog
 
 # --- @onready ---
 
-@onready var vps: CheckValue = %VPS
 @onready var youtube: CheckValue = %YouTube
 @onready var discord: CheckValue = %Discord
 @onready var scanner: CheckValue = %Scanner
-@onready var rows: Array[CheckValue] = [vps, youtube, discord, scanner]
+@onready var rows: Array[CheckValue] = [youtube, discord, scanner]
 @onready var results_grid: GridContainer = %ResultsGrid
 @onready var browser_check: KitExternalLink = %BrowserCheck
 @onready var actions: BoxContainer = %Actions
@@ -80,7 +79,6 @@ func _present(view: VpnView) -> void:
 		_stop_check()
 	var checking: bool = not _request_id.is_empty()
 	var waiting_text: String = "Не проверено" if _check_error.is_empty() else "Не удалось проверить"
-	vps.present_download(_result.vps if _result != null else null, waiting_text, checking, _check_error)
 	youtube.present_download(_result.youtube if _result != null else null, waiting_text, checking, _check_error)
 	discord.present_download(_result.discord if _result != null else null, waiting_text, checking, _check_error)
 	var list_text: String = _list_result(_result.list_status) if _result != null else waiting_text
@@ -100,7 +98,7 @@ func _list_result(status: String) -> String:
 		"not_listed":
 			return "В списках не найден"
 		_:
-			return "Не удалось проверить"
+			return "Не удалось проверить списки"
 
 
 func _finish_with_error(message: String) -> void:

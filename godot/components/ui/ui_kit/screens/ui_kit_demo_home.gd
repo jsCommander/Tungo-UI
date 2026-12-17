@@ -75,7 +75,7 @@ func _refresh_endpoints() -> void:
 	var received: int = TRANSFER_BYTES[_probe_sample]
 	var interrupted: bool = received < 65536
 	_view.snapshot.availability = VpnAvailability.from_wire({
-		"vps": {"state": "interrupted" if interrupted else "ok", "received_bytes": received, "expected_bytes": 65536},
+		"youtube": {"state": "interrupted" if interrupted else "ok", "received_bytes": received, "expected_bytes": 65536},
 	})
 	_probe_sample = (_probe_sample + 1) % TRANSFER_BYTES.size()
 	if interrupted != _transfer_interrupted:

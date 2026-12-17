@@ -53,23 +53,25 @@ int platform_protect(int fd){
     if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);ok=0;}
     if(attached)(*vm)->DetachCurrentThread(vm);return ok;
 }
-uint64_t platform_availability_network(const char *source){
-    int attached;JNIEnv *env=environment(&attached);if(!env)return 0;
+int64_t platform_availability_network(const char *source){
+    // Shared with availability.go: -1 is a JNI failure, -2 means no service.
+    int attached;JNIEnv *env=environment(&attached);if(!env)return -1;
     pthread_mutex_lock(&service_lock);
     jobject current=service?(*env)->NewLocalRef(env,service):NULL;
+    jmethodID lookup=availability_network;
     pthread_mutex_unlock(&service_lock);
-    jlong network=0;
+    jlong network=current?-1:-2;
     if(current){
-        jstring address=(*env)->NewStringUTF(env,source);
+        jstring address=lookup?(*env)->NewStringUTF(env,source):NULL;
         if(address){
-            network=(*env)->CallLongMethod(env,current,availability_network,address);
+            network=(*env)->CallLongMethod(env,current,lookup,address);
             (*env)->DeleteLocalRef(env,address);
         }
         (*env)->DeleteLocalRef(env,current);
     }
-    if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);network=0;}
+    if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);network=-1;}
     if(attached)(*vm)->DetachCurrentThread(vm);
-    return (uint64_t)network;
+    return network;
 }
 void platform_foreground(int active){
     int attached;JNIEnv *env=environment(&attached);if(!env)return;

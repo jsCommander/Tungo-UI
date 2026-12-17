@@ -135,12 +135,6 @@ msgstr "Delete"
 msgid "Диагностика"
 msgstr "Diagnostics"
 
-msgid "Проверяем загрузку с VPS"
-msgstr "Testing download from VPS"
-
-msgid "Загрузка с VPS"
-msgstr "VPS download"
-
 msgid "Проверяем загрузку с YouTube"
 msgstr "Testing download from YouTube"
 
@@ -173,6 +167,9 @@ msgstr "Not tested"
 
 msgid "Не удалось проверить"
 msgstr "Could not check"
+
+msgid "Не удалось проверить списки"
+msgstr "Could not check the blocklists"
 
 msgid "Найден в списках"
 msgstr "Found on a blocklist"
