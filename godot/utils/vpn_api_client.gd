@@ -14,6 +14,8 @@ class Response extends RefCounted:
 	var message: String
 	var body: Variant
 	var error_code: int
+	var transport_result: int = HTTPRequest.RESULT_SUCCESS
+	var diagnostic: String = ""
 
 	func _init(result: Outcome, detail: String = "", data: Variant = null, code: int = Constants.ErrorCode.NONE) -> void:
 		outcome = result
@@ -31,6 +33,7 @@ class Exchange extends RefCounted:
 	var payload: String
 	var timeout: float
 	var text_response: bool
+	var start_error: Error = OK
 
 # --- State ---
 
@@ -112,7 +115,19 @@ func get_journal(query: JournalQuery) -> Response:
 
 func export_journal(period: Constants.JournalExportPeriod) -> Response:
 	var key: String = Constants.JOURNAL_EXPORT_PERIODS[period]
-	return await _request(HTTPClient.METHOD_GET, "/journal/export?period=" + key, {}, 45.0, true)
+	var path: String = "/journal/export?period=" + key
+	var connection: Dictionary = _connection
+	var response: Response = await _request(HTTPClient.METHOD_GET, path, {}, 45.0, true)
+	# The export only reads the journal. Recover once from a broken local
+	# connection without repeating a rejected or slow database export.
+	if connection == _connection and response.transport_result in [
+		HTTPRequest.RESULT_CANT_CONNECT, HTTPRequest.RESULT_CONNECTION_ERROR, HTTPRequest.RESULT_NO_RESPONSE,
+	]:
+		var retry: Response = await _request(HTTPClient.METHOD_GET, path, {}, 45.0, true)
+		if retry.outcome in [Outcome.REJECTED, Outcome.UNKNOWN]:
+			retry.diagnostic = "First attempt: %s; retry: %s" % [response.diagnostic, retry.diagnostic]
+		return retry
+	return response
 
 
 func clear_journal() -> Response:
@@ -196,6 +211,7 @@ func _dispatch(exchange: Exchange) -> void:
 	var endpoint: String = exchange.connection["endpoint"]
 	var error: Error = request.request(endpoint + exchange.path, headers, exchange.method, exchange.payload)
 	if error != OK:
+		exchange.start_error = error
 		_on_request_completed.call_deferred(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray(), exchange)
 
 
@@ -219,6 +235,7 @@ func _finish_unsent(exchange: Exchange) -> void:
 
 
 func _read_response(result: int, code: int, raw: PackedByteArray, exchange: Exchange) -> Response:
+	var failure: Response
 	if result == HTTPRequest.RESULT_SUCCESS and exchange.connection == _connection:
 		if exchange.text_response and code == 200:
 			return Response.new(Outcome.OK, "", raw.get_string_from_utf8())
@@ -227,8 +244,24 @@ func _read_response(result: int, code: int, raw: PackedByteArray, exchange: Exch
 			if not exchange.text_response and code in [200, 202]:
 				return Response.new(Outcome.OK, "", data)
 			var error_code: int = VpnError.read_code(data.get("code"), Constants.ErrorCode.REQUEST_REJECTED)
-			return Response.new(Outcome.REJECTED, VpnPresentation.error_message(error_code), null, error_code)
-	return Response.new(Outcome.UNKNOWN, "Ответ не получен: результат команды неизвестен. Запрос не будет повторён.")
+			failure = Response.new(Outcome.REJECTED, VpnPresentation.error_message(error_code), null, error_code)
+			failure.diagnostic = "HTTP %d (%s)" % [code, VpnPresentation.error_identifier(error_code)]
+			return failure
+	failure = Response.new(Outcome.UNKNOWN, "Ответ не получен: результат команды неизвестен. Запрос не будет повторён.")
+	failure.transport_result = result
+	if exchange.text_response:
+		if exchange.start_error != OK:
+			failure.diagnostic = "HTTPRequest.request: %s (%d)" % [error_string(exchange.start_error), exchange.start_error]
+		elif exchange.connection != _connection:
+			failure.diagnostic = "Local VPN service changed during the request"
+		else:
+			var result_name: String = str(result)
+			for constant: String in ClassDB.class_get_enum_constants(&"HTTPRequest", &"Result"):
+				if ClassDB.class_get_integer_constant(&"HTTPRequest", constant) == result:
+					result_name = constant
+					break
+			failure.diagnostic = "HTTPRequest: %s · HTTP %d · received %d bytes" % [result_name, code, raw.size()]
+	return failure
 
 
 func _authorization(token: String) -> String:

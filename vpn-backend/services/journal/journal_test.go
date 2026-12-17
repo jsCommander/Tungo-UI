@@ -64,7 +64,7 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	event := models.ClientEvent{ID: "ui-1", Code: "journal_export_open_output_failed"}
+	event := models.ClientEvent{ID: "ui-1", Code: "journal_export_open_output_failed", Detail: "java.io.IOException: No space left on device"}
 	for range 2 {
 		if err := logs.RecordClientEvent(event); err != nil {
 			t.Fatal(err)
@@ -76,6 +76,9 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	}
 	if err := logs.RecordClientEvent(models.ClientEvent{ID: "unsafe", Code: "private-config-do-not-copy"}); err == nil {
 		t.Fatal("arbitrary client text accepted")
+	}
+	if err := logs.RecordClientEvent(models.ClientEvent{ID: "unexpected-detail", Code: "app_opened", Detail: "private-config-do-not-copy"}); err == nil {
+		t.Fatal("arbitrary detail accepted for an unrelated UI event")
 	}
 	db.Close()
 	db, err = database.Open(dir)
@@ -92,8 +95,15 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 		t.Fatal("UI event lost on restart")
 	}
 	if entry := entries[0]; entry.Level != "warn" || entry.Component != "JOURNAL" ||
-		entry.Message != "Could not open the Android journal document for writing" {
+		entry.Message != "Could not open the journal document for writing: java.io.IOException: No space left on device" {
 		t.Fatal("journal export failure lost its safe diagnostic")
+	}
+	var report strings.Builder
+	if err := restored.ExportPeriod(context.Background(), "all", &report); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(report.String(), "java.io.IOException: No space left on device") {
+		t.Fatal("the exported journal omitted the original error")
 	}
 	raw, _ := json.Marshal(entries)
 	if strings.Contains(string(raw), "private-config") {

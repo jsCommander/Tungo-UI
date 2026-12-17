@@ -8,11 +8,11 @@ const JOURNAL_SAVE_DIAGNOSTICS: Dictionary[String, String] = {
 	"journal_export_picker_failed": "Could not open or complete the Android document picker",
 	"journal_export_no_document": "The Android document picker returned no destination",
 	"journal_export_access_denied": "Android denied access to the selected journal document",
-	"journal_export_open_output_failed": "Could not open the Android journal document for writing",
-	"journal_export_write_failed": "Could not write or flush the Android journal document",
-	"journal_export_close_failed": "Could not close the Android journal document after writing",
-	"journal_export_open_input_failed": "Could not reopen the Android journal document to verify the export",
-	"journal_export_verify_failed": "Could not verify the saved Android journal document",
+	"journal_export_open_output_failed": "Could not open the journal document for writing",
+	"journal_export_write_failed": "Could not write or flush the journal document",
+	"journal_export_close_failed": "Could not close the journal document after writing",
+	"journal_export_open_input_failed": "Could not reopen the journal document to verify the export",
+	"journal_export_verify_failed": "Could not verify the saved journal document",
 }
 
 # --- State ---
@@ -253,14 +253,13 @@ func _on_journal_clear_requested() -> void:
 
 func _on_journal_save_requested(content: String, filename: String) -> void:
 	if _api == null:
-		_on_journal_save_finished("Не удалось открыть сохранение логов.", Constants.AlertKind.ERROR, "journal_export_unavailable")
+		_on_journal_save_finished("Не удалось открыть сохранение логов.", Constants.AlertKind.ERROR, "journal_export_unavailable", "VPN API client is unavailable")
 	else:
 		_host.save_journal(content, filename)
 
 
-func _on_journal_save_finished(message: String, kind: Constants.AlertKind, diagnostic: String) -> void:
-	if JOURNAL_SAVE_DIAGNOSTICS.has(diagnostic):
-		_record_diagnostic(diagnostic, "WARN", "JOURNAL", JOURNAL_SAVE_DIAGNOSTICS[diagnostic])
+func _on_journal_save_finished(message: String, kind: Constants.AlertKind, diagnostic: String, detail: String) -> void:
+	record_journal_save_error(diagnostic, detail)
 	SB.journal_save_finished.emit(message, kind)
 
 
@@ -292,8 +291,18 @@ func _on_journal_export_requested(period: Constants.JournalExportPeriod) -> void
 		VpnApiClient.Outcome.CANCELLED:
 			SB.journal_export_ready.emit("", "Экспорт логов отменён.")
 		_:
-			_record_diagnostic("journal_export_read_failed", "WARN", "JOURNAL", "Could not read the journal export from the VPN service")
-			var message: String = "Не удалось выгрузить логи VPN." if response.outcome == VpnApiClient.Outcome.UNKNOWN else response.message
+			var message: String = response.message
+			if response.outcome == VpnApiClient.Outcome.REJECTED:
+				_record_diagnostic("journal_export_rejected", "WARN", "JOURNAL", "The VPN service rejected the journal export", response.diagnostic)
+				message = "%s (%s)" % [message, VpnPresentation.error_identifier(response.error_code)]
+			elif response.transport_result == HTTPRequest.RESULT_TIMEOUT:
+				_record_diagnostic("journal_export_timeout", "WARN", "JOURNAL", "Timed out waiting for the local VPN service to export the journal", response.diagnostic)
+				message = "Служба VPN не успела выгрузить журнал. Попробуйте выбрать более короткий период."
+			elif response.outcome == VpnApiClient.Outcome.UNKNOWN:
+				_record_diagnostic("journal_export_read_failed", "WARN", "JOURNAL", "Could not read the journal export from the VPN service", response.diagnostic)
+				message = "Не удалось получить журнал от локальной службы VPN. Попробуйте выгрузить его ещё раз."
+			else:
+				_record_diagnostic("journal_export_unavailable", "WARN", "JOURNAL", JOURNAL_SAVE_DIAGNOSTICS["journal_export_unavailable"])
 			SB.journal_export_ready.emit("", message)
 			_refresh_on_unknown(response)
 
@@ -327,6 +336,11 @@ func display_scale() -> float:
 	return _host.display_scale()
 
 
+func record_journal_save_error(code: String, detail: String) -> void:
+	if JOURNAL_SAVE_DIAGNOSTICS.has(code):
+		_record_diagnostic(code, "WARN", "JOURNAL", JOURNAL_SAVE_DIAGNOSTICS[code], detail)
+
+
 func set_fixture_view(next: VpnView) -> void:
 	if OS.get_cmdline_user_args().has("--test-profile") and _api == null:
 		_view = next
@@ -334,9 +348,13 @@ func set_fixture_view(next: VpnView) -> void:
 
 # --- Private ---
 
-func _record_diagnostic(code: String, level: String, component: String, message: String) -> void:
-	var entry: JournalEntry = JournalEntry.local(Constants.JournalSource.UI, level, component, message)
+func _record_diagnostic(code: String, level: String, component: String, message: String, detail: String = "") -> void:
+	# Keep one line per entry, with space for UTF-8 multibyte characters.
+	var line: String = detail.replace("\r", " ").replace("\n", " ").replace(String.chr(0), "").left(1024)
+	var text: String = message if line.is_empty() else "%s: %s" % [message, line]
+	var entry: JournalEntry = JournalEntry.local(Constants.JournalSource.UI, level, component, text)
 	entry.event_code = code
+	entry.event_detail = line
 	_append_local(entry)
 
 
@@ -357,7 +375,10 @@ func _flush_events() -> void:
 	var ids: Array[String] = []
 	for entry: JournalEntry in local_journal_entries:
 		if not entry.submitted and not entry.event_code.is_empty():
-			events.append({"id": entry.client_id, "code": entry.event_code})
+			var event: Dictionary = {"id": entry.client_id, "code": entry.event_code}
+			if not entry.event_detail.is_empty():
+				event["detail"] = entry.event_detail
+			events.append(event)
 			ids.append(entry.client_id)
 			entry.submitted = true
 			if events.size() == 32:

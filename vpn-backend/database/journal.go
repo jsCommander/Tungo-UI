@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -107,20 +108,20 @@ func (d *Database) WalkJournal(ctx context.Context, query models.JournalQuery, v
 	}
 	rows, err := selectEntries.Order("julianday(time), id").Rows()
 	if err != nil {
-		return storageError()
+		return fmt.Errorf("open SQLite journal query: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var entry models.JournalEntry
 		if err := d.db.ScanRows(rows, &entry); err != nil {
-			return storageError()
+			return fmt.Errorf("scan SQLite journal row: %w", err)
 		}
 		if err := visit(entry); err != nil {
 			return err
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return storageError()
+		return fmt.Errorf("read SQLite journal rows: %w", err)
 	}
 	return nil
 }

@@ -14,6 +14,7 @@ var backend_run_id: String = ""
 var request_id: String = ""
 var client_id: String = ""
 var event_code: String = ""
+var event_detail: String = ""
 var submitted: bool = false
 
 # --- Public ---

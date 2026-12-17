@@ -429,15 +429,30 @@ func _on_log_clear() -> void:
 func _on_logs_file_selected(path: String) -> void:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
+		VpnControl.record_journal_save_error("journal_export_open_output_failed", error_string(FileAccess.get_open_error()))
 		finish_journal_save("Не удалось сохранить логи в выбранный файл.")
 		return
 	file.store_string(_export_content)
+	var write_error: Error = file.get_error()
 	file.flush()
-	var written: bool = file.get_error() == OK and file.get_length() == _export_content.to_utf8_buffer().size()
+	var flush_error: Error = file.get_error()
+	var bytes_written: int = file.get_length()
+	var bytes_expected: int = _export_content.to_utf8_buffer().size()
 	file.close()
+	var written: bool = write_error == OK and flush_error == OK and bytes_written == bytes_expected
+	if not written:
+		VpnControl.record_journal_save_error("journal_export_write_failed", "Write: %s; flush: %s; expected %d bytes, file contains %d bytes" % [
+			error_string(write_error), error_string(flush_error), bytes_expected, bytes_written,
+		])
 	if written:
 		var saved: FileAccess = FileAccess.open(path, FileAccess.READ)
-		written = saved != null and saved.get_as_text() == _export_content
+		if saved == null:
+			written = false
+			VpnControl.record_journal_save_error("journal_export_open_input_failed", error_string(FileAccess.get_open_error()))
+		else:
+			written = saved.get_as_text() == _export_content
+			if not written:
+				VpnControl.record_journal_save_error("journal_export_verify_failed", "The saved document differs from the exported text; read: %s" % error_string(saved.get_error()))
 	finish_journal_save("Логи сохранены." if written else "Не удалось записать логи полностью. Повторите сохранение.", Constants.AlertKind.SUCCESS if written else Constants.AlertKind.ERROR)
 
 

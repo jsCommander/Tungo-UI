@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
 )
 
 const maxBody = 4 << 20
@@ -95,16 +97,28 @@ func (s *Server) exportJournal(w http.ResponseWriter, r *http.Request) {
 	}
 	if exportErr != nil {
 		var failure *models.AppError
+		status, code := http.StatusInternalServerError, "journal_export"
 		if errors.As(exportErr, &failure) && failure.Code == "journal_query" {
-			writeError(w, http.StatusBadRequest, failure.Code)
-		} else {
-			writeError(w, http.StatusInternalServerError, "journal_export")
+			status, code = http.StatusBadRequest, failure.Code
 		}
+		writeError(w, status, code)
+		s.recordJournalExportFailure(fmt.Sprintf("GET /journal/export: HTTP %d: %v", status, exportErr))
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="TunGo.log"`)
-	http.ServeContent(w, r, "TunGo.log", time.Time{}, bytes.NewReader(content.Bytes()))
+	response := &statusResponse{ResponseWriter: w, status: http.StatusOK}
+	http.ServeContent(response, r, "TunGo.log", time.Time{}, bytes.NewReader(content.Bytes()))
+	if response.bodyErr != nil {
+		s.recordJournalExportFailure(fmt.Sprintf("GET /journal/export: send response (HTTP %d): %v", response.status, response.bodyErr))
+	}
+}
+
+func (s *Server) recordJournalExportFailure(message string) {
+	entry := journal.NewEntry("warn", message)
+	entry.Component = "JOURNAL"
+	s.app.journal.Append(entry)
+	s.app.notify()
 }
 
 func (s *Server) sessions(w http.ResponseWriter, r *http.Request) {

@@ -34,13 +34,16 @@ internal object LogDocumentWriter {
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (count == 0 || count > bytes.size - offset) throw IOException("Invalid journal length")
+                    if (count == 0) throw IOException("Document read returned no data at byte $offset")
+                    if (count > bytes.size - offset) throw IOException("Document is longer than ${bytes.size} bytes")
                     for (index in 0 until count) {
-                        if (buffer[index] != bytes[offset + index]) throw IOException("Journal verification failed")
+                        if (buffer[index] != bytes[offset + index]) {
+                            throw IOException("Document contents differ at byte ${offset + index}")
+                        }
                     }
                     offset += count
                 }
-                if (offset != bytes.size) throw IOException("Incomplete journal")
+                if (offset != bytes.size) throw IOException("Document ended at byte $offset; expected ${bytes.size} bytes")
             }
         } catch (error: Exception) {
             throw Failure(stage, error)

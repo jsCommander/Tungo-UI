@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -148,14 +149,20 @@ func (j *Journal) RecordClientEvents(events []models.ClientEvent) error {
 	return nil
 }
 
-// Client events use audited codes. Raw UI text, imports and arbitrary error
-// payloads can never be written to the persistent journal through this API.
+// Only known journal export failures may carry errors from the client.
 func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 	item, ok := clientEvents[event.Code]
 	if !ok || !clientID.MatchString(event.ID) {
 		return models.NewError("journal_event", "unknown UI event or invalid event ID")
 	}
 	entry := NewEntry(item.level, item.message)
+	if event.Detail != "" {
+		if !strings.HasPrefix(event.Code, "journal_export_") || len(event.Detail) > 4096 ||
+			strings.ContainsAny(event.Detail, "\r\n\x00") {
+			return models.NewError("journal_event", "invalid UI diagnostic detail")
+		}
+		entry.Message += ": " + event.Detail
+	}
 	entry.ClientID, entry.Source, entry.Component = event.ID, item.source, item.component
 	j.Append(entry)
 	_, _, failure := j.Status()
@@ -187,14 +194,16 @@ var clientEvents = map[string]clientEventText{
 
 	"journal_export_unavailable":        {"UI", "warn", "JOURNAL", "VPN service unavailable for journal export"},
 	"journal_export_read_failed":        {"UI", "warn", "JOURNAL", "Could not read the journal export from the VPN service"},
+	"journal_export_rejected":           {"UI", "warn", "JOURNAL", "The VPN service rejected the journal export"},
+	"journal_export_timeout":            {"UI", "warn", "JOURNAL", "Timed out waiting for the local VPN service to export the journal"},
 	"journal_export_picker_failed":      {"UI", "warn", "JOURNAL", "Could not open or complete the Android document picker"},
 	"journal_export_no_document":        {"UI", "warn", "JOURNAL", "The Android document picker returned no destination"},
 	"journal_export_access_denied":      {"UI", "warn", "JOURNAL", "Android denied access to the selected journal document"},
-	"journal_export_open_output_failed": {"UI", "warn", "JOURNAL", "Could not open the Android journal document for writing"},
-	"journal_export_write_failed":       {"UI", "warn", "JOURNAL", "Could not write or flush the Android journal document"},
-	"journal_export_close_failed":       {"UI", "warn", "JOURNAL", "Could not close the Android journal document after writing"},
-	"journal_export_open_input_failed":  {"UI", "warn", "JOURNAL", "Could not reopen the Android journal document to verify the export"},
-	"journal_export_verify_failed":      {"UI", "warn", "JOURNAL", "Could not verify the saved Android journal document"},
+	"journal_export_open_output_failed": {"UI", "warn", "JOURNAL", "Could not open the journal document for writing"},
+	"journal_export_write_failed":       {"UI", "warn", "JOURNAL", "Could not write or flush the journal document"},
+	"journal_export_close_failed":       {"UI", "warn", "JOURNAL", "Could not close the journal document after writing"},
+	"journal_export_open_input_failed":  {"UI", "warn", "JOURNAL", "Could not reopen the journal document to verify the export"},
+	"journal_export_verify_failed":      {"UI", "warn", "JOURNAL", "Could not verify the saved journal document"},
 
 	"page_home":       {"UI", "info", "NAVIGATION", "Opened Home"},
 	"page_profiles":   {"UI", "info", "NAVIGATION", "Opened Profiles"},

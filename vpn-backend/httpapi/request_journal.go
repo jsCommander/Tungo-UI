@@ -45,9 +45,18 @@ type statusResponse struct {
 	http.ResponseWriter
 	status    int
 	errorCode string
+	bodyErr   error
 }
 
 func (w *statusResponse) WriteHeader(status int) {
 	w.status = status
 	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusResponse) Write(body []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(body)
+	if err != nil && w.bodyErr == nil {
+		w.bodyErr = err
+	}
+	return n, err
 }

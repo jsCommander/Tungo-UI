@@ -3,7 +3,7 @@ class_name VpnPlatformHost extends RefCounted
 # --- Signals ---
 
 signal permission_result(profile_id: String, granted: bool)
-signal journal_save_finished(message: String, kind: Constants.AlertKind, diagnostic: String)
+signal journal_save_finished(message: String, kind: Constants.AlertKind, diagnostic: String, detail: String)
 
 # --- State ---
 
@@ -90,7 +90,7 @@ func save_journal(content: String, filename: String) -> void:
 		# Keep the native plugin method name at the Android boundary.
 		_android.call("export_logs", content, filename)
 	else:
-		journal_save_finished.emit("Системное сохранение журнала недоступно.", Constants.AlertKind.ERROR, "journal_export_picker_failed")
+		journal_save_finished.emit("Системное сохранение журнала недоступно.", Constants.AlertKind.ERROR, "journal_export_picker_failed", "Android plugin is unavailable")
 
 
 func close() -> void:
@@ -102,13 +102,13 @@ func close() -> void:
 
 # --- Handlers ---
 
-func _on_logs_exported(code: int, success: bool, diagnostic: String) -> void:
+func _on_logs_exported(code: int, success: bool, diagnostic: String, detail: String) -> void:
 	var message: String = ""
 	if success:
 		message = tr("Логи сохранены.")
 	elif code != Constants.ErrorCode.NONE:
 		message = VpnPresentation.error_message(code)
-	journal_save_finished.emit(message, Constants.AlertKind.SUCCESS if success else Constants.AlertKind.ERROR, diagnostic)
+	journal_save_finished.emit(message, Constants.AlertKind.SUCCESS if success else Constants.AlertKind.ERROR, diagnostic, detail)
 
 
 func _on_permission_result(profile_id: String, granted: bool) -> void:

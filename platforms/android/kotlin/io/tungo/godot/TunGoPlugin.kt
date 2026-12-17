@@ -46,7 +46,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun getPluginName() = "TunGoPlatform"
     override fun getPluginSignals() = setOf(
         SignalInfo("vpn_permission", String::class.java, Boolean::class.javaObjectType),
-        SignalInfo("logs_exported", Integer::class.java, Boolean::class.javaObjectType, String::class.java)
+        SignalInfo("logs_exported", Integer::class.java, Boolean::class.javaObjectType, String::class.java, String::class.java)
     )
 
     private fun requestConnection() {
@@ -86,17 +86,24 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 }, 742)
             } catch (error: Exception) {
-                Log.w(getPluginName(), "Could not open the Android document picker (${error.javaClass.simpleName})")
-                finishLogExport(105, diagnostic = "journal_export_picker_failed")
+                val detail = journalError(error)
+                Log.w(getPluginName(), "Could not open the Android document picker: $detail")
+                finishLogExport(105, diagnostic = "journal_export_picker_failed", detail = detail)
             }
         }
     }
 
-    private fun finishLogExport(code: Int, success: Boolean = false, diagnostic: String = "") {
+    private fun finishLogExport(code: Int, success: Boolean = false, diagnostic: String = "", detail: String = "") {
         pendingLogExport = null
         exportingLogs = false
-        if (!destroyed) emitSignal("logs_exported", code, success, diagnostic)
+        if (!destroyed) emitSignal("logs_exported", code, success, diagnostic, detail)
     }
+
+    private fun journalError(error: Throwable): String =
+        generateSequence(error) { it.cause }.take(8).joinToString(" caused by ") {
+            // A provider can include the granted document URI in its exception.
+            it.toString().replace(Regex("""content://[^\s"'<>]+"""), "[document URI]")
+        }
 
     private fun writeLogDocument(resultCode: Int, data: Intent?) {
         val bytes = pendingLogExport ?: return
@@ -107,16 +114,17 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
         }
         if (resultCode != Activity.RESULT_OK) {
             Log.w(getPluginName(), "The Android document picker failed (result $resultCode)")
-            finishLogExport(105, diagnostic = "journal_export_picker_failed")
+            finishLogExport(105, diagnostic = "journal_export_picker_failed", detail = "Activity result code $resultCode")
             return
         }
         val uri = data?.data
         if (uri == null) {
             Log.w(getPluginName(), "The Android document picker returned no destination")
-            finishLogExport(105, diagnostic = "journal_export_no_document")
+            finishLogExport(105, diagnostic = "journal_export_no_document", detail = "RESULT_OK with no document URI")
             return
         }
         documentWriter.execute {
+            var detail = ""
             val diagnostic = try {
                 // ACTION_CREATE_DOCUMENT supplies a new file, so a provider
                 // need not support explicit truncation ("wt").
@@ -125,16 +133,21 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                     { context.contentResolver.openInputStream(uri) })
                 ""
             } catch (error: LogDocumentWriter.Failure) {
-                Log.w(getPluginName(), "Journal export failed at ${error.stage} (${error.cause?.javaClass?.simpleName})")
+                detail = "${error.stage}: ${journalError(error.cause ?: error)}"
                 // ACTION_CREATE_DOCUMENT creates a new document, never replaces
                 // an existing one. Remove only this failed/incomplete export.
-                val deleted = try { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-                    catch (_: Exception) { false }
-                if (!deleted) Log.w(getPluginName(), "Could not remove the incomplete journal document")
+                try {
+                    if (!DocumentsContract.deleteDocument(context.contentResolver, uri)) {
+                        detail += "; cleanup: deleteDocument returned false"
+                    }
+                } catch (cleanupError: Exception) {
+                    detail += "; cleanup: ${journalError(cleanupError)}"
+                }
+                Log.w(getPluginName(), "Journal export failed at ${error.stage}: $detail")
                 if (error.cause is SecurityException) "journal_export_access_denied" else error.stage.diagnostic
             }
             val saved = diagnostic.isEmpty()
-            main.post { finishLogExport(if (saved) 0 else 106, saved, diagnostic) }
+            main.post { finishLogExport(if (saved) 0 else 106, saved, diagnostic, detail) }
         }
     }
 
