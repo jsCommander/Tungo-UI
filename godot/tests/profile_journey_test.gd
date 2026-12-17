@@ -151,6 +151,7 @@ func _run() -> void:
 			tests.check(story.shell.log_text.text.is_empty() and not story.shell.alert.visible, "The journal reader reflects clearing without a backend rejection")
 			await story.click(story.shell.nav_profiles)
 			var row: ProfileRow = story.shell.profile_rows.get_child(0) as ProfileRow
+			tests.check(row.transport_badge.accessibility_name == "WSS" and row.transport_badge.texture != null, "The imported WSS profile shows its transport")
 			await story.click(row.edit_button)
 			dialog = story.shell.dialog_manager.current_dialog
 			await story.capture("profiles-edit-desktop")
@@ -158,12 +159,12 @@ func _run() -> void:
 			tests.check(name_field.text == "Тестовый профиль", "The edit dialog opens with the current name")
 			await story.type_text(name_field, "Рабочий профиль", true)
 			await story.click(dialog.get_node("%Manual") as Button)
-			await story.type_text(dialog.get_node("%Content") as TextEdit, PROFILE.content().replace("example.invalid", "updated.invalid"))
+			await story.type_text(dialog.get_node("%Content") as TextEdit, PROFILE.content(true))
 			await story.click(dialog.get_node("%Import") as Button)
 			if not await story.until(func() -> bool: return not story.shell.dialog_manager.is_open and story.shell.home.profile.get_item_text(0) == "Рабочий профиль", "The renamed profile is confirmed by the service and updates Home"):
 				return
 			row = story.shell.profile_rows.get_child(0) as ProfileRow
-			tests.check(row.title_label.text == "Рабочий профиль" and row.endpoint_label.text.contains("updated.invalid"), "The list shows the confirmed name and replacement configuration")
+			tests.check(row.title_label.text == "Рабочий профиль" and row.endpoint_label.text == "udp://example.invalid:9090" and row.transport_badge.accessibility_name == "UDP", "The list shows the confirmed name, UDP endpoint and transport badge")
 			await story.click(row.delete_button)
 			tests.check(story.fits(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button), "Requesting deletion first shows a confirmation action")
 			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Cancel") as Button)

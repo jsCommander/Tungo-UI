@@ -28,8 +28,26 @@ func _run() -> void:
 		await tests.it("opens every phone section from Settings and returns Home", func() -> void:
 			await story.open(Vector2i(390, 844), 3)
 			var shell: AppView = story.shell
+			var transports: Array[String] = ["wss", "udp", "tcp"]
+			var endpoints: Array[String] = ["wss://example.invalid:443/ws", "udp://example.invalid:9090", "tcp://example.invalid:8080"]
+			for index: int in transports.size():
+				var profile: ProfileInfo = story.view.profiles[index]
+				story.view.profiles[index] = ProfileInfo.from_wire({
+					"id": profile.id, "name": profile.name, "endpoint": endpoints[index],
+					"transport": transports[index],
+				})
+			shell.present(story.view)
 			tests.check(shell.nav_home.icon == preload("res://assets/ui/icons/lucide/house.svg") and shell.nav_settings.icon == preload("res://assets/ui/icons/lucide/settings.svg"), "Both mobile navigation buttons show their section icons")
 			await story.capture("home-phone")
+			var selector: OptionButton = shell.home.profile
+			var popup: PopupMenu = selector.get_popup()
+			tests.check(selector.icon == popup.get_item_icon(0) and selector.accessibility_description == "WSS", "Home shows the selected WSS profile badge")
+			await story.choose(selector, 1)
+			tests.check(selector.icon == popup.get_item_icon(1) and selector.accessibility_description == "UDP", "Changing the selected profile updates the Home badge")
+			await story.click(selector)
+			tests.check(popup.visible and popup.get_item_icon(0) != null and popup.get_item_icon(1) != null and popup.get_item_icon(2) != null, "The profile menu shows badges for each transport")
+			await story.capture("profile-selector-phone")
+			popup.hide()
 			await story.click(shell.nav_settings)
 			tests.check(not shell.home.home_header.is_visible_in_tree(), "The TunGo header only appears on Home")
 			tests.check(shell.settings_sections.is_visible_in_tree() and not shell.scale_picker.is_visible_in_tree(), "Settings show section links, not an inline theme form")
@@ -55,6 +73,9 @@ func _run() -> void:
 					tests.check(shell.sfx_toggle.button_pressed, "Sound effects can be turned back on")
 				if links[index] == shell.section_profiles:
 					var row: ProfileRow = shell.profile_rows.get_child(0) as ProfileRow
+					for profile_index: int in transports.size():
+						var profile_row: ProfileRow = shell.profile_rows.get_child(profile_index) as ProfileRow
+						tests.check(story.fits(profile_row.transport_badge) and profile_row.transport_badge.accessibility_name == transports[profile_index].to_upper() and profile_row.transport_badge.texture == popup.get_item_icon(profile_index), "Profiles and the selector show the same readable transport badge")
 					tests.check(story.fits(shell.back) and story.fits(row.edit_button) and story.fits(row.delete_button) and shell.profiles_import.position.x > shell.page_title.position.x, "Profiles show a reachable back arrow, header add button and row actions")
 					tests.check(shell.profiles_import.icon == shell.home.add_profile.icon and shell.profiles_import.icon != null and shell.profiles_import.size == shell.home.add_profile.size, "The Profiles plus has the same appearance and dimensions as on Home")
 					await story.capture("profiles-phone")
@@ -64,7 +85,7 @@ func _run() -> void:
 					await story.capture("profiles-desktop")
 					story.resize(Vector2i(320, 480))
 					await story.frames()
-					tests.check(story.fits(shell.profiles_import) and story.fits(row.edit_button) and story.fits(row.delete_button), "Profile management fits on a 320×480 phone")
+					tests.check(story.fits(shell.profiles_import) and story.fits(row.transport_badge) and story.fits(row.edit_button) and story.fits(row.delete_button), "Profile management and the transport badge fit on a 320×480 phone")
 					story.resize(Vector2i(390, 844))
 					await story.frames()
 				if links[index] == shell.section_about:

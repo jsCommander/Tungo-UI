@@ -8,5 +8,16 @@ const PUBLIC_VECTOR: String = "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4e
 
 # --- Public ---
 
-static func content() -> String:
-	return JSON.stringify({"ClientID": 1, "Protocol": "WSS", "ClientPrivateKey": Marshalls.raw_to_base64(PRIVATE_VECTOR.hex_decode()), "ClientPublicKey": Marshalls.raw_to_base64(PUBLIC_VECTOR.hex_decode()), "X25519PublicKey": Marshalls.raw_to_base64(PUBLIC_VECTOR.hex_decode()), "WSSettings": {"TunName": "tun0", "Server": {"Domain": "example.invalid"}, "Port": 443, "IPv4Subnet": "10.42.0.0/24", "DialTimeout": "5s"}})
+static func content(udp: bool = false) -> String:
+	var profile: Dictionary = {
+		"ClientID": 1,
+		"Protocol": "UDP" if udp else "WSS",
+		"ClientPrivateKey": Marshalls.raw_to_base64(PRIVATE_VECTOR.hex_decode()),
+		"ClientPublicKey": Marshalls.raw_to_base64(PUBLIC_VECTOR.hex_decode()),
+		"X25519PublicKey": Marshalls.raw_to_base64(PUBLIC_VECTOR.hex_decode()),
+	}
+	profile["UDPSettings" if udp else "WSSettings"] = {
+		"TunName": "tun0", "Server": {"Domain": "example.invalid"},
+		"Port": 9090 if udp else 443, "IPv4Subnet": "10.42.0.0/24", "DialTimeout": "5s",
+	}
+	return JSON.stringify(profile)

@@ -296,7 +296,13 @@ func _open_import(from: Page) -> void:
 
 
 func _refresh_profiles() -> void:
-	home.present_profiles(_profiles, _selected)
+	var profiles: Array[ProfileInfo] = []
+	for profile_name: String in _profiles:
+		var profile: ProfileInfo = ProfileInfo.new()
+		profile.name = profile_name
+		profile.transport = Constants.Transport.UNKNOWN
+		profiles.append(profile)
+	home.present_profiles(profiles, _selected)
 	for child: Node in profile_rows.get_children():
 		profile_rows.remove_child(child)
 		child.queue_free()

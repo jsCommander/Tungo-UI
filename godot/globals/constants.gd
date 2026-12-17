@@ -26,7 +26,7 @@ enum ErrorCode {
 	VPN_PERMISSION = 401,
 	PERMISSION_PENDING = 415,
 }
-enum Transport { WSS }
+enum Transport { WSS, UDP, TCP, UNKNOWN }
 enum JournalSource { UI, CORE, SERVICE, IPC }
 enum JournalExportPeriod { RUN, TODAY, WEEK, ALL }
 enum AlertKind { INFO, SUCCESS, WARNING, ERROR }

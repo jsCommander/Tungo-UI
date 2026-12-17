@@ -111,15 +111,22 @@ func statistics_bounds() -> Rect2:
 	return status_cell.get_global_rect()
 
 
-func present_profiles(profiles: Array[String], selected: int) -> void:
+func present_profiles(profiles: Array[ProfileInfo], selected: int) -> void:
 	profile.clear()
+	profile.accessibility_description = ""
 	if profiles.is_empty():
 		profile.add_item("Нет профилей")
 		profile.select(0)
 		return
-	for profile_name: String in profiles:
-		profile.add_item(profile_name)
+	var options: PopupMenu = profile.get_popup()
+	for index: int in profiles.size():
+		var item: ProfileInfo = profiles[index]
+		profile.add_item(item.name)
+		profile.set_item_icon(index, VpnPresentation.TRANSPORT_BADGES.get(item.transport))
+		options.set_item_tooltip(index, VpnPresentation.transport_name(item.transport))
 	profile.select(selected)
+	if selected >= 0:
+		profile.accessibility_description = VpnPresentation.transport_name(profiles[selected].transport)
 
 
 func set_tracking(enabled: bool) -> void:

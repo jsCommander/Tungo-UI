@@ -57,6 +57,7 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/icon_disabled_color = Color(1, 1, 1, 1)
 accessibility_name = "Профиль VPN"
 
 [node name="AddProfile" parent="ProfileRow" instance=ExtResource("add_profile")]

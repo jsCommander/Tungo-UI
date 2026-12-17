@@ -3,6 +3,7 @@
 package profiles
 
 import (
+	"cmp"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/hex"
@@ -143,10 +144,11 @@ func Decode(raw []byte) (vpn.Configuration, error) {
 	if err != nil {
 		return config, models.NewError("invalid_profile", "invalid TunGo configuration")
 	}
-	if config.Protocol != vpn.WSS {
-		return config, models.NewError("unsupported_transport", "only WSS profiles are supported")
+	settings := profileSettings(&config)
+	if settings == nil {
+		return config, models.NewError("unsupported_transport", "only WSS, UDP and TCP profiles are supported")
 	}
-	for _, resolvers := range [][]string{config.WSSettings.DNSv4, config.WSSettings.DNSv6} {
+	for _, resolvers := range [][]string{settings.DNSv4, settings.DNSv6} {
 		for i, raw := range resolvers {
 			address, err := netip.ParseAddr(strings.TrimSpace(raw))
 			if err != nil || address.Zone() != "" {
@@ -162,6 +164,19 @@ func Decode(raw []byte) (vpn.Configuration, error) {
 	return config, nil
 }
 
+func profileSettings(config *vpn.Configuration) *vpn.Settings {
+	switch config.Protocol {
+	case vpn.WSS:
+		return &config.WSSettings
+	case vpn.UDP:
+		return &config.UDPSettings
+	case vpn.TCP:
+		return &config.TCPSettings
+	default:
+		return nil
+	}
+}
+
 func profileName(name string, config vpn.Configuration) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -174,12 +189,13 @@ func profileName(name string, config vpn.Configuration) (string, error) {
 }
 
 func profileInfo(id, name string, c vpn.Configuration) models.VPNProfileSummary {
-	host := c.WSSettings.Server.Domain
-	if host == "" {
-		host = c.WSSettings.Server.IPv4
+	settings := profileSettings(&c)
+	server := settings.Server
+	host := cmp.Or(server.Domain, server.IPv4, server.IPv6)
+	transport := strings.ToLower(c.Protocol.String())
+	endpoint := transport + "://" + net.JoinHostPort(host, strconv.Itoa(settings.Port))
+	if c.Protocol == vpn.WSS {
+		endpoint += "/ws"
 	}
-	if host == "" {
-		host = c.WSSettings.Server.IPv6
-	}
-	return models.VPNProfileSummary{ID: id, Name: name, Endpoint: "wss://" + net.JoinHostPort(host, strconv.Itoa(c.WSSettings.Port)) + "/ws", Transport: "wss"}
+	return models.VPNProfileSummary{ID: id, Name: name, Endpoint: endpoint, Transport: transport}
 }

@@ -3,6 +3,11 @@ class_name VpnPresentation
 # --- Constants ---
 
 const STATUS: Array[String] = ["Не подключено", "Подключение…", "Подключено", "Восстанавливаем связь…", "Отключение…", "Не удалось подключиться"]
+const TRANSPORT_BADGES: Dictionary[Constants.Transport, Texture2D] = {
+	Constants.Transport.WSS: preload("res://assets/ui/icons/transport/wss.svg"),
+	Constants.Transport.UDP: preload("res://assets/ui/icons/transport/udp.svg"),
+	Constants.Transport.TCP: preload("res://assets/ui/icons/transport/tcp.svg"),
+}
 const ERROR_NAMES: Dictionary[int, String] = {
 	Constants.ErrorCode.UI_ACTION_FAILED: "command_failed",
 	Constants.ErrorCode.PROFILE_FILE_READ: "profile_file_read",
@@ -99,7 +104,7 @@ const ERROR_MESSAGES: Dictionary[int, String] = {
 	224: "Такой профиль уже есть. Выберите его в списке или измените данные нового профиля.",
 	225: "Проверьте DNS в профиле: укажите IP-адрес DNS-сервера без имени интерфейса.",
 	226: "Ключи профиля не образуют пару. Импортируйте исходный профиль или попросите администратора выдать новый.",
-	227: "TunGo с интерфейсом поддерживает профили WSS. Выберите профиль WSS.",
+	227: "Выберите профиль TunGo с транспортом WSS, UDP или TCP.",
 	228: "Введите название профиля до 80 символов без переносов строки и управляющих знаков.",
 	229: "Файл профиля больше 1 МиБ. Выберите исходный файл конфигурации TunGo.",
 	230: "Не удалось прочитать или сохранить данные TunGo. Проверьте свободное место и перезапустите приложение.",
@@ -149,6 +154,10 @@ const ERROR_MESSAGES: Dictionary[int, String] = {
 }
 
 # --- Public ---
+
+static func transport_name(transport: Constants.Transport) -> String:
+	return "" if transport == Constants.Transport.UNKNOWN else str(Constants.Transport.find_key(transport))
+
 
 static func journal_color_name(entry: JournalEntry) -> StringName:
 	if entry.level in ["WARN", "ERROR"]:
@@ -206,7 +215,7 @@ static func download_result(probe: VpnAvailability.Download) -> String:
 static func profile_signature(view: VpnView, selected_id: String) -> String:
 	var fields: PackedStringArray = [selected_id, str(view.snapshot.state), view.snapshot.active_profile_id, str(view.synchronized)]
 	for profile: ProfileInfo in view.profiles:
-		fields.append_array([profile.id, profile.name, profile.endpoint])
+		fields.append_array([profile.id, profile.name, profile.endpoint, str(profile.transport)])
 	return JSON.stringify(fields)
 
 # --- Private ---

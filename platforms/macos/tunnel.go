@@ -151,7 +151,7 @@ func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(m
 	}
 }
 
-// RunTunnelProcess exposes no filesystem or shell API. It accepts one normalized WSS
+// RunTunnelProcess exposes no filesystem or shell API. It accepts one normalized VPN
 // configuration and one stop command over a verified same-user Unix peer.
 func RunTunnelProcess(socket string, uid int) error {
 	if os.Geteuid() != 0 || uid <= 0 {

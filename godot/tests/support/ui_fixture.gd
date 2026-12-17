@@ -310,6 +310,8 @@ func _choose_item(popup: PopupMenu, index: int) -> bool:
 		popup.mouse_passthrough = true
 	if not tests.check(popup.visible, "The requested menu is open"):
 		return false
+	popup.grab_focus()
+	await frames()
 	for _step: int in popup.item_count + 1:
 		if popup.get_focused_item() == index:
 			break

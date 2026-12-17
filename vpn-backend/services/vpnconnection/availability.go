@@ -1,6 +1,7 @@
 package vpnconnection
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -67,16 +68,11 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 		youtube: youtubeDownloadURL,
 		discord: discordDownloadURL,
 	}
-	server := config.WSSettings.Server
-	host := server.Domain
-	if host == "" {
-		host = server.IPv4
-	}
-	if host == "" {
-		host = server.IPv6
-	}
-	if host != "" {
-		endpoints.lists = "https://cheburcheck.ru/api/v1/check?target=" + url.QueryEscape(host)
+	if settings, err := config.ActiveSettings(); err == nil {
+		server := settings.Server
+		if host := cmp.Or(server.Domain, server.IPv4, server.IPv6); host != "" {
+			endpoints.lists = "https://cheburcheck.ru/api/v1/check?target=" + url.QueryEscape(host)
+		}
 	}
 	systemClient := availabilityHTTPClient(nil)
 	for {

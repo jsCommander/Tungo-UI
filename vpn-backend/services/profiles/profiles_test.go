@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -75,6 +76,55 @@ func TestProfilesPersistWithoutExposingSecrets(t *testing.T) {
 	}
 	if len(openProfiles(t, dir).List()) != 0 {
 		t.Fatal("deletion did not persist")
+	}
+}
+
+func TestProfileUsesSelectedTransportAfterReload(t *testing.T) {
+	for _, tt := range []struct {
+		protocol string
+		port     int
+	}{
+		{protocol: "UDP", port: 9090},
+		{protocol: "TCP", port: 8080},
+	} {
+		t.Run(tt.protocol, func(t *testing.T) {
+			dir := t.TempDir()
+			p := openProfiles(t, dir)
+			var config map[string]any
+			if err := json.Unmarshal(fixtureJSON(t), &config); err != nil {
+				t.Fatal(err)
+			}
+			config["Protocol"] = tt.protocol
+			config[tt.protocol+"Settings"] = map[string]any{
+				"TunName": "tun0", "Server": map[string]string{"IPv6": "2001:db8::1"},
+				"Port": tt.port, "IPv4Subnet": "10.42.0.0/24", "DialTimeout": "5s",
+			}
+			raw, err := json.Marshal(config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := p.Import("", raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			transport := strings.ToLower(tt.protocol)
+			endpoint := transport + "://[2001:db8::1]:" + strconv.Itoa(tt.port)
+			if info.Name != endpoint || info.Endpoint != endpoint || info.Transport != transport {
+				t.Fatalf("incorrect %s summary: %+v", tt.protocol, info)
+			}
+			reloaded := openProfiles(t, dir)
+			if items := reloaded.List(); len(items) != 1 || items[0] != info {
+				t.Fatalf("%s summary did not survive restart", tt.protocol)
+			}
+			stored, err := reloaded.Configuration(info.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings, err := stored.ActiveSettings()
+			if err != nil || settings.Port != tt.port {
+				t.Fatalf("reloaded configuration did not select %s settings", tt.protocol)
+			}
+		})
 	}
 }
 

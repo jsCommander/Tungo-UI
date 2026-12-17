@@ -688,12 +688,10 @@ func _refresh_profiles() -> void:
 		child.queue_free()
 	profiles_empty.visible = _view.profiles.is_empty()
 	profiles_empty.text = "Пока нет профилей. Добавьте JSON-конфигурацию." if _view.received else "Ожидаем список профилей от VPN-службы…"
-	var names: Array[String] = []
 	var selected_index: int = -1
 	for index: int in _view.profiles.size():
 		var profile: ProfileInfo = _view.profiles[index]
 		var selected: bool = profile.id == SD.selected_profile_id
-		names.append(profile.name)
 		if selected:
 			selected_index = index
 		var row: ProfileRow = PROFILE_ROW.instantiate() as ProfileRow
@@ -702,7 +700,7 @@ func _refresh_profiles() -> void:
 		profile_rows.add_child(row)
 		row.configure(profile, not _view.synchronized or (_view.snapshot.is_active() and profile.id == _view.snapshot.active_profile_id))
 
-	home.present_profiles(names, selected_index)
+	home.present_profiles(_view.profiles, selected_index)
 
 
 func _render_logs() -> void:

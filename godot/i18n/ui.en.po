@@ -726,8 +726,8 @@ msgstr "Android rejected the profile's network settings. Check them or import th
 msgid "VPN не запустился. Если включён другой VPN, отключите его и попробуйте снова."
 msgstr "The VPN did not start. If another VPN is active, disconnect it and try again."
 
-msgid "TunGo с интерфейсом поддерживает профили WSS. Выберите профиль WSS."
-msgstr "The TunGo app supports WSS profiles. Select a WSS profile."
+msgid "Выберите профиль TunGo с транспортом WSS, UDP или TCP."
+msgstr "Select a TunGo profile that uses WSS, UDP or TCP."
 
 msgid "Сначала отключите другой VPN или сеанс TunGo в терминале, затем повторите подключение."
 msgstr "Disconnect any other VPN or TunGo terminal session, then try connecting again."
