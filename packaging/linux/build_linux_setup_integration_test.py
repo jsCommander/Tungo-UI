@@ -118,12 +118,15 @@ Controller.prototype.PerformInstallationPageCallback = function() {
     showProgress.call(this);
     if (!gui.currentPageWidget().DetailsBrowser.visible)
         throw new Error("Installation log must be visible without an extra click");
+    var copy = gui.findChild(gui.currentPageWidget(), "CopyLogButton");
+    if (!copy || !copy.visible)
+        throw new Error("Missing Copy Log button during installation");
     installer.installationFinished.connect(function() {
         if (gui.currentPageWidget().title !== "Установка завершена")
             throw new Error("Completed installation must not show a stale active stage");
         var log = gui.currentPageWidget().DetailsBrowser.plainText;
-        var stages = ["Проверка системы", "Системные программы", "Права доступа",
-                      "Подключение", "Меню приложений", "Проверка установки"];
+        var stages = ["System check", "Dependencies", "Permissions",
+                      "VPN setup", "Desktop entries", "Verification"];
         for (var index = 0; index < stages.length; ++index) {
             if (log.indexOf("[" + stages[index] + "]") < 0)
                 throw new Error("Missing live installation stage: " + stages[index]);
@@ -140,6 +143,9 @@ Controller.prototype.FinishedPageCallback = function() {
     showFinished.call(this);
     if (gui.currentPageWidget().title !== "TunGo установлен")
         throw new Error("Missing successful installation confirmation");
+    var copy = gui.findChild(gui.currentPageWidget(), "CopyLogButton");
+    if (!copy || !copy.visible)
+        throw new Error("Missing Copy Log button on the final page");
     gui.clickButton(buttons.FinishButton);
 };
 ''')

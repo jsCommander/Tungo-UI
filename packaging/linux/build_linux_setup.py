@@ -37,7 +37,7 @@ def require_linux_x64(path: Path) -> None:
 
 
 def write_xml(path: Path, tag: str, values: dict[str, str],
-              translations: tuple[str, ...] = ()) -> None:
+              translations: tuple[str, ...] = (), interfaces: tuple[str, ...] = ()) -> None:
     root = ET.Element(tag)
     for key, value in values.items():
         ET.SubElement(root, key).text = value
@@ -45,6 +45,10 @@ def write_xml(path: Path, tag: str, values: dict[str, str],
         catalogues = ET.SubElement(root, "Translations")
         for translation in translations:
             ET.SubElement(catalogues, "Translation").text = translation
+    if interfaces:
+        widgets = ET.SubElement(root, "UserInterfaces")
+        for interface in interfaces:
+            ET.SubElement(widgets, "UserInterface").text = interface
     ET.indent(root)
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
 
@@ -136,6 +140,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
     shutil.copy2(TEMPLATES / "prepare.sh", data / "installer/prepare.sh")
     shutil.copy2(TEMPLATES / "stop.sh", data / "installer/stop.sh")
     shutil.copy2(TEMPLATES / "installscript.qs", meta / "installscript.qs")
+    shutil.copy2(TEMPLATES / "installation_logs.ui", meta / "installation_logs.ui")
     shutil.copy2(TEMPLATES / "controller.qs", config / "controller.qs")
     for name in ("style.qss", "mascot.png", "mascot@2x.png", "wordmark.png", "wordmark@2x.png"):
         shutil.copy2(TEMPLATES / name, config / name)
@@ -166,6 +171,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         "PageListPixmap": "wordmark.png", "Watermark": "mascot.png",
         "MaintenanceToolName": "TunGoMaintenance", "RemoveTargetDir": "false",
         "AllowRepositoriesForOfflineInstaller": "false", "SupportsModify": "false",
+        "DisableAuthorizationFallback": "true",
     }, translations=("ifw_ru", "qt_ru"))
     write_xml(meta / "package.xml", "Package", {
         "DisplayName": "TunGo", "Description": (
@@ -173,7 +179,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         "Name": COMPONENT, "Version": version, "ReleaseDate": date.today().isoformat(),
         "Default": "true", "ForcedInstallation": "true", "RequiresAdminRights": "true",
         "Script": "installscript.qs",
-    })
+    }, interfaces=("installation_logs.ui",))
     output.parent.mkdir(parents=True, exist_ok=True)
     inner = work / "TunGoSetup"
     subprocess.run([creator, "--offline-only", "-r", str(TEMPLATES / "translations.qrc"),
@@ -203,6 +209,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         for name in ("stop.sh", "prepare.sh", "replace.sh"):
             archive.add(TEMPLATES / name, arcname=name)
     header = (TEMPLATES / "bootstrap.sh.in").read_text()
+    header = header.replace("@VERSION@", version)
     header = header.replace("@SHA256@", hashlib.sha256(payload.read_bytes()).hexdigest())
     header = header.replace("@ARCHIVE_LINE@", str(len(header.splitlines()) + 1))
     with output.open("wb") as stream:

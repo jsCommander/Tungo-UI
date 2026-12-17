@@ -111,7 +111,7 @@ fi
 kill -0 "$foreign"
 snapshot > /tmp/after
 cmp /tmp/before /tmp/after
-grep -q 'другим пользователем' /evidence/foreign-user.log
+grep -q 'running as another user' /evidence/foreign-user.log
 kill "$foreign"
 wait "$foreign" || true
 echo 'PASS another users application is not closed or replaced'

@@ -88,6 +88,9 @@ class LinuxSetupContractTest(unittest.TestCase):
         self.output = self.root / "release/TunGo-Setup.run"
         self.environment = dict(os.environ)
         self.environment.pop("FAIL_CREATOR", None)
+        self.environment.pop("DISPLAY", None)
+        self.environment.pop("WAYLAND_DISPLAY", None)
+        self.environment["XDG_STATE_HOME"] = str(self.root / "state")
 
     def build(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -206,7 +209,7 @@ class LinuxSetupContractTest(unittest.TestCase):
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5,
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("нужны права администратора", result.stdout)
+        self.assertIn("Administrator rights are required", result.stdout)
 
     def test_damaged_payload_is_rejected_before_launch_and_temporary_files_are_removed(self) -> None:
         result = self.build()
@@ -223,6 +226,9 @@ class LinuxSetupContractTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("checksum did NOT match", result.stdout)
         self.assertEqual(list(temporary.iterdir()), [])
+        log, = (self.root / "state/TunGo/installer").glob("install.*.log")
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+        self.assertIn("checksum did NOT match", log.read_text())
 
 
 if __name__ == "__main__":

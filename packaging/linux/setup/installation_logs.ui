@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>InstallationLogs</class>
+ <widget class="QWidget" name="InstallationLogs">
+  <layout class="QVBoxLayout" name="LogsLayout">
+   <property name="leftMargin"><number>0</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <item>
+    <layout class="QHBoxLayout" name="LogActions">
+     <item>
+      <widget class="QPushButton" name="CopyLogButton">
+       <property name="text"><string>Скопировать лог</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="CopyStatus">
+       <property name="textFormat"><enum>Qt::PlainText</enum></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="LogPath">
+     <property name="wordWrap"><bool>true</bool></property>
+     <property name="textFormat"><enum>Qt::PlainText</enum></property>
+     <property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property>
+    </widget>
+   </item>
+  </layout>
+  <widget class="QTextEdit" name="ClipboardBuffer">
+   <property name="visible"><bool>false</bool></property>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
