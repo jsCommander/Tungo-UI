@@ -40,7 +40,7 @@ func _ready() -> void:
 			extension = ProjectSettings.globalize_path("res://temp/bin/linux/linux_tray.gdextension")
 		var status: GDExtensionManager.LoadStatus = GDExtensionManager.load_extension(extension)
 		if status not in [GDExtensionManager.LOAD_STATUS_OK, GDExtensionManager.LOAD_STATUS_ALREADY_LOADED]:
-			push_error("Не удалось загрузить Linux-трей: " + extension)
+			push_error("Could not load Linux tray: " + extension)
 			return
 		assert(ClassDB.class_exists("TunGoTray"), "Linux tray extension did not register TunGoTray")
 		_native = ClassDB.instantiate("TunGoTray") as RefCounted

@@ -49,7 +49,7 @@ func (d *Database) SaveSession(record models.VPNSessionRecord) error {
 
 func (d *Database) Sessions(limit int) ([]models.VPNSessionRecord, error) {
 	if limit < 1 || limit > 100 {
-		return nil, models.NewError("history_query", "Недопустимый размер истории.")
+		return nil, models.NewError("history_query", "invalid session history limit")
 	}
 	ctx, cancel := operation()
 	defer cancel()

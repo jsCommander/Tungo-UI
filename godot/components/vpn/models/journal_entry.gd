@@ -55,9 +55,9 @@ func line() -> String:
 	if not profile_name.is_empty():
 		context += " · " + profile_name
 	if not backend_run_id.is_empty():
-		context += " · запуск " + backend_run_id.left(8)
+		context += " · run " + backend_run_id.left(8)
 	if not session_id.is_empty():
-		context += " · сеанс " + session_id.left(8)
+		context += " · session " + session_id.left(8)
 	if not request_id.is_empty():
-		context += " · запрос " + request_id
+		context += " · request " + request_id
 	return Log.format_line(time, level, context, message)

@@ -146,11 +146,11 @@ func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 		}
 	}
 	status, err := f.logs.Query(models.JournalQuery{Component: "STATUS", Level: "debug"})
-	if err != nil || len(status.Entries) != 4 || status.Entries[0].Message != "Статус VPN: disconnecting → disconnected" {
+	if err != nil || len(status.Entries) != 4 || status.Entries[0].Message != "VPN state: disconnecting → disconnected" {
 		t.Fatal("VPN transitions were not recorded", status, err)
 	}
 	stats, err := f.logs.Query(models.JournalQuery{Component: "STATS", Level: "debug"})
-	if err != nil || len(stats.Entries) != 1 || !strings.Contains(stats.Entries[0].Message, "RX 42 Б") {
+	if err != nil || len(stats.Entries) != 1 || !strings.Contains(stats.Entries[0].Message, "RX 42 B") {
 		t.Fatal("VPN counters were not recorded or repeated without changes", stats, err)
 	}
 }

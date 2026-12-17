@@ -445,6 +445,12 @@ layout_mode = 2
 size_flags_horizontal = 3
 caption = "Тема оформления"
 
+[node name="LanguageField" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages/AppearancePage/Column/Appearance/Column" instance=ExtResource("select_field")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+caption = "Язык интерфейса"
+
 [node name="RoutingPage" parent="Root/Layout/Workspace/ScrollLane/Content/Column/Pages" instance=ExtResource("routing")]
 unique_name_in_owner = true
 layout_mode = 2

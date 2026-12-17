@@ -150,6 +150,13 @@ func _configure() -> void:
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		set_color("icon_%s_color" % state, "KitLabeledIconButton", text)
 	set_color("icon_disabled_color", "KitLabeledIconButton", Color(muted, 0.65))
+	set_type_variation(&"KitUnavailableAction", &"KitLabeledIconButton")
+	var unavailable: IndustrialStyleBox = get_stylebox("normal", "KitLabeledIconButton").duplicate() as IndustrialStyleBox
+	unavailable.face = face.lerp(background, 0.3)
+	unavailable.highlight = high.lerp(unavailable.face, 0.7)
+	set_stylebox("disabled", "KitUnavailableAction", unavailable)
+	set_color("font_disabled_color", "KitUnavailableAction", muted.lerp(background, 0.25))
+	set_color("icon_disabled_color", "KitUnavailableAction", muted.lerp(background, 0.25))
 	_set_button_insets(&"KitLabeledToggleButton", &"KitToggleButton", Vector4(12, 6, 12, 6))
 	for variant: String in ["NavButton", "KitLabeledToggleButton"]:
 		set_constant("h_separation", variant, 8)
@@ -337,6 +344,7 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	set_type_variation(&"KitDisconnect", &"DisconnectButton")
 	_set_action_tone(&"KitSuccessAction", get_color("log_core", "App"), Color("245f48"))
 	_set_action_tone(&"KitWarningAction", get_color("log_warn", "App"))
+	_set_button_insets(&"KitPendingConnectAction", &"KitWarningAction", Vector4(12, 6, 36, 6))
 	_set_action_tone(&"KitErrorAction", get_color("log_error", "App"), Color("892d3a"))
 	set_type_variation(&"KitStripValue", &"Label")
 	set_color("font_color", "KitStripValue", text)

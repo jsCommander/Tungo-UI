@@ -45,7 +45,7 @@ func Open(directory string) (*Database, error) {
 	for _, name := range []string{path, path + "-wal", path + "-shm", path + "-journal"} {
 		info, err := os.Lstat(name)
 		if err == nil && (!info.Mode().IsRegular() || !privateProfileFile(info)) {
-			return nil, models.NewError("storage", "Небезопасный файл базы данных. Требуется доступ только владельцу.")
+			return nil, models.NewError("storage", "database permissions must allow owner access only")
 		}
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, storageError()
@@ -95,5 +95,5 @@ func operation() (context.Context, context.CancelFunc) {
 }
 
 func storageError() error {
-	return models.NewError("storage", "Не удалось прочитать или сохранить данные приложения.")
+	return models.NewError("storage", "could not read or write app data")
 }

@@ -79,7 +79,7 @@ func (s *eventStream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if len(s.subscribers) >= 64 {
 		s.mu.Unlock()
-		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
+		writeError(w, http.StatusServiceUnavailable, "busy")
 		return
 	}
 	s.subscribers[wake] = struct{}{}

@@ -66,7 +66,7 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 	file, _ := windows.UTF16PtrFromString(d.Executable)
 	args, _ := windows.UTF16PtrFromString("--socket " + windows.EscapeArg(endpoint))
 	if windows.ShellExecute(0, verb, file, args, nil, windows.SW_HIDE) != nil {
-		return models.NewError("authorization", "Windows не предоставила права администратора.")
+		return models.NewError("authorization", "Windows elevation was not granted")
 	}
 	accepted := make(chan net.Conn)
 	acceptDone := make(chan struct{})
@@ -100,12 +100,12 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 	case <-ctx.Done():
 		return nil
 	case <-time.After(3 * time.Minute):
-		return models.NewError("authorization_timeout", "Истекло время запуска процесса туннеля.")
+		return models.NewError("authorization_timeout", "elevated tunnel helper startup timed out")
 	}
 	defer c.Close()
 	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	if json.NewEncoder(c).Encode(config) != nil {
-		return models.NewError("ipc", "Не удалось передать конфигурацию процессу туннеля.")
+		return models.NewError("ipc", "could not send configuration to tunnel helper")
 	}
 	_ = c.SetWriteDeadline(time.Time{})
 	finished := make(chan struct{})
@@ -123,7 +123,7 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 	for {
 		var e vpnconnection.TunnelEvent
 		if decoder.Decode(&e) != nil {
-			return models.NewError("helper_lost", "Связь с процессом туннеля потеряна; дождитесь очистки сети.")
+			return models.NewError("helper_lost", "lost contact with the tunnel helper")
 		}
 		if e.Snapshot != nil {
 			update(*e.Snapshot)
@@ -196,7 +196,7 @@ func RunTunnelProcess(endpoint string, _ int) error {
 	}, clientconfig.Options{})
 	var safe *models.AppError
 	if err != nil && !errors.As(err, &safe) {
-		safe = models.NewError("connection", "Не удалось запустить VPN.")
+		safe = models.NewError("helper_failure", "VPN tunnel helper failed")
 	}
 	return send(vpnconnection.TunnelEvent{Done: true, Error: safe})
 }

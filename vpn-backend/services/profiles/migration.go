@@ -26,18 +26,18 @@ func MigrateJSON(db *database.Database) error {
 		} `json:"profiles"`
 	}
 	if raw != nil && (json.Unmarshal(raw, &file) != nil || file.Version != 1) {
-		return models.NewError("storage_corrupt", "Не удалось перенести профили в базу. Исходный JSON не изменён.")
+		return models.NewError("storage_corrupt", "could not decode legacy profiles; original JSON unchanged")
 	}
 	ids := map[string]bool{}
 	items := []models.VPNProfile{}
 	for _, source := range file.Profiles {
 		if source.Info.ID == "" || ids[source.Info.ID] {
-			return models.NewError("storage_corrupt", "Повреждены идентификаторы переносимых профилей.")
+			return models.NewError("storage_corrupt", "invalid legacy profile IDs")
 		}
 		ids[source.Info.ID] = true
 		config, err := Decode(source.Config)
 		if err != nil {
-			return models.NewError("storage_corrupt", "Переносимый профиль повреждён. Исходный JSON не изменён.")
+			return models.NewError("storage_corrupt", "invalid legacy profile; original JSON unchanged")
 		}
 		items = append(items, models.VPNProfile{Summary: profileInfo(source.Info.ID, source.Info.Name, config), Configuration: config})
 	}

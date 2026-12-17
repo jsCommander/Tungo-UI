@@ -169,7 +169,7 @@ func _save(settings: AppRoutingSettings, reset: bool = false) -> void:
 
 
 func _editable() -> bool:
-	return _view.synchronized and _view.routing.supported and _view.routing.error.is_empty() and not _saving
+	return _view.synchronized and _view.routing.supported and _view.routing.error == null and not _saving
 
 
 func _render() -> void:
@@ -188,29 +188,33 @@ func _render() -> void:
 	preset_toggle.set_pressed_no_signal(routing.settings.ru_preset)
 	preset_toggle.disabled = not editable
 	ip_route_toggle.set_pressed_no_signal(routing.settings.ip_route_preset)
-	ip_route_toggle.disabled = not _view.synchronized or not routing.error.is_empty() or _saving
+	ip_route_toggle.disabled = not _view.synchronized or routing.error != null or _saving
 	choose_apps.disabled = not routing.supported
 	refresh.disabled = _catalog_loading or not _view.synchronized
-	reset_button.visible = not routing.error.is_empty()
+	reset_button.visible = routing.error != null
 	reset_button.disabled = not _view.synchronized or _saving
 	var message: String = ""
+	var code: int = Constants.ErrorCode.NONE
 	var kind: Constants.AlertKind = Constants.AlertKind.INFO
 	if not _view.synchronized and not _view.sync_message.is_empty():
 		message = _view.sync_message
+		code = VpnPresentation.connection_error_code(_view)
 		kind = Constants.AlertKind.WARNING
 	elif not _view.received:
 		message = "Ожидаем данные от VPN-службы…"
-	elif not routing.error.is_empty():
-		message = routing.error
+	elif routing.error != null:
+		code = routing.error.code
+		message = VpnPresentation.error_message(code)
 		kind = Constants.AlertKind.ERROR
 	elif _view.snapshot.state == Constants.ConnectionState.ERROR and _view.snapshot.last_error != null:
-		message = "VPN не подключён. " + _view.snapshot.last_error.message
+		code = _view.snapshot.last_error.code
+		message = tr("VPN не подключён. %s") % VpnPresentation.error_message(code)
 		kind = Constants.AlertKind.ERROR
 	elif _saving:
 		message = "Сохранение…"
 	elif routing.pending:
 		message = "Применяем изменения…"
-	status.present(message, kind, false)
+	status.present(message, kind, false, code)
 	feedback.visible = status.visible or reset_button.visible
 	catalog_status.present("Загрузка приложений…" if _catalog_loading else _catalog_message, Constants.AlertKind.INFO if _catalog_loading else Constants.AlertKind.ERROR, false)
 	catalog_feedback.visible = routing.supported and catalog_status.visible

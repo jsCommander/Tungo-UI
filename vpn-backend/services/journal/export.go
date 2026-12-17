@@ -26,7 +26,7 @@ func (j *Journal) ExportPeriod(ctx context.Context, period string, output io.Wri
 		query.From = now.Add(-7 * 24 * time.Hour).Format(time.RFC3339)
 	case "all":
 	default:
-		return models.NewError("journal_query", "Неизвестный период экспорта логов.")
+		return models.NewError("journal_query", "unknown journal export period")
 	}
 	return j.Export(ctx, query, output)
 }
@@ -45,13 +45,13 @@ func (j *Journal) Export(ctx context.Context, query models.JournalQuery, output 
 			component += " · " + entry.ProfileName
 		}
 		if entry.BackendRunID != "" {
-			component += " · запуск " + entry.BackendRunID
+			component += " · run " + entry.BackendRunID
 		}
 		if entry.SessionID != "" {
-			component += " · сеанс " + entry.SessionID
+			component += " · session " + entry.SessionID
 		}
 		if entry.RequestID != "" {
-			component += " · запрос " + entry.RequestID
+			component += " · request " + entry.RequestID
 		}
 		_, err := fmt.Fprintf(writer, "[%s] [%s] [%s] %s\n", entry.Time, strings.ToUpper(entry.Level),
 			clean.Replace(component), clean.Replace(entry.Message))

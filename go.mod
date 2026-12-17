@@ -37,4 +37,4 @@ require (
 )
 
 // Use the fork's embedding API until the upstream core provides it.
-replace tungo => github.com/jsCommander/TunGo/src v0.0.0-20261209154023-2951b2f1fe17
+replace tungo => github.com/jsCommander/TunGo/src v0.0.0-20261217085224-a447745c1b6b

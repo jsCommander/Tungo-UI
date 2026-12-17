@@ -57,7 +57,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun getPluginSignals() = setOf(
         SignalInfo("vpn_permission", String::class.java, Boolean::class.javaObjectType),
         SignalInfo("apps_received", String::class.java),
-        SignalInfo("logs_exported", String::class.java, Boolean::class.javaObjectType)
+        SignalInfo("logs_exported", Integer::class.java, Boolean::class.javaObjectType)
     )
 
     private fun requestConnection() {
@@ -83,7 +83,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
         main.post {
             if (destroyed || exportingLogs) return@post
             if (bytes.isEmpty()) {
-                emitSignal("logs_exported", "Нет записей для сохранения.", false)
+                emitSignal("logs_exported", 104, false)
                 return@post
             }
             exportingLogs = true
@@ -97,27 +97,27 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 }, 742)
             } catch (_: Exception) {
-                finishLogExport("Не удалось открыть системное сохранение файла.")
+                finishLogExport(105)
             }
         }
     }
 
-    private fun finishLogExport(message: String, success: Boolean = false) {
+    private fun finishLogExport(code: Int, success: Boolean = false) {
         pendingLogExport = null
         exportingLogs = false
-        if (!destroyed) emitSignal("logs_exported", message, success)
+        if (!destroyed) emitSignal("logs_exported", code, success)
     }
 
     private fun writeLogDocument(resultCode: Int, data: Intent?) {
         val bytes = pendingLogExport ?: return
         pendingLogExport = null
         if (resultCode != Activity.RESULT_OK) {
-            finishLogExport("")
+            finishLogExport(0)
             return
         }
         val uri = data?.data
         if (uri == null) {
-            finishLogExport("Android не вернул файл для сохранения журнала.")
+            finishLogExport(105)
             return
         }
         documentWriter.execute {
@@ -132,7 +132,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                 try { DocumentsContract.deleteDocument(context.contentResolver, uri) } catch (_: Exception) { }
                 false
             }
-            main.post { finishLogExport(if (saved) "Журнал сохранён." else "Не удалось записать журнал полностью. Повторите сохранение.", saved) }
+            main.post { finishLogExport(if (saved) 0 else 106, saved) }
         }
     }
 
@@ -173,9 +173,9 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                     }
                     apps.put(entry)
                 }
-                result.put("apps", apps).put("error", "")
+                result.put("apps", apps).put("error", JSONObject.NULL)
             } catch (_: Exception) {
-                result.put("apps", JSONArray()).put("error", "Не удалось получить приложения телефона. Повторите загрузку.")
+                result.put("apps", JSONArray()).put("error", JSONObject().put("code", 107))
             } finally {
                 readingApps.set(false)
             }

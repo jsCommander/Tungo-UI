@@ -31,7 +31,7 @@ func MigrateJSON(db *database.Database) error {
 		}
 		source.Settings.IPRoutePreset = settings.IPRoutePreset
 		if json.Unmarshal(raw, &source) != nil || source.Version != 1 {
-			return models.NewError("routing_migration", "Не удалось перенести правила в базу. Исходный JSON не изменён.")
+			return models.NewError("routing_migration", "invalid legacy routing rules; original JSON unchanged")
 		}
 		settings, err = Normalize(source.Settings)
 		if err != nil {

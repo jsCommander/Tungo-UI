@@ -23,7 +23,7 @@ func New(db *database.Database) *Rules {
 		r.settings, r.loadError = Normalize(value)
 		return r
 	}
-	r.loadError = models.NewError("routing_migration", "Правила не перенесены в базу. Сбросьте их явно; профили сохранены.")
+	r.loadError = models.NewError("routing_migration", "legacy routing rules were not migrated")
 	return r
 }
 

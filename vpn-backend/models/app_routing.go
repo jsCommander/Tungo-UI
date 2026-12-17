@@ -19,5 +19,5 @@ type AppRoutingView struct {
 	Preset          []RoutingApp       `json:"preset"`
 	AppliedRevision uint64             `json:"applied_revision"`
 	Pending         bool               `json:"pending"`
-	Error           string             `json:"error"`
+	Error           *ErrorCode         `json:"error"`
 }

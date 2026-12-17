@@ -13,11 +13,13 @@ class Response extends RefCounted:
 	var outcome: Outcome
 	var message: String
 	var body: Variant
+	var error_code: int
 
-	func _init(result: Outcome, detail: String = "", data: Variant = null) -> void:
+	func _init(result: Outcome, detail: String = "", data: Variant = null, code: int = Constants.ErrorCode.NONE) -> void:
 		outcome = result
 		message = detail
 		body = data
+		error_code = code
 
 
 class Exchange extends RefCounted:
@@ -224,7 +226,8 @@ func _read_response(result: int, code: int, raw: PackedByteArray, exchange: Exch
 		if data is Dictionary:
 			if not exchange.text_response and code in [200, 202]:
 				return Response.new(Outcome.OK, "", data)
-			return Response.new(Outcome.REJECTED, str(data.get("message", "Запрос отклонён VPN-службой.")))
+			var error_code: int = VpnError.read_code(data.get("code"), Constants.ErrorCode.REQUEST_REJECTED)
+			return Response.new(Outcome.REJECTED, VpnPresentation.error_message(error_code), null, error_code)
 	return Response.new(Outcome.UNKNOWN, "Ответ не получен: результат команды неизвестен. Запрос не будет повторён.")
 
 

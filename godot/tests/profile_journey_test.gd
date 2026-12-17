@@ -18,6 +18,7 @@ var _received: bool = false
 var _stopped: bool = false
 var _operations: int = 0
 var _message: String = ""
+var _operation_code: int
 
 # --- Lifecycle ---
 
@@ -32,9 +33,10 @@ func _on_view(_view: VpnView) -> void:
 	_received = true
 
 
-func _on_operation(message: String) -> void:
+func _on_operation(message: String, code: int, _connection_command: bool) -> void:
 	_operations += 1
 	_message = message
+	_operation_code = code
 
 
 func _on_stopped() -> void:
@@ -50,18 +52,18 @@ func _run() -> void:
 			SB.vpn_state_changed.connect(_on_view)
 			SB.operation_finished.connect(_on_operation)
 			SB.vpn_stopped.connect(_on_stopped)
-			tests.check(story.shell.home.connection_status.text == "Связь с VPN-службой…" and story.shell.home.power.disabled and story.shell.home.profile.disabled, "Startup disables connection and selection until the service responds")
+			tests.check(story.shell.home.hero_status.text == "Читаем настройки…" and story.shell.home.power.disabled and story.shell.home.profile.disabled, "Startup disables connection and selection until the service responds")
 			await story.click(story.shell.nav_logs)
 			var logs: RichTextLabel = story.shell.log_text
-			tests.check(logs.get_parsed_text().contains("[UI/APP] Интерфейс открыт"), "Logs show application startup before the service starts")
+			tests.check(logs.get_parsed_text().contains("[UI/APP] Interface opened"), "Logs show application startup before the service starts")
 			await story.click(story.shell.nav_home)
 			_started = true
 			VpnControl.start_backend(story.backend_executable(), _directory)
 			if not await story.until(func() -> bool: return _received and VpnControl.view.synchronized and story.shell.home.power.text == "Добавить профиль", "The first response from the service displays its empty profile store"):
 				return
 			await story.click(story.shell.nav_logs)
-			await story.until(func() -> bool: return logs.get_parsed_text().contains("Бэкенд TunGo запущен") and logs.get_parsed_text().contains("Интерфейс открыт"), "Logs also show backend startup")
-			tests.check(logs.get_parsed_text().count("Интерфейс открыт") == 1, "The local startup event and its persisted copy appear only once")
+			await story.until(func() -> bool: return logs.get_parsed_text().contains("TunGo backend started") and logs.get_parsed_text().contains("Interface opened"), "Logs also show backend startup")
+			tests.check(logs.get_parsed_text().count("Interface opened") == 1, "The local startup event and its persisted copy appear only once")
 			await story.click(story.shell.nav_profiles)
 			await story.click(story.shell.profiles_import)
 			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
@@ -86,6 +88,7 @@ func _run() -> void:
 			await story.click(story.shell.home.power)
 			await story.until(func() -> bool: return _operations > previous, "Connect receives the native test-profile refusal")
 			tests.check(not _message.is_empty() and story.shell.alert.message_label.text == _message and story.shell.home.connection_status.text == "Не подключено" and not story.shell.home.power.button_pressed, "A rejected request shows its reason without falsely claiming VPN is connected")
+			tests.check(_operation_code == 249 and story.shell.home.hero_status.text == "249_test_profile" and not story.shell.alert.code_label.visible, "A rejected connection request shows its code and name above Connect and the toast only shows guidance")
 			await story.click(story.shell.nav_logs)
 			await story.until(func() -> bool: return story.shell.log_text.get_parsed_text().contains("SERVICE/PROFILES") and story.shell.log_text.get_parsed_text().contains("Тестовый профиль"), "The journal identifies the service and the profile behind its entries")
 			if story.shell.alert.visible:

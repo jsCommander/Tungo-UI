@@ -39,7 +39,7 @@ signal app_catalog_changed
 
 # Общий результат операции для интерфейса.
 ## Пустое сообщение означает успех; непустое содержит описание проблемы.
-signal operation_finished(message: String)
+signal operation_finished(message: String, error_code: int, connection_command: bool)
 
 # Интерфейс приложения.
 ## Заменить текущий интерфейс сценой Godot по пути к ресурсу.
@@ -50,7 +50,7 @@ signal app_notice_requested(message: String, kind: Constants.AlertKind)
 
 # Журнал: события интерфейса, страницы из SQLite и сохранение в файл.
 ## Событие для журнала. VpnControl отправляет службе только известные коды событий.
-signal journal_ui_event(component: String, message: String)
+signal journal_ui_event(code: String, component: String, message: String)
 ## Изменился локальный буфер записей журнала Godot.
 signal journal_local_entries_changed
 ## Очистить журнал в службе и локальный буфер после подтверждения.

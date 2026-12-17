@@ -4,12 +4,14 @@ extends Node
 
 const LIGHT: Theme = preload("res://resources/themes/light.tres")
 const DARK: Theme = preload("res://resources/themes/dark.tres")
+const LANGUAGES: Array[String] = ["ru", "en"]
 
 # --- Signals ---
 
 signal appearance_changed
 signal sfx_mute_changed(muted: bool)
 signal settings_changed
+signal language_changed
 
 # --- State ---
 
@@ -17,6 +19,7 @@ var theme_mode: Constants.ThemeMode = Constants.ThemeMode.SYSTEM
 var selected_profile_id: String = ""
 var ui_scale: float = 1.0
 var sfx_muted: bool = false
+var language: String = "ru"
 var enabled: bool = false
 var _path: String = "user://preferences.cfg"
 
@@ -35,8 +38,12 @@ func _ready() -> void:
 			var saved_scale: float = float(config.get_value("ui", "scale", 1.0))
 			ui_scale = saved_scale if saved_scale in Constants.UI_SCALES else 1.0
 			sfx_muted = bool(config.get_value("audio", "sfx_muted", false))
+			var saved_language: String = str(config.get_value("ui", "language", "ru"))
+			if saved_language in LANGUAGES:
+				language = saved_language
 		elif result != ERR_FILE_NOT_FOUND:
-			SB.operation_finished.emit("Не удалось прочитать настройки интерфейса. Используются стандартные.")
+			SB.operation_finished.emit("Не удалось прочитать настройки интерфейса. Используются стандартные.", Constants.ErrorCode.UI_SETTINGS_READ, false)
+	TranslationServer.set_locale(language)
 	if DisplayServer.is_dark_mode_supported():
 		DisplayServer.set_system_theme_change_callback(_on_system_theme_changed)
 
@@ -62,6 +69,15 @@ func set_theme_mode(mode: Constants.ThemeMode) -> void:
 	theme_mode = mode
 	_save()
 	appearance_changed.emit()
+
+
+func set_language(locale: String) -> void:
+	if locale not in LANGUAGES or language == locale:
+		return
+	language = locale
+	TranslationServer.set_locale(language)
+	_save(false)
+	language_changed.emit()
 
 
 func select_profile(profile_id: String) -> void:
@@ -117,8 +133,9 @@ func _save(notify: bool = true) -> void:
 	config.set_value("ui", "theme_mode", Constants.THEME_MODES[theme_mode])
 	config.set_value("ui", "selected_profile_id", selected_profile_id)
 	config.set_value("ui", "scale", ui_scale)
+	config.set_value("ui", "language", language)
 	config.set_value("audio", "sfx_muted", sfx_muted)
 	if config.save(_path) != OK:
-		SB.operation_finished.emit("Не удалось сохранить настройки интерфейса.")
+		SB.operation_finished.emit("Не удалось сохранить настройки интерфейса.", Constants.ErrorCode.UI_SETTINGS_WRITE, false)
 	if notify:
 		settings_changed.emit()

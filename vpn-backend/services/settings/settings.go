@@ -24,7 +24,7 @@ func New(db *database.Database) (*Settings, error) {
 		return nil, err
 	}
 	if !valid(current) {
-		return nil, models.NewError("storage", "Не удалось прочитать или сохранить данные приложения.")
+		return nil, models.NewError("storage", "could not load app settings")
 	}
 	return &Settings{db: db, current: current}, nil
 }
@@ -39,7 +39,7 @@ func (s *Settings) Save(next models.AppSettings) (models.AppSettings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !valid(next) || next.Revision == 1<<53-1 {
-		return s.current, models.NewError("settings_invalid", "Недопустимые настройки приложения.")
+		return s.current, models.NewError("settings_invalid", "invalid app settings")
 	}
 	saved, err := s.db.SaveSettings(next)
 	if err != nil {

@@ -1,183 +1,52 @@
-# Project Rules
+# Repository Rules
 
-## Scope and Ownership
+- Preserve user work and keep private data out of artifacts.
+- Write diagnostic and journal messages in English.
+- Keep shared branding and tooling in their owning directories.
+- Keep Go and Python tests beside the code they cover.
+- Document lasting contracts and report verification in chat.
 
-- Paths below are relative to the application repository root. Its Go module imports
-  only `tungo/vpn`, never the VPN core's `internal` packages.
-- Keep the Godot project in `godot/`; `res://` resolves inside it. Godot-specific
-  paths below are relative to that directory. The Go module lives at this root.
-- Keep application data structures in `vpn-backend/models/`, SQLite/GORM and schema
-  migrations in `vpn-backend/database/`, business logic in `vpn-backend/services/`
-  (grouped by profiles, journal, routing, settings and vpnconnection), and
-  HTTP routes, controllers, authorization and service coordination in `vpn-backend/httpapi/`.
-  Keep the shared runtime file and backend instance lock in `vpn-backend/utils/`.
-  Keep the WebSocket handler in `httpapi/` focused on JSON event delivery,
-  without direct calls to the database or services. HTTP controllers compose services and public views
-  without depending on platform implementations.
-  Models contain data contracts, not defaults, validation or routing decisions.
-  Services depend on models/database, never HTTP API or WebSocket.
-  Database does not depend on services or the API. Do not add catch-all
-  app/types packages, SQL outside database, or duplicate models.
-  Use GORM for database operations and Gormigrate for versioned schema changes
-  in `vpn-backend/database/`. Keep migration IDs immutable, enable transactions
-  and reject unknown migration IDs; commit schema and migration status together.
-  Do not auto-sync production tables from current models or log SQL with private data.
-  Only the unprivileged Go backend opens the database; Godot and the elevated
-  tunnel process never do. JSON data migrations preserve IDs and original files and
-  commit completion markers atomically with the imported data.
-  JSON files are migration inputs only, never a runtime storage backend or
-  fallback. Run data migrations explicitly before constructing the services.
-- Keep the elevated desktop entry point in `vpn-backend/tunnel-process/`.
-  The connection manager, local HTTP server and database run without elevation.
-- Keep runtime integration in explicit OS directories: `platforms/linux/`,
-  `platforms/macos/`, `platforms/windows/` and `platforms/android/`. Do not group
-  different operating systems under a synthetic desktop platform or root facade.
-  Bind OS dependencies in the actual `main_<OS>.go` startup code, not forwarding
-  helpers. Keep shared backend orchestration in one place.
-- Do not add pass-through packages or files that only forward one call.
-  Keep the shared privilege-boundary protocol with the backend connection
-  contract; it is application-specific, not part of the public VPN library.
-- Keep build and installer tooling in `packaging/`, publication tooling and
-  catalog metadata in `publishing/`. Neither belongs to runtime platform code.
-  Keep the F-Droid publisher, its adjacent test, settings and metadata together
-  in `publishing/fdroid/`, not split across the publishing root or a tests folder.
-- Android Go, JNI, Kotlin and Gradle belong together in `platforms/android/`.
-  Use `kotlin/`, `resources/`, `tests/kotlin/` and the root `AndroidManifest.xml`;
-  configure Gradle source sets instead of adding nested `src/main` or `src/test`.
-  Reusable desktop TUN implementations belong to the TunGo library, not here.
-- Keep shared branding at the application root in `branding/`, alongside `godot/`,
-  never inside the Godot project. Keep complete, reusable frog images there,
-  named by expression, background/transparency and resolution, not by platform
-  or consumer. Reuse these sources across app icons, catalogs, installer artwork
-  and native notifications instead of maintaining consumer-specific source copies.
-  Keep platform-specific launcher layouts, backgrounds and XML with their platform.
-  UI-only bodies, expressions, eyes and masks belong in `godot/assets/ui/mascot/`,
-  even when a Godot export script uses them to render external icon variants.
-  Do not put fonts, audio, generic UI assets or installer styling in branding.
-  Godot's icon inputs are prepared into ignored `godot/assets/generated/` by
-  `packaging/prepare_godot_assets.py`. Android stages the shared 192px images into
-  `build/generated/frog-images/` before merging resources. Generated inputs are
-  not additional sources; do not keep Android resource directories in branding.
-- A TUN factory prepares an unopened adapter. `Open` creates/opens the interface;
-  `Close` cleans up owned resources, including after a failed `Open`.
-- Keep VPN protocol, encryption, packet processing and native profile storage
-  in the Go/native backend, not GDScript or UI scenes.
-- Treat backend snapshots as authoritative. UI sends requests and displays
-  confirmed results; a button press must not invent a connected state.
-- Do not store private keys or full user configurations in Resources, settings,
-  logs, signal traces, screenshots or version control.
+## 1. Preserve existing user work
 
-## Reuse and Composition
+Keep unfamiliar edits, original artwork, audio, fonts and styles, including assets under `unused/`. Ask before deleting assets.
 
-- Check `game_kit/` before building infrastructure. Application code depends on
-  the kit, never the reverse. Keep the kit application-agnostic.
-- Reuse the signal bus, dialog, audio and data-registry infrastructure when
-  needed. Do not build parallel managers or autoload scene-local behavior.
-- Assemble scenes from small child components. Preserve `BaseDialog` and kit
-  extension contracts instead of duplicating orchestration.
-- Children emit signals; parents connect and react. Siblings do not reach into
-  each other's internals. Cross-system requests and events go through `SB`.
-- Keep modal focus, duplicate-open protection and cleanup in `DialogManager`.
-  Opening a dialog must not pause VPN processing or backend event delivery.
-- Find independent entities through groups. Autoloads hold cross-cutting
-  services and persistent values, not references to windows, panels or dialogs.
+## 2. Keep private data out of artifacts
 
-## Typed Scene Boundaries
+Keep private keys and full user configurations out of Resources, settings, logs, signal traces, screenshots and version control. Exclude sensitive payloads from diagnostics.
 
-- Mark referenced nodes `unique_name_in_owner = true` and cache them in explicitly
-  typed `@onready` fields. Use `%Name` only inside the scene that owns it.
-- Use cached references in methods, not repeated `%Name`, `$Deep/Path`,
-  `get_node()` or `find_child()` lookups.
-- Give repeated UI elements a typed `configure()`/update API. Parents must not
-  fetch their internal labels or images with string paths.
-- Guard editor-time cached references with `is_instance_valid()` when `@tool`
-  callbacks may run before `@onready`.
-- Tests may inspect fixture internals to assert layout and visibility; this
-  exception is for assertions, not runtime code.
-- Explicitly type variables, constants, arguments, return values and collections.
-  Use typed models in UI; `Dictionary`/`Variant` are for heterogeneous boundary data.
-- Put shared enums and constants in `Constants`. Keep calculations and formatting
-  in stateless helpers that receive inputs rather than read autoloads.
+## 3. Write diagnostic and journal messages in English
 
-## Data and Validation
+Keep log text independent of the interface language so the same event can be searched and compared across installations.
 
-- Keep authored Resource schemas and instances together in `game_data/`, grouped
-  by domain. Shared external Resources are immutable; duplicate before mutation.
-- Keep runtime state in separate objects. Imported profiles are backend data,
-  not authored `.tres` content and not entries in `DR`.
-- Check each contract at its owning boundary. Do not repeat backend validation
-  in every panel or dialog, or add speculative checks and fallback factories.
-- Assert broken internal contracts and invalid authored content with an
-  actionable ID/path. Keep required initialization and mutations outside asserts.
-- Handle rejected actions, invalid imports, corrupt settings and filesystem
-  failures explicitly as recoverable boundary conditions, not assertions.
-- Use `Log.log_info`, `log_debug`, `log_warn` and `log_error` for important events;
-  do not add per-frame logging or log sensitive payloads.
+## 4. Reuse complete branding originals across consumers
 
-## GDScript Section Order
+Use root `branding/` for shared frogs used by app icons, catalogs, installers and native notifications. Name originals by expression, background or transparency, and resolution. Keep fonts, audio, generic UI assets, installer styles and platform launcher layouts, backgrounds and XML with their consumers.
 
-Omit empty sections and use these exact headers in order:
+## 5. Keep tooling and output with their owners
 
-```gdscript
-# --- Enums ---
-# --- Constants ---
-# --- Signals ---
-# --- Exports ---
-# --- @onready ---
-# --- State ---
-# --- Lifecycle ---
-# --- Handlers ---
-# --- Public ---
-# --- Private ---
-```
+Use the paths in the reference below so runtime code stays separate from build and publishing tooling. Keep one-off tools and output in ignored `temp/` with a `.gdignore` marker. Keep the F-Droid publisher, its adjacent test, settings and metadata together in `publishing/fdroid/`.
 
-- Keep engine callbacks in Lifecycle, `_on_*` signal handlers in Handlers,
-  public methods without a leading underscore in Public and other methods in Private.
-- Keep resource property setters with their declarations.
+## 6. Keep Go and Python tests beside production code
 
-## Files and Assets
+Name tests `*_test.go` or `*_test.py`. Adjacent tests make ownership clear and replace separate test or unit directories for these languages.
 
-- Keep application UI under `components/ui/` and reusable kit UI under
-  `game_kit/components/ui/`. Prefix scene/script filenames with `ui_` and preserve
-  script `.uid` sidecars when moving files.
-- Keep `app/` for main scene assembly, `components/vpn/models/` for typed
-  runtime representations, `components/vpn/` for platform adapters,
-  `utils/` for the API transport and VPN display formatting, `resources/` for
-  themes/styles and `assets/` for artwork/audio.
-- Preserve existing images, audio, fonts, styles and original application artwork,
-  including assets under `unused/`. Do not delete them without explicit approval.
-- Generate missing artwork with `scripts/art/openai_image.py` and approved style
-  references. Do not hand-author SVG substitutes or rasterize them as generation.
-- Do not overwrite unfamiliar user changes or copy another project's game logic.
-- Keep reusable tools in `scripts/`. Put one-off tools, output and evidence under
-  ignored `temp/` with a `.gdignore` marker; reserve `releases/` for builds.
+## 7. Document lasting contracts in `docs/`
 
-## Documentation
+Keep `docs/ARCHITECTURE.ru.md` and `docs/BUSINESS_ENTITIES.ru.md`. Keep the root `README.md` short and link to the docs. Put directory-specific agent rules in that directory's `AGENTS.md` without copying inherited rules. Add separate guides, migration notes or catalogs only when requested. Keep task context, change history, progress, machine-specific paths and test evidence out of specs. Report what was verified, what was not, and any pre-existing failures in the task response.
 
-- Keep all application documentation in `docs/` at the application root, beside
-  `godot/`, never under the Godot project or individual components.
-  Keep `ARCHITECTURE.ru.md` and `BUSINESS_ENTITIES.ru.md`.
-  Do not add separate development guides, migration notes or resource catalogs
-  unless explicitly requested. Keep each rule in one section.
-- Write canonical architecture, terminology and data contracts, not work diaries,
-  change histories, progress entries, test results or verification evidence.
-- Do not include task context, machine-specific paths or local environment state.
-- Keep root Markdown to a short `README.md` with documentation links and actionable
-  rules in `AGENTS.md`; do not add nested READMEs or duplicate instruction files.
-- Report work and verification in the task response, not in specifications.
+## Reference: Repository paths
 
-## Verification and Profile Safety
+Paths here are relative to the application repository root.
 
-- Keep Python and Go tests beside the code they check, named `*_test.py` and
-  `*_test.go`. Do not add separate test/unit directories for these languages.
-- Every automated Godot launch uses `-- --test-profile`. Do not read or modify
-  real `user://` profiles or the original source game's progress during verification.
-- Persistence tests select a new isolated fixture path before enabling writes,
-  restore the disabled-write boundary and delete only their own fixture files.
-- Run affected scenarios, headless import, `python3 scripts/godot_diagnostics_test.py`
-  and graphical checks for UI changes. Inspect logs, not only exit codes.
-- Normal runs must have zero warnings, errors or shutdown leaks. Fix causes;
-  do not mute diagnostics, add blanket allowlists or weaken failing checks.
-- Keep expected failure-path fixtures in separate processes. Keep logs and
-  screenshots under ignored `temp/ui-review/` and do not disturb existing sessions.
-- Report exactly what was and was not verified, including any pre-existing failures.
+| Path | Purpose |
+| --- | --- |
+| `go.mod` | Application Go module at the repository root |
+| [`godot/`](godot/AGENTS.md) | Godot project; `res://` resolves here |
+| [`godot/tests/`](godot/tests/AGENTS.md) | Godot user scenarios and fixtures |
+| [`vpn-backend/`](vpn-backend/AGENTS.md) | VPN backend and desktop tunnel entry point |
+| [`platforms/`](platforms/AGENTS.md) | OS runtime integration |
+| `packaging/` | Build and installer tooling |
+| `publishing/` | Publication tooling and catalog metadata |
+| `scripts/` | Reusable tools |
+| `temp/` | Ignored one-off tools and output |
+| `releases/` | Builds |

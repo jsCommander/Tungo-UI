@@ -36,3 +36,11 @@ func TestRunTunnelReturnsPlatformFailureWithoutWaitingForServerTimeout(t *testin
 		})
 	}
 }
+
+func TestRunTunnelReportsInvalidConfiguration(t *testing.T) {
+	err := RunTunnel(t.Context(), vpn.Configuration{}, func(models.VPNConnectionSnapshot) {}, vpn.Options{})
+	var failure *models.AppError
+	if !errors.As(err, &failure) || failure.Code != "configuration" {
+		t.Fatalf("expected a user-facing configuration error, got %v", err)
+	}
+}

@@ -36,11 +36,11 @@ func New(db *database.Database) (*Profiles, error) {
 	for i, p := range items {
 		raw, err := json.Marshal(p.Configuration)
 		if err != nil {
-			return nil, models.NewError("storage_corrupt", "Сохранённый профиль повреждён.")
+			return nil, models.NewError("storage_corrupt", "invalid stored profile")
 		}
 		config, err := Decode(raw)
 		if err != nil {
-			return nil, models.NewError("storage_corrupt", "Сохранённый профиль повреждён.")
+			return nil, models.NewError("storage_corrupt", "invalid stored profile")
 		}
 		items[i] = models.VPNProfile{Summary: profileInfo(p.Summary.ID, p.Summary.Name, config), Configuration: config}
 	}
@@ -65,12 +65,12 @@ func (s *Profiles) Configuration(id string) (vpn.Configuration, error) {
 			// Callers receive their own keys/settings slices, not mutable storage.
 			raw, err := json.Marshal(p.Configuration)
 			if err != nil {
-				return vpn.Configuration{}, models.NewError("storage", "Не удалось прочитать профиль.")
+				return vpn.Configuration{}, models.NewError("storage", "could not decode stored profile")
 			}
 			return vpn.Decode(raw)
 		}
 	}
-	return vpn.Configuration{}, models.NewError("profile_missing", "Профиль не найден. Выберите другой профиль.")
+	return vpn.Configuration{}, models.NewError("profile_missing", "profile not found")
 }
 
 func (s *Profiles) Import(name string, raw []byte) (models.VPNProfileSummary, error) {
@@ -84,7 +84,7 @@ func (s *Profiles) Import(name string, raw []byte) (models.VPNProfileSummary, er
 	}
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
-		return models.VPNProfileSummary{}, models.NewError("storage", "Не удалось создать идентификатор профиля.")
+		return models.VPNProfileSummary{}, models.NewError("storage", "could not generate profile ID")
 	}
 	info := profileInfo(hex.EncodeToString(random[:]), name, config)
 	p := models.VPNProfile{Summary: info, Configuration: config}
@@ -102,7 +102,7 @@ func (s *Profiles) Update(id, name string, raw []byte) (models.VPNProfileSummary
 	defer s.mu.Unlock()
 	index := slices.IndexFunc(s.items, func(p models.VPNProfile) bool { return p.Summary.ID == id })
 	if index == -1 {
-		return models.VPNProfileSummary{}, models.NewError("profile_missing", "Профиль не найден.")
+		return models.VPNProfileSummary{}, models.NewError("profile_missing", "profile not found")
 	}
 	config := s.items[index].Configuration
 	var err error
@@ -137,27 +137,27 @@ func (s *Profiles) Delete(id string) error {
 // Decode applies the application's profile-import policy to the public API.
 func Decode(raw []byte) (vpn.Configuration, error) {
 	if len(raw) > MaxImportBytes {
-		return vpn.Configuration{}, models.NewError("import_size", "Профиль превышает 1 МиБ.")
+		return vpn.Configuration{}, models.NewError("import_size", "profile exceeds 1 MiB")
 	}
 	config, err := vpn.Decode(raw)
 	if err != nil {
-		return config, models.NewError("invalid_profile", "Некорректный JSON TunGo: проверьте ClientID, ключи, адрес сервера и сетевые настройки.")
+		return config, models.NewError("invalid_profile", "invalid TunGo configuration")
 	}
 	if config.Protocol != vpn.WSS {
-		return config, models.NewError("unsupported_transport", "Первая версия приложения поддерживает профили WSS.")
+		return config, models.NewError("unsupported_transport", "only WSS profiles are supported")
 	}
 	for _, resolvers := range [][]string{config.WSSettings.DNSv4, config.WSSettings.DNSv6} {
 		for i, raw := range resolvers {
 			address, err := netip.ParseAddr(strings.TrimSpace(raw))
 			if err != nil || address.Zone() != "" {
-				return config, models.NewError("invalid_dns", "DNS должен содержать IP-адреса без zone ID.")
+				return config, models.NewError("invalid_dns", "DNS server must be an IP address without a zone ID")
 			}
 			resolvers[i] = address.String()
 		}
 	}
 	key, err := ecdh.X25519().NewPrivateKey(config.ClientPrivateKey)
 	if err != nil || !slices.Equal(key.PublicKey().Bytes(), config.ClientPublicKey) {
-		return config, models.NewError("invalid_keys", "Открытый и закрытый ключи клиента не соответствуют друг другу.")
+		return config, models.NewError("invalid_keys", "client public and private keys do not match")
 	}
 	return config, nil
 }
@@ -168,7 +168,7 @@ func profileName(name string, config vpn.Configuration) (string, error) {
 		name = profileInfo("", "", config).Endpoint
 	}
 	if len([]rune(name)) > 80 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
-		return "", models.NewError("name", "Название должно содержать не более 80 символов без управляющих знаков.")
+		return "", models.NewError("name", "profile name exceeds 80 characters or contains control characters")
 	}
 	return name, nil
 }

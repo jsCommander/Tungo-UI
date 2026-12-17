@@ -7,6 +7,7 @@ class_name VpnView extends Resource
 @export var received: bool = false
 @export var synchronized: bool = false
 @export var sync_message: String = ""
+@export var sync_error_code: int
 
 # --- State ---
 
@@ -15,7 +16,7 @@ var settings: ApplicationSettings = ApplicationSettings.new()
 var instance_id: String = ""
 var journal_revision: int = 0
 var journal_reset: int = 0
-var journal_error: String = ""
+var journal_error: VpnError
 
 # --- Public ---
 
@@ -32,5 +33,9 @@ static func from_wire(data: Dictionary) -> VpnView:
 	result.settings = ApplicationSettings.from_wire(data.get("settings", {}))
 	result.journal_revision = int(data.get("journal_revision", 0))
 	result.journal_reset = int(data.get("journal_reset", 0))
-	result.journal_error = str(data.get("journal_error", ""))
+	var failure: Variant = data.get("journal_error")
+	if failure is Dictionary:
+		result.journal_error = VpnError.from_wire(failure, Constants.ErrorCode.JOURNAL_STORAGE)
+	elif failure is String and not failure.is_empty():
+		result.journal_error = VpnError.from_wire({"code": Constants.ErrorCode.JOURNAL_STORAGE})
 	return result

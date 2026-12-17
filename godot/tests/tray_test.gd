@@ -44,9 +44,9 @@ func _run() -> void:
 			await story.open()
 			var tray: VpnTray = story.app.get_node("Tray") as VpnTray
 			story.view.snapshot.state = Constants.ConnectionState.ERROR
-			story.view.snapshot.last_error = VpnError.from_wire({"code": "fixture", "message": "Сервер недоступен."})
+			story.view.snapshot.last_error = VpnError.from_wire({"code": 502})
 			await _present()
-			tests.check(tray.icon == VpnTray.GRUMPY and tray.tooltip == "TunGo · Не удалось подключиться", "A supplied connection error shows the red grumpy frog")
+			tests.check(tray.icon == VpnTray.GRUMPY and tray.tooltip == "TunGo · 502_connection", "A supplied connection error shows the red grumpy frog")
 			await _capture_tray(tray, "grumpy")
 			await story.click(story.shell.home.power)
 			tests.check(story.connections == 1 and tray.icon == VpnTray.GRUMPY, "Retrying does not pretend the failure has been resolved")

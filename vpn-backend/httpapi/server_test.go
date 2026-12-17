@@ -150,7 +150,7 @@ func TestJournalDiagnosticsAreFilteredPagedAndExportedAcrossBackendRuns(t *testi
 	second := startAPI(t, dir)
 	runs := readPage(second, "/journal?component=BACKEND")
 	if len(runs.Entries) != 3 || runs.Entries[0].BackendRunID == run || runs.Entries[1].BackendRunID != run ||
-		!strings.Contains(runs.Entries[1].Message, "остановлен") {
+		!strings.Contains(runs.Entries[1].Message, "stopped") {
 		t.Fatal("backend runs were not separated across restart", runs)
 	}
 	missing := filepath.Join(dir, "unavailable-system-temp")
@@ -160,7 +160,7 @@ func TestJournalDiagnosticsAreFilteredPagedAndExportedAcrossBackendRuns(t *testi
 	export := second.request(t, "GET", "/journal/export?level=DEBUG&component=HTTP&backend_run_id="+run+"&limit=1", nil)
 	text := string(export.Body)
 	if export.Status != 200 || strings.Count(text, "\n") != 2 || !strings.Contains(text, "[DEBUG] [HTTP ·") ||
-		!strings.Contains(text, "POST /connect") || strings.Contains(text, "private") {
+		!strings.Contains(text, "POST /connect") || !strings.Contains(text, "code: 249_test_profile") || strings.Contains(text, "private") {
 		t.Fatalf("export did not contain all safe matches: HTTP %d: %q", export.Status, text)
 	}
 	if response := second.request(t, "GET", "/state", nil); response.Status != 200 {
@@ -400,7 +400,7 @@ func TestAPISeparatesProfilesConnectionJournalAndPreferences(t *testing.T) {
 		t.Fatal("missing profile ID")
 	}
 	reply := client.request(t, "POST", "/connect", map[string]any{"profile_id": info.ID})
-	if reply.Status != 400 || !strings.Contains(string(reply.Body), "test_profile") {
+	if reply.Status != 400 || strings.TrimSpace(string(reply.Body)) != `{"code":249}` {
 		t.Fatal("test API attempted real VPN")
 	}
 	reply = client.request(t, "POST", "/journal/events", map[string]any{"events": []models.ClientEvent{{ID: "ui-event-1", Code: "app_opened"}}})
@@ -411,12 +411,12 @@ func TestAPISeparatesProfilesConnectionJournalAndPreferences(t *testing.T) {
 	if reply.Status != 400 || strings.Contains(string(reply.Body), "private-config") {
 		t.Fatal("unsafe event boundary")
 	}
-	reply = client.request(t, "GET", "/journal?source=UI&limit=1&search="+url.QueryEscape("интерфейс"), nil)
+	reply = client.request(t, "GET", "/journal?source=UI&limit=1&search="+url.QueryEscape("interface"), nil)
 	var page models.JournalPage
 	if err := json.Unmarshal(reply.Body, &page); err != nil || reply.Status != 200 || len(page.Entries) != 1 || page.Entries[0].ClientID != "ui-event-1" {
 		t.Fatal("journal query failed", err)
 	}
-	reply = client.request(t, "GET", "/journal?sources=UI%2CSERVICE&levels=INFO%2CWARN&search="+url.QueryEscape("интерфейс"), nil)
+	reply = client.request(t, "GET", "/journal?sources=UI%2CSERVICE&levels=INFO%2CWARN&search="+url.QueryEscape("interface"), nil)
 	if err := json.Unmarshal(reply.Body, &page); err != nil || reply.Status != 200 || len(page.Entries) != 1 || page.Entries[0].ClientID != "ui-event-1" {
 		t.Fatal("multi-select journal query failed", err)
 	}

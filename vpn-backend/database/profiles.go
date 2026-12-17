@@ -35,7 +35,7 @@ func (d *Database) Profiles() ([]models.VPNProfile, error) {
 	for _, row := range rows {
 		config, err := vpn.Decode(row.Configuration)
 		if err != nil {
-			return nil, models.NewError("storage_corrupt", "В базе данных повреждён VPN-профиль.")
+			return nil, models.NewError("storage_corrupt", "invalid VPN profile in database")
 		}
 		result = append(result, models.VPNProfile{Summary: row.VPNProfileSummary, Configuration: config})
 	}
@@ -68,7 +68,7 @@ func (d *Database) InsertProfile(p models.VPNProfile) error {
 			return err
 		}
 		if duplicate != 0 {
-			return models.NewError("duplicate", "Этот профиль уже добавлен.")
+			return models.NewError("duplicate", "profile already exists")
 		}
 		if err := tx.Model(&profileRow{}).Select("COALESCE(MAX(position), 0) + 1").Scan(&row.Position).Error; err != nil {
 			return err
@@ -93,7 +93,7 @@ func (d *Database) DeleteProfile(id string) error {
 		return storageError()
 	}
 	if result.RowsAffected == 0 {
-		return models.NewError("profile_missing", "Профиль не найден.")
+		return models.NewError("profile_missing", "profile not found")
 	}
 	return nil
 }
@@ -111,7 +111,7 @@ func (d *Database) UpdateProfile(p models.VPNProfile) error {
 			return err
 		}
 		if duplicate != 0 {
-			return models.NewError("duplicate", "Этот профиль уже добавлен.")
+			return models.NewError("duplicate", "profile already exists")
 		}
 		result := tx.Model(&profileRow{}).Where("id = ?", row.ID).
 			Select("Name", "Endpoint", "Transport", "Configuration", "Identity").Updates(row)
@@ -119,7 +119,7 @@ func (d *Database) UpdateProfile(p models.VPNProfile) error {
 			return result.Error
 		}
 		if result.RowsAffected == 0 {
-			return models.NewError("profile_missing", "Профиль не найден.")
+			return models.NewError("profile_missing", "profile not found")
 		}
 		return nil
 	})

@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_spinner.gd" id="spinner"]
+
+[node name="Spinner" type="Control"]
+custom_minimum_size = Vector2(16, 16)
+mouse_filter = 2
+script = ExtResource("spinner")

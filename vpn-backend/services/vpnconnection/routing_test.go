@@ -233,17 +233,17 @@ func TestFailedRoutingMigrationPreservesProfilesUntilExplicitReset(t *testing.T)
 		t.Fatal(err)
 	}
 	view := f.manager.RoutingView()
-	if view.Error == "" || len(f.profiles.List()) != 1 {
+	if view.Error == nil || len(f.profiles.List()) != 1 {
 		t.Fatal("routing corruption hidden profiles")
 	}
 	if f.manager.SaveRouting(view.Settings, false) == nil || f.manager.Connect(p.ID) == nil {
 		t.Fatal("ambiguous routes accepted")
 	}
-	if err := f.manager.SaveRouting(view.Settings, true); err != nil || f.manager.RoutingView().Error != "" {
+	if err := f.manager.SaveRouting(view.Settings, true); err != nil || f.manager.RoutingView().Error != nil {
 		t.Fatal("explicit reset failed", err)
 	}
 	restarted := newConnectionFixture(t, dir, routingSession{})
-	if restarted.manager.RoutingView().Error != "" {
+	if restarted.manager.RoutingView().Error != nil {
 		t.Fatal("reset SQLite settings were replaced by the failed JSON input")
 	}
 	unchanged, _ := os.ReadFile(path)

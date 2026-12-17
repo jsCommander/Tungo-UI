@@ -11,3 +11,8 @@ type VPNSessionRecord struct {
 	Stats       VPNConnectionStats `json:"stats" gorm:"serializer:json_blob"`
 	Error       *AppError          `json:"error,omitempty" gorm:"serializer:json_blob"`
 }
+
+type VPNSessionView struct {
+	VPNSessionRecord
+	Error *ErrorCode `json:"error,omitempty"`
+}

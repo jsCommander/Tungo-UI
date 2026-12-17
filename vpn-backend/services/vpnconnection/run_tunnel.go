@@ -18,10 +18,10 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 	defer cancel()
 	c, err := vpn.New(config, options)
 	if err != nil {
-		return err
+		return tunnelFailure(err)
 	}
 	if err := c.Start(ctx); err != nil {
-		return err
+		return tunnelFailure(err)
 	}
 	done := make(chan error, 1)
 	go func() { done <- c.Wait(context.Background()) }()
@@ -33,20 +33,10 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 	for {
 		select {
 		case err := <-done:
-			if errors.Is(err, vpn.ErrCleanupFailed) {
-				return models.NewError("cleanup", "Не удалось полностью восстановить сеть.")
-			}
-			if pendingError != nil {
+			if pendingError != nil && !errors.Is(err, vpn.ErrCleanupFailed) {
 				return pendingError
 			}
-			var safe *models.AppError
-			if errors.As(err, &safe) {
-				return safe
-			}
-			if err != nil {
-				return models.NewError("connection", "Сетевой процесс завершился с ошибкой.")
-			}
-			return nil
+			return tunnelFailure(err)
 		case <-t.C:
 			current := c.Snapshot()
 			ready := current.State == "connected"
@@ -55,7 +45,7 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 			}
 			wasReady = ready
 			if !ready && ctx.Err() == nil && time.Since(waiting) > 45*time.Second {
-				pendingError = models.NewError("connection_timeout", "VPN не подключился за 45 секунд. Причина сбоя в журнале.")
+				pendingError = models.NewError("connection_timeout", "VPN did not become ready within 45 seconds")
 				cancel()
 			}
 			switch current.State {
@@ -74,5 +64,25 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 				})
 			}
 		}
+	}
+}
+
+func tunnelFailure(err error) error {
+	var safe *models.AppError
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, vpn.ErrCleanupFailed):
+		return models.NewError("cleanup", "VPN network cleanup failed")
+	case errors.As(err, &safe):
+		return safe
+	case errors.Is(err, vpn.ErrInvalidConfiguration):
+		return models.NewError("configuration", "VPN configuration validation failed")
+	case errors.Is(err, vpn.ErrTunSetupFailed):
+		return models.NewError("core_tun_setup", "VPN core tunnel setup failed")
+	case errors.Is(err, vpn.ErrBusy):
+		return models.NewError("core_busy", "another TunGo core session is active")
+	default:
+		return models.NewError("connection", "VPN session failed")
 	}
 }

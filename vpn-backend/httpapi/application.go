@@ -40,7 +40,7 @@ func NewApplication(db *database.Database, runner vpnconnection.TunnelRunner, te
 		return nil, err
 	}
 	if routingMigrationError != nil {
-		logs.Append(journal.NewEntry("warn", "Не удалось перенести правила приложений в базу. Требуется явный сброс правил."))
+		logs.Append(journal.NewEntry("warn", "Could not migrate app routing rules; explicit reset required"))
 	}
 	preferences, err := settings.New(db)
 	if err != nil {
@@ -51,7 +51,7 @@ func NewApplication(db *database.Database, runner vpnconnection.TunnelRunner, te
 		test: test, changed: make(chan struct{}, 1),
 	}
 	c.connection = vpnconnection.NewManager(profileService, routing.New(db), logs, db, runner, c.notify, !test)
-	entry := journal.NewEntry("info", "Бэкенд TunGo запущен")
+	entry := journal.NewEntry("info", "TunGo backend started")
 	entry.Component = "BACKEND"
 	logs.Append(entry)
 	return c, nil
@@ -74,9 +74,18 @@ func (c *Application) View() models.AppView {
 
 func (c *Application) viewLocked() models.AppView {
 	revision, reset, failure := c.journal.Status()
+	var journalError *models.ErrorCode
+	if failure != "" {
+		public := models.PublicErrorCode("journal_storage")
+		journalError = &public
+	}
+	snapshot := c.connection.Snapshot()
+	connection := models.AppConnectionView{Error: snapshot.Error.CodeOnly()}
+	snapshot.Error = nil
+	connection.VPNConnectionSnapshot = snapshot
 	return models.AppView{
-		Version: "0.3.19", Profiles: c.profiles.List(), Snapshot: c.connection.Snapshot(),
-		JournalRevision: revision, JournalReset: reset, JournalError: failure,
+		Version: "0.3.19", Profiles: c.profiles.List(), Snapshot: connection,
+		JournalRevision: revision, JournalReset: reset, JournalError: journalError,
 		Routing: c.connection.RoutingView(), Settings: c.settings.Snapshot(),
 	}
 }
@@ -96,7 +105,7 @@ func (c *Application) Close() {
 	c.closed = true
 	c.closing = true
 	c.connection.Close()
-	entry := journal.NewEntry("info", "Бэкенд TunGo остановлен")
+	entry := journal.NewEntry("info", "TunGo backend stopped")
 	entry.Component = "BACKEND"
 	c.journal.Append(entry)
 }

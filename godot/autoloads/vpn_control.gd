@@ -3,20 +3,6 @@ extends Node
 # --- Constants ---
 
 const RECOVERY_MS: int = 5000
-const UI_EVENT_CODES: Dictionary[String, String] = {
-	"APP\nИнтерфейс открыт": "app_opened",
-	"APP\nВозврат в приложение. Запрошена сверка состояния со службой": "app_resumed",
-	"CONNECTION\nПользователь запросил подключение": "connect_requested",
-	"CONNECTION\nПользователь запросил отключение": "disconnect_requested",
-	"PROFILES\nЗапрошен импорт профиля из файла": "profile_file_requested",
-	"PROFILES\nЗапрошен импорт профиля из текста": "profile_text_requested",
-	"PROFILES\nПользователь подтвердил удаление профиля": "profile_delete_requested",
-	"PROFILES\nОткрыта форма импорта": "profile_import_opened",
-	"APPEARANCE\nВыбрана тема: Системная": "theme_system",
-	"APPEARANCE\nВыбрана тема: Светлая": "theme_light",
-	"APPEARANCE\nВыбрана тема: Тёмная": "theme_dark",
-}
-const PAGE_EVENT_CODES: Array[String] = ["page_home", "page_profiles", "page_settings", "page_logs", "page_about", "page_appearance", "page_routing", "page_sound"]
 
 # --- State ---
 
@@ -102,7 +88,7 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED and _api != null:
-		_on_journal_ui_event("APP", "Возврат в приложение. Запрошена сверка состояния со службой")
+		_on_journal_ui_event("app_resumed", "APP", "Interface resumed; VPN state refresh requested")
 		_refresh()
 		if apps_received:
 			_on_app_catalog_requested()
@@ -118,7 +104,7 @@ func _process(_delta: float) -> void:
 		_subscribe()
 	_poll_subscription(now)
 	if not _connected and _recovery_deadline > 0 and now >= _recovery_deadline:
-		_report_link_failure("VPN-служба не ответила на запрос состояния. Проверьте, работает ли сервис.")
+		_report_link_failure("Приложение не может проверить состояние VPN. Закройте TunGo, откройте его снова и повторите попытку.")
 
 
 func _exit_tree() -> void:
@@ -127,23 +113,23 @@ func _exit_tree() -> void:
 # --- Handlers ---
 
 func _on_connection_requested(profile_id: String) -> void:
-	_on_journal_ui_event("CONNECTION", "Пользователь запросил подключение")
-	if not _can_request():
+	_on_journal_ui_event("connect_requested", "CONNECTION", "User requested a connection")
+	if not _can_request(true):
 		return
 	if _host.prepare_connect(profile_id):
 		var response: VpnApiClient.Response = await _api.connect_profile(profile_id)
-		_complete_operation(response)
+		_complete_operation(response, true)
 	elif not _permission_requests.has(profile_id):
 		_permission_requests.append(profile_id)
 	else:
-		_report_operation("Запрос системного разрешения уже открыт.")
+		_report_operation(VpnPresentation.error_message(Constants.ErrorCode.PERMISSION_PENDING), Constants.ErrorCode.PERMISSION_PENDING, true)
 
 
 func _on_disconnection_requested() -> void:
-	_on_journal_ui_event("CONNECTION", "Пользователь запросил отключение")
-	if _can_request():
+	_on_journal_ui_event("disconnect_requested", "CONNECTION", "User requested disconnection")
+	if _can_request(true):
 		var response: VpnApiClient.Response = await _api.disconnect_profile()
-		_complete_operation(response)
+		_complete_operation(response, true)
 
 
 func _on_availability_check_requested(request_id: String) -> void:
@@ -156,26 +142,26 @@ func _on_availability_check_requested(request_id: String) -> void:
 
 
 func _on_profile_file_requested(path: String, profile_name: String) -> void:
-	_on_journal_ui_event("PROFILES", "Запрошен импорт профиля из файла")
+	_on_journal_ui_event("profile_file_requested", "PROFILES", "Profile import from file requested")
 	if not _can_request():
 		return
 	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if file == null or file.get_length() > 1024 * 1024:
-		_report_operation("Не удалось прочитать конфигурацию (максимум 1 МиБ).")
+		_report_operation(VpnPresentation.error_message(Constants.ErrorCode.PROFILE_FILE_READ), Constants.ErrorCode.PROFILE_FILE_READ)
 		return
 	var response: VpnApiClient.Response = await _api.add_profile(file.get_as_text(), profile_name)
 	_complete_operation(response)
 
 
 func _on_profile_import_requested(content: String, profile_name: String) -> void:
-	_on_journal_ui_event("PROFILES", "Запрошен импорт профиля из текста")
+	_on_journal_ui_event("profile_text_requested", "PROFILES", "Profile import from text requested")
 	if _can_request():
 		var response: VpnApiClient.Response = await _api.add_profile(content, profile_name)
 		_complete_operation(response)
 
 
 func _on_profile_delete_requested(profile_id: String) -> void:
-	_on_journal_ui_event("PROFILES", "Пользователь подтвердил удаление профиля")
+	_on_journal_ui_event("profile_delete_requested", "PROFILES", "User confirmed profile deletion")
 	if _can_request():
 		var response: VpnApiClient.Response = await _api.delete_profile(profile_id)
 		_complete_operation(response)
@@ -230,14 +216,8 @@ func _on_apps_received(next: Array[RoutingApp], message: String) -> void:
 	SB.app_catalog_changed.emit()
 
 
-func _on_journal_ui_event(component: String, message: String) -> void:
-	var entry: JournalEntry = JournalEntry.local(Constants.JournalSource.UI, "INFO", component, message)
-	entry.event_code = UI_EVENT_CODES.get(component + "\n" + message, "")
-	if component == "NAVIGATION":
-		var index: int = Constants.PAGE_NAMES.find(message.trim_prefix("Открыт раздел: "))
-		if index >= 0:
-			entry.event_code = PAGE_EVENT_CODES[index]
-	_append_local(entry)
+func _on_journal_ui_event(code: String, component: String, message: String) -> void:
+	_record_diagnostic(code, "INFO", component, message)
 
 
 func _on_preferences_changed() -> void:
@@ -331,10 +311,10 @@ func _on_permission_result(profile_id: String, granted: bool) -> void:
 		return
 	_permission_requests.erase(profile_id)
 	if not granted:
-		_report_operation("Разрешение на VPN не предоставлено.")
-	elif _can_request():
+		_report_operation(VpnPresentation.error_message(Constants.ErrorCode.VPN_PERMISSION), Constants.ErrorCode.VPN_PERMISSION, true)
+	elif _can_request(true):
 		var response: VpnApiClient.Response = await _api.connect_profile(profile_id)
-		_complete_operation(response)
+		_complete_operation(response, true)
 
 # --- Public ---
 
@@ -417,7 +397,7 @@ func _flush_preferences() -> void:
 		_settings_dirty = true
 		_settings_failed = response.outcome in [VpnApiClient.Outcome.REJECTED, VpnApiClient.Outcome.BUSY]
 		if _settings_failed:
-			SB.operation_finished.emit(response.message)
+			_report_operation(response.message, response.error_code)
 		if response.outcome != VpnApiClient.Outcome.BUSY and response.outcome != VpnApiClient.Outcome.CANCELLED:
 			_refresh()
 		return
@@ -428,30 +408,36 @@ func _flush_preferences() -> void:
 	_flush_preferences()
 
 
-func _can_request() -> bool:
+func _can_request(connection_command: bool = false) -> bool:
 	if _api == null:
-		_report_operation("VPN-компонент недоступен.")
+		_report_operation(VpnPresentation.error_message(Constants.ErrorCode.CONTROL_START_FAILED), Constants.ErrorCode.CONTROL_START_FAILED, connection_command)
 		return false
 	if not _connected or _stopping:
-		_report_operation("Нет связи со службой управления VPN. Дождитесь восстановления связи.")
+		_report_operation(VpnPresentation.error_message(Constants.ErrorCode.CONTROL_UNAVAILABLE), Constants.ErrorCode.CONTROL_UNAVAILABLE, connection_command)
 		return false
 	return true
 
 
-func _complete_operation(response: VpnApiClient.Response) -> void:
+func _complete_operation(response: VpnApiClient.Response, connection_command: bool = false) -> void:
 	if not _started or response.outcome == VpnApiClient.Outcome.CANCELLED:
 		return
 	var message: String = response.message
+	var code: int = response.error_code
 	if response.outcome == VpnApiClient.Outcome.UNKNOWN:
-		message = "outcome_unknown: " + message
-	_report_operation(message)
+		code = Constants.ErrorCode.OUTCOME_UNKNOWN
+		message = VpnPresentation.error_message(code)
+	elif response.outcome == VpnApiClient.Outcome.NOT_SENT:
+		code = Constants.ErrorCode.CONTROL_UNAVAILABLE
+	elif response.outcome == VpnApiClient.Outcome.BUSY:
+		code = Constants.ErrorCode.COMMAND_BUSY
+	_report_operation(message, code, connection_command)
 	_refresh_on_unknown(response)
 
 
-func _report_operation(message: String) -> void:
+func _report_operation(message: String, code: int = Constants.ErrorCode.NONE, connection_command: bool = false) -> void:
 	if not message.is_empty():
-		_record_diagnostic("command_failed", "WARN", "COMMAND", "Команда интерфейса не выполнена или её результат неизвестен")
-	SB.operation_finished.emit(message)
+		_record_diagnostic("command_failed", "WARN", "COMMAND", "UI command failed or its outcome is unknown")
+	SB.operation_finished.emit(message, code if code != Constants.ErrorCode.NONE or message.is_empty() else Constants.ErrorCode.UI_ACTION_FAILED, connection_command)
 
 
 func _refresh_on_unknown(response: VpnApiClient.Response) -> void:
@@ -488,7 +474,7 @@ func _probe() -> void:
 		_probe_at = Time.get_ticks_msec() + 100
 		if not _host.ensure_started():
 			_started = false
-			_report_link_failure("Не удалось запустить службу управления VPN. Проверьте комплектность сборки.")
+			_report_link_failure(VpnPresentation.error_message(Constants.ErrorCode.CONTROL_START_FAILED), Constants.ErrorCode.CONTROL_START_FAILED)
 		return
 	var new_connection: bool = connection != _connection
 	if new_connection:
@@ -513,7 +499,7 @@ func _probe() -> void:
 	_recovery_deadline = 0
 	_link_warning = false
 	if recovered or new_connection:
-		_record_diagnostic("control_ready", "INFO", "HTTP", "Состояние VPN получено через GET /state")
+		_record_diagnostic("control_ready", "INFO", "HTTP", "VPN state received via GET /state")
 	_apply_view(response.body, recovered or force)
 
 
@@ -542,7 +528,7 @@ func _poll_subscription(now: int) -> void:
 		_socket_deadline = 0
 		if first_message:
 			_socket_warning = false
-			_record_diagnostic("events_connected", "INFO", "WEBSOCKET", "Подписка на обновления VPN через WebSocket /events открыта")
+			_record_diagnostic("events_connected", "INFO", "WEBSOCKET", "VPN event subscription opened via WebSocket /events")
 		if _connected:
 			_apply_view(message)
 
@@ -551,7 +537,7 @@ func _subscription_failed() -> void:
 	_close_subscription()
 	if not _socket_warning:
 		_socket_warning = true
-		_record_diagnostic("events_unavailable", "WARN", "WEBSOCKET", "WebSocket /events недоступен. Состояние VPN проверяется через GET /state")
+		_record_diagnostic("events_unavailable", "WARN", "WEBSOCKET", "WebSocket /events unavailable; polling VPN state via GET /state")
 
 
 func _close_subscription() -> void:
@@ -608,7 +594,7 @@ func _publish_view() -> void:
 			SD.select_profile(selected)
 	_view = next
 	SB.vpn_state_changed.emit(_view)
-	if next.journal_error.is_empty():
+	if next.journal_error == null:
 		_events_failed = false
 	_flush_events()
 	_flush_preferences()
@@ -630,17 +616,18 @@ func _begin_recovery() -> void:
 			_mark_view_unconfirmed("")
 
 
-func _report_link_failure(message: String) -> void:
+func _report_link_failure(message: String, code: int = Constants.ErrorCode.CONTROL_UNAVAILABLE) -> void:
 	if _link_warning:
 		return
 	_link_warning = true
-	_record_diagnostic("control_unavailable", "WARN", "HTTP", "Не удалось получить состояние VPN через GET /state")
-	_mark_view_unconfirmed(message)
+	_record_diagnostic("control_unavailable", "WARN", "HTTP", "Could not read VPN state via GET /state")
+	_mark_view_unconfirmed(message, code)
 
 
-func _mark_view_unconfirmed(message: String) -> void:
-	if not _view.synchronized and _view.sync_message == message:
+func _mark_view_unconfirmed(message: String, code: int = Constants.ErrorCode.NONE) -> void:
+	if not _view.synchronized and _view.sync_message == message and _view.sync_error_code == code:
 		return
 	_view.synchronized = false
 	_view.sync_message = message
+	_view.sync_error_code = code
 	SB.vpn_state_changed.emit(_view)

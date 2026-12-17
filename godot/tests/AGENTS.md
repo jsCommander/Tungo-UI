@@ -1,41 +1,47 @@
-# Test Rules
+# Godot Test Rules
 
-- Launch the real Godot application only for user scenarios: actions available
-  through the UI and their observable consequences. Use real clicks, taps, keys
-  and gestures; never call private handlers or fabricate completion events.
-- Utility tests belong outside the application launch, in plain Python or Go
-  tests. Check only external input/result/error contracts, never internal fields,
-  representation, helper algorithms, scene ancestry or incidental implementation.
-- Keep directly runnable `.tscn` scenarios small. Recreate fixture state between
-  independent cases without building a suite registry or discovery framework.
-- Use the scene-based `TestSuite` from `game_kit/components/testing/` for
-  `describe` / `it`, checks, reporting, filtering and real-time deadlines.
-  Keep application setup, input helpers and cleanup in `tests/support/`.
-- One `it` is one independently runnable user behavior, with arrange/action/assert
-  code inside its body. `--list-tests` must not create an app or start a backend;
-  `--test=<full name>` must work without running another test first.
-- Test shared behavior once per outcome or meaningful boundary, not once per
-  profile name, catalog entry or artwork variant.
-- Do not recreate removed application APIs to keep obsolete tests compiling.
-- Use explicitly typed fixture references and models. Read UI nodes only to
-  locate controls or assert visible text, appearance, reachability and layout;
-  do not test node classes, tree structure or private runtime state.
-- Every automated Godot launch includes `-- --test-profile`; executable fixtures
-  refuse to run without it. Do not read or modify real user profiles or progress.
-- Persistence fixtures select new isolated paths before enabling writes, restore
-  the disabled-write boundary and clean up only their own files.
-- Every scenario has bounded waits, a clear PASS/FAIL result, nonzero checks and
-  a nonzero exit code on failure. Zero assertions is not a passing test.
-- Check complete engine logs as well as exit codes. Normal launches must have
-  no warnings, errors or shutdown leaks; do not hide them with allowlists.
-- Keep intentional failure fixtures in separate processes and assert the exact
-  expected failure. Never mute internal assertions to keep a fixture running.
-- Run the affected scene first; broad diagnostics are final verification.
-  Graphical checks are required for visible UI changes.
-- Keep screenshots and logs under ignored `temp/ui-review/` with `.gdignore`.
-  Do not change running editor sessions, release builds or real VPN connections.
-- Backend response fixtures may prepare display states through the public view
-  boundary. They must not be used to fake completion of the import or connection
-  action being proved; native end-to-end stories use an isolated real backend.
-- Change obsolete expectations only when the corresponding feature is intentionally
-  removed, not to hide a regression in retained user behavior.
+- Use the real application for observable user scenarios and keep utility tests outside Godot launches.
+- Make scene tests independent, typed and runnable by full name.
+- Isolate persistence and backend state from real profiles and connections.
+- Require bounded waits, meaningful assertions and a clear failing exit status.
+- Run intentional failure cases in separate processes and preserve checks for retained behavior.
+
+## 1. Exercise user scenarios through real input
+
+Use clicks, taps, keys and gestures the user can perform. Assert the visible result. Private handler calls and fabricated completion events bypass the behavior being tested.
+
+## 2. Test utility contracts outside application launches
+
+Use plain Python or Go tests for utility inputs, outputs and errors. Avoid assertions about helper algorithms, internal representation or incidental scene ancestry.
+
+## 3. Make each scene scenario runnable on its own
+
+Use directly runnable `.tscn` scenes and recreate fixture state between cases. Put arrange, action and assertions inside each `it`, one user behavior per case. Use the scene-based `TestSuite` in `game_kit/components/testing/` for `describe` and `it`, checks, reporting, filtering and real-time deadlines. Keep setup, input and cleanup in `tests/support/` instead of adding a suite registry or discovery framework.
+
+## 4. Keep test listing side-effect free
+
+`--list-tests` must not create the application or start a backend. Make `--test=<full name>` run without first executing another test.
+
+## 5. Assert observable outcomes using typed fixture references
+
+Inspect UI nodes to locate controls or check visible text, appearance, reachability and layout. Use typed references and models instead of asserting node classes, scene ancestry or private runtime state. Cover shared behavior once per outcome or meaningful boundary, not once per profile name, catalog entry or artwork variant.
+
+## 6. Enable writes only for a fresh persistence fixture
+
+Select the test-only storage path before enabling writes. Disable writes after the test and before switching paths. Delete only files that test created. Leave release builds and real VPN connections untouched.
+
+## 7. Prove native end-to-end actions with an isolated real backend
+
+Response fixtures may prepare display states through the public view boundary. For the import or connection action being proved, use a real backend in isolated test mode instead of fabricating the completion.
+
+## 8. Bound waits and fail when a scenario has no checks
+
+Require a clear PASS/FAIL result, at least one assertion and a nonzero exit code on failure. Give every wait a deadline so failed scenarios cannot hang verification.
+
+## 9. Run intentional failures in a separate process
+
+Assert the exact expected failure in its own process. Preserve internal assertions and engine diagnostics so unexpected failures remain visible.
+
+## 10. Update tests to match intentional behavior changes
+
+Remove obsolete expectations when the feature changes. Keep assertions for retained behavior and do not recreate removed application APIs to make obsolete tests compile.

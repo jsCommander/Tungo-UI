@@ -69,7 +69,7 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 			w.Header().Set("Cache-Control", "no-store")
 			if r.Host != address.String() || len(r.Header.Values("Origin")) != 0 ||
 				subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 {
-				writeError(w, http.StatusForbidden, "forbidden", "Доступ к управлению VPN запрещён.")
+				writeError(w, http.StatusForbidden, "forbidden")
 				return
 			}
 			s.serveRoute(routes, w, r)

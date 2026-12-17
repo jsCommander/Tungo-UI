@@ -97,7 +97,7 @@ func (d *Database) MigrateRouting(settings models.AppRoutingSettings) error {
 // The settings service validates application-specific values before saving.
 func (d *Database) SaveSettings(settings models.AppSettings) (models.AppSettings, error) {
 	if settings.Revision >= 1<<53-1 {
-		return settings, models.NewError("settings_invalid", "Недопустимые настройки приложения.")
+		return settings, models.NewError("settings_invalid", "invalid app settings")
 	}
 	ctx, cancel := operation()
 	defer cancel()
@@ -112,7 +112,7 @@ func (d *Database) SaveSettings(settings models.AppSettings) (models.AppSettings
 			return storageError()
 		}
 		if current.Revision != settings.Revision {
-			return models.NewError("settings_conflict", "Настройки уже изменились. Обновите состояние приложения.")
+			return models.NewError("settings_conflict", "app settings revision does not match")
 		}
 		settings.Revision++
 		raw, err := json.Marshal(settings)

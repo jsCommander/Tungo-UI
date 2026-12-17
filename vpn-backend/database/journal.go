@@ -75,7 +75,7 @@ func (d *Database) QueryJournal(query models.JournalQuery) (models.JournalPage, 
 		query.Limit = 100
 	}
 	if query.Limit < 1 || query.Limit > models.MaxJournalQueryLimit || query.BeforeID < 0 {
-		return page, models.NewError("journal_query", "Недопустимый запрос журнала.")
+		return page, models.NewError("journal_query", "invalid journal query")
 	}
 	ctx, cancel := operation()
 	defer cancel()
@@ -127,10 +127,10 @@ func (d *Database) WalkJournal(ctx context.Context, query models.JournalQuery, v
 
 func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 	if len(query.Search) > 256 || len(query.Component) > 64 || len(query.BackendRunID) > 128 || len(query.SessionID) > 128 {
-		return nil, models.NewError("journal_query", "Недопустимый запрос журнала.")
+		return nil, models.NewError("journal_query", "invalid journal query")
 	}
 	if len(query.Sources) > 4 || len(query.Levels) > 4 {
-		return nil, models.NewError("journal_query", "Слишком много значений фильтра журнала.")
+		return nil, models.NewError("journal_query", "too many journal filter values")
 	}
 	sources := query.Sources
 	if sources == nil && query.Source != "" {
@@ -140,7 +140,7 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 		switch source {
 		case "CORE", "SERVICE", "UI", "IPC":
 		default:
-			return nil, models.NewError("journal_query", "Неизвестный источник журнала.")
+			return nil, models.NewError("journal_query", "unknown journal source")
 		}
 	}
 	levels := query.Levels
@@ -154,7 +154,7 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 		case "debug", "info", "warn", "error":
 			normalizedLevels[index] = level
 		default:
-			return nil, models.NewError("journal_query", "Неизвестный уровень журнала.")
+			return nil, models.NewError("journal_query", "unknown journal level")
 		}
 	}
 	selection := db.Model(&journalRow{}).
@@ -183,7 +183,7 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 	from, fromErr := journalTimeBound(query.From)
 	until, untilErr := journalTimeBound(query.Until)
 	if fromErr != nil || untilErr != nil || (!from.IsZero() && !until.IsZero() && !from.Before(until)) {
-		return nil, models.NewError("journal_query", "Укажите интервал журнала в формате даты или RFC3339.")
+		return nil, models.NewError("journal_query", "journal timestamp must be a date or RFC3339")
 	}
 	if !from.IsZero() {
 		selection = selection.Where("julianday(time) >= julianday(?)", utils.UTCTimestamp(from))

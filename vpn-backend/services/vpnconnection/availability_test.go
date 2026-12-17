@@ -53,9 +53,9 @@ func TestAvailabilityValidatesEachResponseIndependently(t *testing.T) {
 		t.Fatalf("unexpected report: %+v", report)
 	}
 	logText := strings.Join(lines, "\n")
-	for _, entry := range []string{"debug VPS: HTTP 200", "debug VPS: Чтение ответа: Ответ оборвался",
-		"warn VPS: Итог: interrupted; получено 16384 Б, ожидалось 65536 Б",
-		"info YouTube: Итог: ok", "warn Cheburcheck: Итог проверки списков: listed"} {
+	for _, entry := range []string{"debug VPS: HTTP 200", "debug VPS: Reading response: Response ended before the expected byte count",
+		"warn VPS: Result: interrupted; received 16384 bytes, expected 65536 bytes",
+		"info YouTube: Result: ok", "warn Cheburcheck: Blocklist result: listed"} {
 		if !strings.Contains(logText, entry) {
 			t.Errorf("missing diagnostic %q in:\n%s", entry, logText)
 		}
@@ -90,7 +90,7 @@ func TestAvailabilityDoesNotDialWithoutTunnelBinding(t *testing.T) {
 	if result.State != models.ProbeUnreachable || requests.Load() != 0 {
 		t.Fatalf("failed binding produced result %+v and %d direct requests", result, requests.Load())
 	}
-	if failure != "Не удалось привязать сокет к VPN-туннелю" {
+	if failure != "Could not bind socket to the VPN tunnel" {
 		t.Errorf("expected safe binding error, got %q", failure)
 	}
 }

@@ -92,7 +92,5 @@ func _refresh_readouts() -> void:
 	stats.rx_bytes = int(stats.rx_bytes_per_second * stats.elapsed_seconds)
 	stats.tx_bytes = int(stats.tx_bytes_per_second * stats.elapsed_seconds)
 	present(_view)
-	if _view.snapshot.state == Constants.ConnectionState.ERROR:
-		connection_status.text = "Ошибка"
-	elif _view.snapshot.state == Constants.ConnectionState.DISCONNECTED:
+	if _view.snapshot.state == Constants.ConnectionState.DISCONNECTED:
 		connection_status.text = "Неактивно"

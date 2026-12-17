@@ -29,13 +29,13 @@ var packageID = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-
 
 func Normalize(r models.AppRoutingSettings) (models.AppRoutingSettings, error) {
 	if r.Revision == 0 || r.Revision > 1<<63-1 || len(r.BypassPackages)+len(r.VPNPackages) > 512 {
-		return r, models.NewError("routing_invalid", "Недопустимые настройки маршрутизации (не более 512 личных правил).")
+		return r, models.NewError("routing_invalid", "routing settings exceed the 512 custom rule limit")
 	}
 	r = Clone(r)
 	for _, list := range [][]string{r.BypassPackages, r.VPNPackages} {
 		for _, id := range list {
 			if len(id) > 255 || !packageID.MatchString(id) {
-				return r, models.NewError("routing_invalid", "Выберите приложение с корректным идентификатором пакета. Маски не поддерживаются.")
+				return r, models.NewError("routing_invalid", "invalid routing package ID; wildcards are not supported")
 			}
 		}
 		slices.Sort(list)
@@ -43,7 +43,7 @@ func Normalize(r models.AppRoutingSettings) (models.AppRoutingSettings, error) {
 	r.BypassPackages, r.VPNPackages = slices.Compact(r.BypassPackages), slices.Compact(r.VPNPackages)
 	for _, id := range r.BypassPackages {
 		if slices.Contains(r.VPNPackages, id) {
-			return r, models.NewError("routing_invalid", "Для одного приложения нельзя задать два разных маршрута.")
+			return r, models.NewError("routing_invalid", "conflicting routes for the same app")
 		}
 	}
 	return r, nil

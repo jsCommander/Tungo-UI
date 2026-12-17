@@ -112,7 +112,12 @@ func close() -> void:
 
 # --- Handlers ---
 
-func _on_logs_exported(message: String, success: bool) -> void:
+func _on_logs_exported(code: int, success: bool) -> void:
+	var message: String = ""
+	if success:
+		message = tr("Логи сохранены.")
+	elif code != Constants.ErrorCode.NONE:
+		message = VpnPresentation.error_message(code)
 	journal_save_finished.emit(message, Constants.AlertKind.SUCCESS if success else Constants.AlertKind.ERROR)
 
 
@@ -123,10 +128,11 @@ func _on_permission_result(profile_id: String, granted: bool) -> void:
 func _on_apps_received(payload: String) -> void:
 	var data: Variant = JSON.parse_string(payload)
 	var apps: Array[RoutingApp] = []
-	if not data is Dictionary or not data.get("apps") is Array or not data.get("error") is String:
-		apps_received.emit(apps, "Не удалось прочитать список приложений Android.")
+	if not data is Dictionary or not data.get("apps") is Array:
+		apps_received.emit(apps, VpnPresentation.error_message(Constants.ErrorCode.ROUTING_APPS))
 		return
 	for entry: Dictionary in data["apps"]:
 		apps.append(RoutingApp.from_wire(entry, true))
 	apps.sort_custom(func(left: RoutingApp, right: RoutingApp) -> bool: return left.name.naturalnocasecmp_to(right.name) < 0)
-	apps_received.emit(apps, String(data["error"]))
+	var failure: Variant = data.get("error")
+	apps_received.emit(apps, VpnPresentation.error_message(VpnError.read_code(failure.get("code"), Constants.ErrorCode.ROUTING_APPS)) if failure is Dictionary else "")

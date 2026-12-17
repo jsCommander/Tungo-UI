@@ -2,6 +2,7 @@ package vpnconnection
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"tungo-app/vpn-backend/models"
@@ -31,9 +32,15 @@ func (s *VPNConnectionManager) RoutingView() models.AppRoutingView {
 		v.Preset = routing.Preset()
 	}
 	if err := s.routes.Failure(); err != nil {
-		v.Error = err.Error()
+		var failure *models.AppError
+		if errors.As(err, &failure) {
+			v.Error = failure.CodeOnly()
+		} else {
+			public := models.PublicErrorCode("routing_storage")
+			v.Error = &public
+		}
 	}
-	v.Pending = s.cancel != nil && (s.routingRestart != "" || v.Error == "" && s.routingDiffers(v.Settings))
+	v.Pending = s.cancel != nil && (s.routingRestart != "" || v.Error == nil && s.routingDiffers(v.Settings))
 	return v
 }
 
@@ -58,7 +65,7 @@ func (s *VPNConnectionManager) SaveRouting(settings models.AppRoutingSettings, r
 	}()
 	current := s.routes.Settings()
 	if settings.Revision != current.Revision {
-		return models.NewError("routing_conflict", "Маршрутизация уже изменилась. Обновите экран и повторите выбор.")
+		return models.NewError("routing_conflict", "routing revision does not match")
 	}
 	if err := s.routes.Failure(); err != nil && !reset {
 		return err
@@ -73,22 +80,22 @@ func (s *VPNConnectionManager) SaveRouting(settings models.AppRoutingSettings, r
 	}
 	if !reset && !s.routingSupported() && (next.RUPreset != current.RUPreset ||
 		!slices.Equal(next.BypassPackages, current.BypassPackages) || !slices.Equal(next.VPNPackages, current.VPNPackages)) {
-		return models.NewError("routing_unsupported", "Разделение по приложениям доступно только на Android.")
+		return models.NewError("routing_unsupported", "per-app routing is not supported on this platform")
 	}
 	if next.Revision == 1<<63-1 {
-		return models.NewError("routing_revision", "Достигнут предел ревизий маршрутизации. Настройки не изменены.")
+		return models.NewError("routing_revision", "routing version limit reached; settings unchanged")
 	}
 	next.Revision++
 	if err := s.routes.Save(next); err != nil {
 		return err
 	}
-	entry := journal.NewEntry("info", "Настройки маршрутизации сохранены")
+	entry := journal.NewEntry("info", "Routing settings saved")
 	entry.Component, entry.SessionID = "ROUTING", s.snapshot.SessionID
 	s.journal.Append(entry)
 	if s.cancel != nil && s.routingDiffers(next) && (s.snapshot.State != "disconnecting" || s.routingRestart != "") {
 		s.routingRestart = s.snapshot.ProfileID
 		if s.snapshot.State != "disconnecting" {
-			s.logProfile("info", "Применяем маршрутизацию: автоматическое переподключение VPN", s.snapshot.ProfileID, s.snapshot.SessionID)
+			s.logProfile("info", "Reconnecting VPN to apply routing settings", s.snapshot.ProfileID, s.snapshot.SessionID)
 			s.setState("disconnecting")
 			s.cancel()
 		}
@@ -100,7 +107,7 @@ func (s *VPNConnectionManager) Reconnect() error {
 	s.mu.Lock()
 	if !s.routingSupported() || s.cancel == nil || s.snapshot.State == "disconnecting" {
 		s.mu.Unlock()
-		return models.NewError("routing_inactive", "Для применения правил подключите VPN заново.")
+		return models.NewError("routing_inactive", "cannot apply routing to an inactive VPN session")
 	}
 	id := s.snapshot.ProfileID
 	s.mu.Unlock()

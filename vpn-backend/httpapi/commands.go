@@ -33,7 +33,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closing {
-		return failed(models.NewError("closing", "Управление VPN завершает работу."))
+		return failed(models.NewError("closing", "VPN backend is shutting down"))
 	}
 	// A rejected batch can still have committed earlier events. Adapters must
 	// observe confirmed state after failures as well as successful commands.
@@ -47,7 +47,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		var profile models.VPNProfileSummary
 		profile, err = c.profiles.Import(args.Name, []byte(args.Content))
 		if err == nil {
-			entry := journal.NewEntry("info", "Профиль добавлен")
+			entry := journal.NewEntry("info", "Profile added")
 			entry.Component = "PROFILES"
 			entry.ProfileName = profile.Name
 			c.journal.Append(entry)
@@ -57,20 +57,20 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		}{profile.ID}
 	case "update_profile":
 		if c.connection.ProfileInUse(args.ProfileID) {
-			err = models.NewError("busy", "Сначала отключите этот профиль.")
+			err = models.NewError("busy", "cannot change an active profile")
 			break
 		}
 		var profile models.VPNProfileSummary
 		profile, err = c.profiles.Update(args.ProfileID, args.Name, []byte(args.Content))
 		if err == nil {
-			entry := journal.NewEntry("info", "Профиль изменён")
+			entry := journal.NewEntry("info", "Profile updated")
 			entry.Component = "PROFILES"
 			entry.ProfileName = profile.Name
 			c.journal.Append(entry)
 		}
 	case "delete_profile":
 		if c.connection.ProfileInUse(args.ProfileID) {
-			err = models.NewError("busy", "Сначала отключите этот профиль.")
+			err = models.NewError("busy", "cannot delete an active profile")
 			break
 		}
 		name := ""
@@ -81,14 +81,14 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		}
 		err = c.profiles.Delete(args.ProfileID)
 		if err == nil {
-			entry := journal.NewEntry("info", "Профиль удалён")
+			entry := journal.NewEntry("info", "Profile deleted")
 			entry.Component = "PROFILES"
 			entry.ProfileName = name
 			c.journal.Append(entry)
 		}
 	case "connect":
 		if c.test {
-			err = models.NewError("test_profile", "Реальный VPN отключён в тестовом профиле.")
+			err = models.NewError("test_profile", "real VPN is disabled in the test profile")
 		} else {
 			err = c.connection.Connect(args.ProfileID)
 			result.Status = "accepted"
@@ -101,7 +101,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 	case "refresh_availability":
 		err = c.connection.RefreshAvailability(args.RequestID)
 		if err != nil {
-			entry := journal.NewEntry("warn", "Тесты диагностики не запущены: "+err.Error())
+			entry := journal.NewEntry("warn", "Diagnostic probes not started: "+err.Error())
 			entry.Component = "DIAGNOSTICS"
 			c.journal.Append(entry)
 		}
@@ -113,21 +113,31 @@ func (c *Application) Execute(command string, args Arguments) Result {
 	case "record_events":
 		err = c.journal.RecordClientEvents(args.Events)
 	case "get_sessions":
-		result.Value, err = c.connection.History(args.Limit)
+		var records []models.VPNSessionRecord
+		records, err = c.connection.History(args.Limit)
+		if err == nil {
+			history := make([]models.VPNSessionView, 0, len(records))
+			for _, record := range records {
+				code := record.Error.CodeOnly()
+				record.Error = nil
+				history = append(history, models.VPNSessionView{VPNSessionRecord: record, Error: code})
+			}
+			result.Value = history
+		}
 	case "set_settings":
 		if args.Settings == nil {
-			err = models.NewError("settings_invalid", "Не переданы настройки приложения.")
+			err = models.NewError("settings_invalid", "application settings missing")
 		} else {
 			result.Value, err = c.settings.Save(*args.Settings)
 			if err == nil {
-				entry := journal.NewEntry("info", "Настройки приложения сохранены")
+				entry := journal.NewEntry("info", "Application settings saved")
 				entry.Component = "SETTINGS"
 				c.journal.Append(entry)
 			}
 		}
 	case "set_routing":
 		if args.Routing == nil {
-			err = models.NewError("routing_invalid", "Не переданы настройки маршрутизации.")
+			err = models.NewError("routing_invalid", "routing settings missing")
 		} else {
 			err = c.connection.SaveRouting(*args.Routing, args.ResetRouting)
 		}
@@ -136,7 +146,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		}
 	case "apply_routing":
 		if c.test {
-			err = models.NewError("test_profile", "Реальный VPN отключён в тестовом профиле.")
+			err = models.NewError("test_profile", "real VPN is disabled in the test profile")
 		} else {
 			err = c.connection.Reconnect()
 			result.Status = "accepted"
@@ -151,7 +161,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		}
 		result.Shutdown = err == nil
 	default:
-		err = models.NewError("command", "Неизвестная команда управления VPN.")
+		err = models.NewError("command", "unknown VPN command")
 	}
 	if err != nil {
 		return failed(err)
@@ -162,7 +172,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 func failed(err error) Result {
 	var safe *models.AppError
 	if !errors.As(err, &safe) {
-		safe = models.NewError("internal", "Операция не выполнена.")
+		safe = models.NewError("internal", "operation failed")
 	}
 	return Result{Status: "failed", Value: safe}
 }

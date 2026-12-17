@@ -37,7 +37,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /availability/check", func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("request_id")
 		if len(id) > 64 {
-			writeError(w, http.StatusBadRequest, "availability_request", "Недопустимый идентификатор проверки.")
+			writeError(w, http.StatusBadRequest, "availability_request")
 			return
 		}
 		s.execute(w, "refresh_availability", Arguments{RequestID: id})
@@ -54,7 +54,7 @@ func (s *Server) queryJournal(w http.ResponseWriter, r *http.Request) {
 	limit, limitErr := optionalInt(query.Get("limit"))
 	before, beforeErr := optionalInt(query.Get("before_id"))
 	if limitErr != nil || beforeErr != nil || limit < 0 || limit > models.MaxJournalQueryLimit {
-		writeError(w, http.StatusBadRequest, "journal_query", "Недопустимый запрос журнала.")
+		writeError(w, http.StatusBadRequest, "journal_query")
 		return
 	}
 	filters := journalFilters(r)
@@ -96,9 +96,9 @@ func (s *Server) exportJournal(w http.ResponseWriter, r *http.Request) {
 	if exportErr != nil {
 		var failure *models.AppError
 		if errors.As(exportErr, &failure) && failure.Code == "journal_query" {
-			writeJSON(w, http.StatusBadRequest, failure)
+			writeError(w, http.StatusBadRequest, failure.Code)
 		} else {
-			writeError(w, http.StatusInternalServerError, "journal_export", "Не удалось прочитать журнал для экспорта.")
+			writeError(w, http.StatusInternalServerError, "journal_export")
 		}
 		return
 	}
@@ -110,7 +110,7 @@ func (s *Server) exportJournal(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sessions(w http.ResponseWriter, r *http.Request) {
 	limit, err := optionalInt(r.URL.Query().Get("limit"))
 	if err != nil || int64(int(limit)) != limit {
-		writeError(w, http.StatusBadRequest, "session_query", "Недопустимый запрос истории подключений.")
+		writeError(w, http.StatusBadRequest, "session_query")
 		return
 	}
 	s.execute(w, "get_sessions", Arguments{Limit: int(limit)})
@@ -144,10 +144,10 @@ func (s *Server) command(command string, body bool) http.HandlerFunc {
 		}
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeError(w, http.StatusRequestEntityTooLarge, "body_size", "Запрос слишком большой.")
+			writeError(w, http.StatusRequestEntityTooLarge, "body_size")
 			return
 		}
-		writeError(w, http.StatusBadRequest, "json", "Некорректный JSON запроса.")
+		writeError(w, http.StatusBadRequest, "json")
 	}
 }
 
@@ -165,7 +165,7 @@ func (s *Server) execute(w http.ResponseWriter, command string, args Arguments) 
 		case "busy", "settings_conflict", "routing_conflict":
 			status = http.StatusConflict
 		}
-		writeJSON(w, status, failure)
+		writeError(w, status, failure.Code)
 	case "accepted":
 		writeJSON(w, http.StatusAccepted, result.Value)
 	default:
@@ -180,8 +180,12 @@ func (s *Server) execute(w http.ResponseWriter, command string, args Arguments) 
 	}
 }
 
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, models.NewError(code, message))
+func writeError(w http.ResponseWriter, status int, code string) {
+	public := models.PublicErrorCode(code)
+	if response, ok := w.(*statusResponse); ok {
+		response.errorCode = public.String()
+	}
+	writeJSON(w, status, public)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

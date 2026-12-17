@@ -86,7 +86,7 @@ func _run() -> void:
 			await story.click(filters_dialog.get_node("%Apply") as Button)
 			await story.until(func() -> bool:
 				var text: String = story.shell.log_text.get_parsed_text()
-				return text.contains("[HTTP · запуск") and text.contains("Запрос завершён: GET /state · HTTP 200") and text.contains("[UI/HTTP · запуск") and text.contains("[UI/WEBSOCKET · запуск") and text.contains("WebSocket /events недоступен") and text.contains("WebSocket /events открыта")
+				return text.contains("[HTTP · run") and text.contains("Request completed: GET /state · HTTP 200") and text.contains("[UI/HTTP · run") and text.contains("[UI/WEBSOCKET · run") and text.contains("WebSocket /events unavailable") and text.contains("VPN event subscription opened")
 			, "The journal contains HTTP request results and WebSocket recovery diagnostics")
 		)
 	)

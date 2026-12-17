@@ -128,6 +128,8 @@ func look_at_point(point: Vector2) -> void:
 
 
 func pet() -> void:
+	if _loading:
+		return
 	_peek_until = _time + 1.4
 	_apply_expression()
 	if is_instance_valid(_pet_tween):
@@ -141,7 +143,7 @@ func pet() -> void:
 # --- Private ---
 
 func _is_sleeping() -> bool:
-	return not _loading and connection_state == Constants.ConnectionState.DISCONNECTED and _time >= _peek_until
+	return _loading or (connection_state == Constants.ConnectionState.DISCONNECTED and _time >= _peek_until)
 
 
 func _apply_expression() -> void:
@@ -149,8 +151,6 @@ func _apply_expression() -> void:
 	var happy: bool = connection_state == Constants.ConnectionState.CONNECTED
 	var error: bool = connection_state == Constants.ConnectionState.ERROR
 	var next: StringName = &"sleep" if sleeping else (&"happy" if happy else (&"error" if error else &"checking"))
-	if _loading:
-		next = &"loading"
 	if expression != next:
 		_motion_time = 0.0
 	expression = next
@@ -171,7 +171,6 @@ func _layout_rig() -> void:
 	var stretch: Vector2 = Vector2.ONE
 	var tilt: float = 0.0
 	var offset: float = 0.0
-	var hop: float = 0.0
 	var blush: float = 0.0
 	if expression == &"sleep":
 		var breath: float = sin(_motion_time * TAU / 3.6)
@@ -180,9 +179,6 @@ func _layout_rig() -> void:
 		var sway: float = sin(_motion_time * TAU / 4.8)
 		tilt = sway * 0.038
 		offset = sway * 3.0
-	elif expression == &"loading":
-		var phase: float = minf(fposmod(_motion_time, 1.05) / 0.58, 1.0)
-		hop = 38.0 * sin(phase * PI)
 	elif expression == &"error":
 		blush = FrogAnimation.anger_amount(_motion_time)
 		stretch = Vector2(1.0 + blush * 0.08, 1.0 + blush * 0.09)
@@ -192,6 +188,6 @@ func _layout_rig() -> void:
 	_body_palette.set_shader_parameter("error_amount", blush)
 	rig.scale = factor * stretch * Vector2(1.0 + _squash * 0.12, 1.0 - _squash * 0.10)
 	rig.rotation = tilt
-	rig.position = Vector2(size.x / 2.0 + offset * factor, size.y - hop * factor)
+	rig.position = Vector2(size.x / 2.0 + offset * factor, size.y)
 	mood_effects.scale = Vector2.ONE * factor
 	mood_effects.position = Vector2((size.x - 512.0 * factor) / 2.0, size.y - 416.0 * factor)

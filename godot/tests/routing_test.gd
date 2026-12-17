@@ -63,11 +63,11 @@ func _run() -> void:
 			await story.open()
 			_present_android()
 			story.view.snapshot.state = Constants.ConnectionState.ERROR
-			story.view.snapshot.last_error = VpnError.from_wire({"code": "cleanup", "message": "Не удалось полностью восстановить сеть."})
+			story.view.snapshot.last_error = VpnError.from_wire({"code": 503})
 			story.shell.present(story.view)
 			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.section_routing)
-			tests.check(story.shell.routing_page.status.message_label.text == "VPN не подключён. Не удалось полностью восстановить сеть.", "A failed replacement remains visible on the routing page instead of silently appearing applied")
+			tests.check(story.shell.routing_page.status.message_label.text == "VPN не подключён. Проверьте, работает ли интернет без VPN. Не подключайтесь снова, пока сеть не восстановится.", "A failed replacement remains visible on the routing page instead of silently appearing applied")
 		)
 
 		await tests.it("keeps remembered routing quiet while the service is being checked", func() -> void:

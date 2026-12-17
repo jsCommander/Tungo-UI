@@ -1,0 +1,796 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Язык интерфейса"
+msgstr "Interface language"
+
+msgid "Главная"
+msgstr "Home"
+
+msgid "Профили"
+msgstr "Profiles"
+
+msgid "Логи"
+msgstr "Logs"
+
+msgid "Настройки"
+msgstr "Settings"
+
+msgid "Назад в настройки"
+msgstr "Back to Settings"
+
+msgid "Назад к маршрутизации"
+msgstr "Back to Routing"
+
+msgid "Назад"
+msgstr "Back"
+
+msgid "Внешний вид"
+msgstr "Appearance"
+
+msgid "Маршрутизация"
+msgstr "Routing"
+
+msgid "Звук"
+msgstr "Sound"
+
+msgid "О программе"
+msgstr "About"
+
+msgid "Версия %s"
+msgstr "Version %s"
+
+msgid "Пока нет профилей. Добавьте JSON-конфигурацию."
+msgstr "No profiles yet. Add a JSON configuration."
+
+msgid "Ожидаем список профилей от VPN-службы…"
+msgstr "Loading VPN profiles…"
+
+msgid "Поиск в логах"
+msgstr "Search logs"
+
+msgid "Фильтры"
+msgstr "Filters"
+
+msgid "Автопрокрутка"
+msgstr "Auto-scroll"
+
+msgid "Следовать за новыми записями. Ручная прокрутка отключает слежение."
+msgstr "Follow new entries. Scrolling manually pauses following."
+
+msgid "Экспорт логов"
+msgstr "Export logs"
+
+msgid "Экспорт"
+msgstr "Export"
+
+msgid "Очистить логи"
+msgstr "Clear logs"
+
+msgid "Очистить"
+msgstr "Clear"
+
+msgid "TunGo — быстрый и лёгкий VPN с открытым исходным кодом (AGPLv3). Он потребляет мало памяти и ресурсов процессора, использует Noise IK и поддерживает UDP, TCP и WebSocket (включая WSS)."
+msgstr "TunGo is a fast, lightweight open-source VPN (AGPLv3). It uses little memory and CPU, uses Noise IK, and supports UDP, TCP and WebSocket (including WSS)."
+
+msgid "Исходный код"
+msgstr "Source code"
+
+msgid "Ядро"
+msgstr "Core"
+
+msgid "Интерфейс"
+msgstr "Interface"
+
+msgid "Разработчики"
+msgstr "Developers"
+
+msgid "Масштаб интерфейса"
+msgstr "Interface scale"
+
+msgid "Размер текста и элементов"
+msgstr "Size of text and controls"
+
+msgid "Тема оформления"
+msgstr "Theme"
+
+msgid "Системная"
+msgstr "System"
+
+msgid "Светлая"
+msgstr "Light"
+
+msgid "Тёмная"
+msgstr "Dark"
+
+msgid "Звуковые эффекты"
+msgstr "Sound effects"
+
+msgid "Щелчки кнопок, тумблеров и звук лягушки."
+msgstr "Sounds for buttons, switches, and the frog."
+
+msgid "*.log ; Файл логов"
+msgstr "*.log ; Log file"
+
+msgid "*.json ; Конфигурация TunGo"
+msgstr "*.json ; TunGo configuration"
+
+msgid "УДАЛИТЬ ПРОФИЛЬ?"
+msgstr "DELETE PROFILE?"
+
+msgid "Удалить профиль из приложения?"
+msgstr "Delete this profile from the app?"
+
+msgid "Исходный JSON-файл останется без изменений."
+msgstr "The original JSON file will stay unchanged."
+
+msgid "Отмена"
+msgstr "Cancel"
+
+msgid "Удалить"
+msgstr "Delete"
+
+msgid "Диагностика"
+msgstr "Diagnostics"
+
+msgid "Проверяем загрузку с VPS"
+msgstr "Testing download from VPS"
+
+msgid "Загрузка с VPS"
+msgstr "VPS download"
+
+msgid "Проверяем загрузку с YouTube"
+msgstr "Testing download from YouTube"
+
+msgid "Загрузка с YouTube"
+msgstr "YouTube download"
+
+msgid "Проверяем загрузку с Discord"
+msgstr "Testing download from Discord"
+
+msgid "Загрузка с Discord"
+msgstr "Discord download"
+
+msgid "Проверяем списки Cheburcheck"
+msgstr "Checking Cheburcheck blocklists"
+
+msgid "Списки Cheburcheck"
+msgstr "Cheburcheck blocklists"
+
+msgid "Запустить тесты"
+msgstr "Run tests"
+
+msgid "Служба не вернула результат проверки."
+msgstr "The VPN service did not return a test result."
+
+msgid "Не удалось запустить проверку."
+msgstr "Could not start the test."
+
+msgid "Не проверено"
+msgstr "Not tested"
+
+msgid "Не удалось проверить"
+msgstr "Could not check"
+
+msgid "Найден в списках"
+msgstr "Found on a blocklist"
+
+msgid "В списках не найден"
+msgstr "Not on the blocklists"
+
+msgid "ДОБАВИТЬ ПРОФИЛЬ"
+msgstr "ADD PROFILE"
+
+msgid "Выберите источник конфигурации"
+msgstr "Choose a configuration source"
+
+msgid "Название профиля (необязательно)"
+msgstr "Profile name (optional)"
+
+msgid "Буфер обмена"
+msgstr "Clipboard"
+
+msgid "Файл"
+msgstr "File"
+
+msgid "Вручную"
+msgstr "Manual"
+
+msgid "Вставьте JSON-конфигурацию TunGo"
+msgstr "Paste a TunGo JSON configuration"
+
+msgid "Импортировать"
+msgstr "Import"
+
+msgid "Выберите конфигурацию TunGo"
+msgstr "Choose a TunGo configuration"
+
+msgid "В буфере обмена нет JSON-конфигурации."
+msgstr "There is no JSON configuration on the clipboard."
+
+msgid "ИЗМЕНИТЬ ПРОФИЛЬ"
+msgstr "EDIT PROFILE"
+
+msgid "Название профиля"
+msgstr "Profile name"
+
+msgid "По умолчанию — адрес сервера"
+msgstr "Defaults to the server address"
+
+msgid "Заменить конфигурацию"
+msgstr "Replace configuration"
+
+msgid "Вставьте новую JSON-конфигурацию"
+msgstr "Paste the new JSON configuration"
+
+msgid "Сохранить"
+msgstr "Save"
+
+msgid "Период"
+msgstr "Period"
+
+msgid "Все записи за период, независимо от поиска и фильтров."
+msgstr "All entries in this period, regardless of search and filters."
+
+msgid "Скачать"
+msgstr "Download"
+
+msgid "В буфер"
+msgstr "Copy"
+
+msgid "Этот запуск"
+msgstr "This run"
+
+msgid "Сегодня"
+msgstr "Today"
+
+msgid "Последние 7 дней"
+msgstr "Last 7 days"
+
+msgid "Весь журнал"
+msgstr "All logs"
+
+msgid "ФИЛЬТРЫ ЛОГОВ"
+msgstr "LOG FILTERS"
+
+msgid "Применить"
+msgstr "Apply"
+
+msgid "Количество последних записей"
+msgstr "Number of recent entries"
+
+msgid "Источники"
+msgstr "Sources"
+
+msgid "Уровни"
+msgstr "Levels"
+
+msgid "Последние %d"
+msgstr "Last %d"
+
+msgid "Изменить профиль"
+msgstr "Edit profile"
+
+msgid "Удалить профиль"
+msgstr "Delete profile"
+
+msgid "Своё исключение из VPN"
+msgstr "Custom VPN exclusion"
+
+msgid "Личная настройка"
+msgstr "Custom rule"
+
+msgid "Сбросить личное правило"
+msgstr "Reset custom rule"
+
+msgid "%s — своё исключение из VPN"
+msgstr "%s — custom VPN exclusion"
+
+msgid "Сбросить правила"
+msgstr "Reset rules"
+
+msgid "Российские приложения без VPN"
+msgstr "Russian apps bypass VPN"
+
+msgid "Российские приложения"
+msgstr "Russian apps"
+
+msgid "Стандартный список без VPN"
+msgstr "Default bypass list"
+
+msgid "Свои приложения"
+msgstr "Custom apps"
+
+msgid "Выбрать приложения"
+msgstr "Choose apps"
+
+msgid "Российские IP вне VPN"
+msgstr "Russian IPs bypass VPN"
+
+msgid "Когда включено, трафик к российским IP-адресам идёт в обход VPN."
+msgstr "When enabled, traffic to Russian IP addresses bypasses the VPN."
+
+msgid "Отмеченные приложения — без VPN."
+msgstr "Selected apps bypass the VPN."
+
+msgid "Найти приложение"
+msgstr "Find an app"
+
+msgid "Параметры списка"
+msgstr "List options"
+
+msgid "Повторить"
+msgstr "Retry"
+
+msgid "Системные приложения"
+msgstr "System apps"
+
+msgid "Обновить список"
+msgstr "Refresh list"
+
+msgid "Ожидаем данные от VPN-службы…"
+msgstr "Waiting for VPN settings…"
+
+msgid "VPN не подключён. %s"
+msgstr "VPN is disconnected. %s"
+
+msgid "Сохранение…"
+msgstr "Saving…"
+
+msgid "Применяем изменения…"
+msgstr "Applying changes…"
+
+msgid "Загрузка приложений…"
+msgstr "Loading apps…"
+
+msgid "Также в российском наборе"
+msgstr "Also in the Russian preset"
+
+msgid "Личное правило: через VPN"
+msgstr "Custom rule: use VPN"
+
+msgid "Не установлено"
+msgstr "Not installed"
+
+msgid "Ничего не найдено."
+msgstr "No results found."
+
+msgid "Нет доступных приложений."
+msgstr "No apps available."
+
+msgid "все"
+msgstr "all"
+
+msgid "Все"
+msgstr "All"
+
+msgid "%d из %d"
+msgstr "%d of %d"
+
+msgid "Добавить профиль"
+msgstr "Add profile"
+
+msgid "Действие"
+msgstr "Action"
+
+msgid "Закрыть"
+msgstr "Close"
+
+msgid "Закрыть уведомление"
+msgstr "Dismiss notification"
+
+msgid "Внешняя ссылка"
+msgstr "External link"
+
+msgid "Поиск…"
+msgstr "Search…"
+
+msgid "Раздел"
+msgstr "Section"
+
+msgid "Уровень"
+msgstr "Level"
+
+msgid "Переключатель"
+msgstr "Switch"
+
+msgid "Профиль VPN"
+msgstr "VPN profile"
+
+msgid "Подключить"
+msgstr "Connect"
+
+msgid "Отключить"
+msgstr "Disconnect"
+
+msgid "Отменить"
+msgstr "Cancel"
+
+msgid "Статус"
+msgstr "Status"
+
+msgid "Соединение"
+msgstr "Connection"
+
+msgid "Обрывы за сеанс"
+msgstr "Interruptions this session"
+
+msgid "Сколько раз прерывалось установленное VPN-соединение"
+msgstr "How many times the VPN connection was interrupted"
+
+msgid "Время сеанса"
+msgstr "Session time"
+
+msgid "Время сессии"
+msgstr "Session time"
+
+msgid "Всего RX"
+msgstr "Total RX"
+
+msgid "Всего TX"
+msgstr "Total TX"
+
+msgid "Последние события"
+msgstr "Recent events"
+
+msgid "Последние записи журнала"
+msgstr "Recent log entries"
+
+msgid "Пока нет событий"
+msgstr "No events yet"
+
+msgid "Нет профилей"
+msgstr "No profiles"
+
+msgid "Отменить подключение"
+msgstr "Cancel connection"
+
+msgid "Станет доступно после загрузки настроек"
+msgstr "Available after settings finish loading"
+
+msgid "Подключение… Нажмите, чтобы отменить"
+msgstr "Connecting… Press to cancel"
+
+msgid "%s/с"
+msgstr "%s/s"
+
+msgid "%d Б"
+msgstr "%d B"
+
+msgid "%.1f КиБ"
+msgstr "%.1f KiB"
+
+msgid "%.1f МиБ"
+msgstr "%.1f MiB"
+
+msgid "%.2f ГиБ"
+msgstr "%.2f GiB"
+
+msgid "Открыть TunGo"
+msgstr "Open TunGo"
+
+msgid "Выход"
+msgstr "Quit"
+
+msgid "Системный трей недоступен. Окно TunGo восстановлено."
+msgstr "The system tray is unavailable. The TunGo window has been restored."
+
+msgid "Завершение VPN и очистка сетевых ресурсов…"
+msgstr "Stopping VPN and restoring network settings…"
+
+msgid "Не удалось прочитать настройки интерфейса. Используются стандартные."
+msgstr "Could not load interface settings. Using the defaults."
+
+msgid "Не удалось сохранить настройки интерфейса."
+msgstr "Could not save interface settings."
+
+msgid "Код: %s"
+msgstr "Code: %s"
+
+msgid "Информация"
+msgstr "Information"
+
+msgid "Готово"
+msgstr "Done"
+
+msgid "Предупреждение"
+msgstr "Warning"
+
+msgid "Ошибка"
+msgstr "Error"
+
+msgid "Не удалось сохранить логи в выбранный файл."
+msgstr "Could not save the logs to the selected file."
+
+msgid "Логи сохранены."
+msgstr "Logs saved."
+
+msgid "Не удалось записать логи полностью. Повторите сохранение."
+msgstr "The logs were not saved in full. Try saving again."
+
+msgid "Нет записей для сохранения."
+msgstr "No entries to save."
+
+msgid "Логи скопированы."
+msgstr "Logs copied."
+
+msgid "Выбор приложений доступен только на Android."
+msgstr "Choosing apps is available only on Android."
+
+msgid "Системное сохранение журнала недоступно."
+msgstr "The system save dialog is unavailable."
+
+msgid "Не удалось прочитать список приложений Android."
+msgstr "Could not read the list of Android apps."
+
+msgid "Приложение не может проверить состояние VPN. Закройте TunGo, откройте его снова и повторите попытку."
+msgstr "TunGo could not check the VPN status. Close and reopen the app, then try again."
+
+msgid "Подтвердите разрешение VPN в уже открытом системном окне."
+msgstr "Allow the VPN in the system dialog that is already open."
+
+msgid "Нет связи с локальной VPN-службой."
+msgstr "The local VPN service is unavailable."
+
+msgid "Не удалось прочитать конфигурацию (максимум 1 МиБ)."
+msgstr "Could not read the configuration. The maximum file size is 1 MiB."
+
+msgid "VPN-служба недоступна."
+msgstr "The VPN service is unavailable."
+
+msgid "Запрос отменён."
+msgstr "The request was cancelled."
+
+msgid "VPN-компонент недоступен."
+msgstr "The VPN component is unavailable."
+
+msgid "Нельзя подтвердить отключение: нет связи со службой управления VPN."
+msgstr "Could not confirm disconnection because the VPN service is unavailable."
+
+msgid "Не удалось открыть сохранение логов."
+msgstr "Could not open the log save dialog."
+
+msgid "Не удалось получить логи VPN."
+msgstr "Could not load the VPN logs."
+
+msgid "Логи VPN-службы недоступны."
+msgstr "VPN logs are unavailable."
+
+msgid "Экспорт логов отменён."
+msgstr "Log export cancelled."
+
+msgid "Не удалось выгрузить логи VPN."
+msgstr "Could not export the VPN logs."
+
+msgid "Нажмите «Подключить» ещё раз и разрешите VPN в окне Android."
+msgstr "Tap Connect again and allow the VPN in the Android system dialog."
+
+msgid "Не удалось запустить VPN. Перезапустите TunGo и попробуйте ещё раз."
+msgstr "VPN could not start. Restart TunGo and try again."
+
+msgid "Подождите, пока TunGo снова получит состояние VPN, затем повторите действие."
+msgstr "Wait for TunGo to check the VPN status, then try again."
+
+msgid "Связь прервалась. Дождитесь обновления состояния VPN, прежде чем повторять действие."
+msgstr "Communication was interrupted. Wait for the VPN status to update before trying again."
+
+msgid "Не удалось запустить VPN. Откройте TunGo снова. Если код повторится, переустановите приложение."
+msgstr "VPN could not start. Reopen TunGo. If you see the same code again, reinstall the app."
+
+msgid "Нет связи со службой управления VPN. Дождитесь восстановления связи."
+msgstr "The VPN service is unavailable. Wait for it to reconnect."
+
+msgid "Клиент управления VPN занят."
+msgstr "TunGo is busy. Wait a moment and try again."
+
+msgid "Команда не отправлена: требуется сверка состояния VPN-службы."
+msgstr "The request was not sent. Wait for TunGo to check the VPN status."
+
+msgid "Ответ не получен: результат команды неизвестен. Запрос не будет повторён."
+msgstr "No reply was received. The result is unknown and the request will not be retried automatically."
+
+msgid "Не подключено"
+msgstr "Disconnected"
+
+msgid "Подключение…"
+msgstr "Connecting…"
+
+msgid "Подключено"
+msgstr "Connected"
+
+msgid "Восстанавливаем связь…"
+msgstr "Reconnecting…"
+
+msgid "Отключение…"
+msgstr "Disconnecting…"
+
+msgid "Не удалось подключиться"
+msgstr "Could not connect"
+
+msgid "Читаем настройки…"
+msgstr "Loading settings…"
+
+msgid "Статус VPN неизвестен"
+msgstr "VPN status unknown"
+
+msgid "Добавьте профиль"
+msgstr "Add a profile"
+
+msgid "Последний статус: %s"
+msgstr "Last known status: %s"
+
+msgid "Загружено %s"
+msgstr "Downloaded %s"
+
+msgid "%d / %d Б"
+msgstr "%d / %d B"
+
+msgid "%s / %s КиБ"
+msgstr "%s / %s KiB"
+
+msgid "Обрыв"
+msgstr "Interrupted"
+
+msgid "Нет ответа"
+msgstr "No response"
+
+msgid "Неожиданный ответ"
+msgstr "Unexpected response"
+
+msgid "Недоступно"
+msgstr "Unavailable"
+
+msgid "Если появится системный запрос, разрешите TunGo управлять VPN. Если запроса нет, перезапустите приложение и попробуйте снова."
+msgstr "Allow TunGo to manage the VPN if your system asks. If no prompt appears, restart TunGo and try again."
+
+msgid "Нажмите «Подключить» и подтвердите системный запрос, пока он открыт."
+msgstr "Select Connect and confirm the system prompt before it closes."
+
+msgid "Не удалось запустить эту проверку. Откройте диагностику заново и повторите попытку."
+msgstr "Could not start this test. Reopen Diagnostics and try again."
+
+msgid "Подключите VPN, затем запустите диагностику."
+msgstr "Connect the VPN before running diagnostics."
+
+msgid "Данные слишком велики. Выберите файл меньшего размера и попробуйте ещё раз."
+msgstr "The data is too large. Choose a smaller file and try again."
+
+msgid "Дождитесь завершения текущего действия с VPN, затем повторите попытку."
+msgstr "Wait for the current VPN operation to finish, then try again."
+
+msgid "Проверьте, работает ли интернет без VPN. Не подключайтесь снова, пока сеть не восстановится."
+msgstr "Check whether your internet works without the VPN. Wait until it is back before reconnecting."
+
+msgid "Отключение ещё не подтверждено. Дождитесь восстановления сети и только потом подключайтесь снова."
+msgstr "Disconnection has not been confirmed yet. Wait for the network to recover before reconnecting."
+
+msgid "TunGo завершает работу. Откройте приложение снова, чтобы повторить действие."
+msgstr "TunGo is shutting down. Reopen the app to try again."
+
+msgid "Текущая служба не поддерживает это действие. Обновите TunGo или переустановите приложение."
+msgstr "The current VPN service does not support this action. Update or reinstall TunGo."
+
+msgid "Проверьте настройки профиля или импортируйте его заново."
+msgstr "Check the profile settings or import the profile again."
+
+msgid "Проверьте интернет и попробуйте подключиться снова. Если не получится, сохраните журнал."
+msgstr "Check your internet connection and try again. If it still fails, save the logs."
+
+msgid "Проверьте интернет и адрес сервера в профиле. Затем попробуйте ещё раз."
+msgstr "Check your internet connection and the server address in the profile. Then try again."
+
+msgid "Такой профиль уже есть. Выберите его в списке или измените данные нового профиля."
+msgstr "This profile already exists. Select it from the list or change the new profile."
+
+msgid "TunGo не получил доступ к своей VPN-службе. Перезапустите приложение и попробуйте снова."
+msgstr "TunGo could not access its VPN service. Restart the app and try again."
+
+msgid "Дождитесь восстановления интернета без VPN, затем откройте TunGo заново."
+msgstr "Wait for internet access without the VPN, then reopen TunGo."
+
+msgid "Не удалось открыть историю. Обновите экран и попробуйте ещё раз."
+msgstr "Could not open connection history. Refresh the screen and try again."
+
+msgid "Не удалось открыть историю подключений. Обновите экран и попробуйте ещё раз."
+msgstr "Could not open connection history. Refresh the screen and try again."
+
+msgid "Файл профиля больше 1 МиБ. Выберите исходный файл конфигурации TunGo."
+msgstr "The profile is larger than 1 MiB. Choose the original TunGo configuration file."
+
+msgid "Установите TunGo заново из полного дистрибутива для вашей системы."
+msgstr "Reinstall TunGo using the full installer for your system."
+
+msgid "Не удалось выполнить действие. Попробуйте снова. Если ошибка повторится, сохраните журнал."
+msgstr "Could not complete the action. Try again. If the error repeats, save the logs."
+
+msgid "Проверьте DNS в профиле: укажите IP-адрес DNS-сервера без имени интерфейса."
+msgstr "Check DNS in the profile: use the DNS server's IP address without an interface name."
+
+msgid "Ключи профиля не образуют пару. Импортируйте исходный профиль или попросите администратора выдать новый."
+msgstr "The profile keys do not match. Import the original profile or ask your administrator for a new one."
+
+msgid "Не удалось прочитать профиль TunGo. Выберите исходный файл конфигурации или попросите выдать новый."
+msgstr "Could not read the TunGo profile. Choose the original configuration file or ask for a new one."
+
+msgid "Не удалось связаться с VPN-процессом. Перезапустите TunGo и попробуйте ещё раз."
+msgstr "Could not reach the VPN process. Restart TunGo and try again."
+
+msgid "Не удалось записать событие в журнал. Перезапустите TunGo, если ошибка повторяется."
+msgstr "Could not record the log entry. Restart TunGo if it happens again."
+
+msgid "Не удалось выгрузить журнал. Попробуйте выбрать другой период и сохранить ещё раз."
+msgstr "Could not export the logs. Choose a different period and try saving again."
+
+msgid "Не удалось прочитать журнал с этими фильтрами. Сбросьте фильтры и повторите попытку."
+msgstr "Could not read logs with these filters. Reset the filters and try again."
+
+msgid "Часть событий не сохранилась. Проверьте свободное место и перезапустите TunGo."
+msgstr "Some log entries were not saved. Check free disk space and restart TunGo."
+
+msgid "Служба не смогла прочитать запрос. Перезапустите TunGo и попробуйте снова."
+msgstr "The service could not read the request. Restart TunGo and try again."
+
+msgid "Не удалось получить доступ к VPN. Закройте другие окна TunGo и попробуйте снова."
+msgstr "Could not access the VPN. Close other TunGo windows and try again."
+
+msgid "Введите название профиля до 80 символов без переносов строки и управляющих знаков."
+msgstr "Enter a profile name up to 80 characters, without line breaks or control characters."
+
+msgid "Нажмите «Подключить» ещё раз и разрешите VPN в окне Android. Если запроса нет, проверьте, не включён ли другой VPN."
+msgstr "Tap Connect again and allow the VPN in the Android dialog. If there is no prompt, check whether another VPN is active."
+
+msgid "Профиль больше не найден. Выберите другой профиль или импортируйте его заново."
+msgstr "The profile is no longer available. Choose another profile or import it again."
+
+msgid "Правила уже изменились. Обновите экран маршрутизации и повторите выбор."
+msgstr "The rules have changed. Refresh the Routing screen and make your selection again."
+
+msgid "Подключите VPN заново, чтобы применить правила."
+msgstr "Reconnect the VPN to apply the rules."
+
+msgid "Проверьте список приложений и повторите сохранение правил."
+msgstr "Check the list of apps and try saving the rules again."
+
+msgid "Не удалось перенести правила маршрутизации. Сбросьте правила на этом экране. Профили сохранятся."
+msgstr "Could not migrate the routing rules. Reset the rules on this screen. Your profiles will be kept."
+
+msgid "Не удалось сохранить новые правила. Перезапустите TunGo. Если ошибка повторится, сохраните журнал."
+msgstr "Could not save the new routing rules. Restart TunGo. If the error repeats, save the logs."
+
+msgid "Не удалось прочитать правила маршрутизации. Если перезапуск не помог, сбросьте правила на этом экране."
+msgstr "Could not read the routing rules. If restarting TunGo does not help, reset the rules on this screen."
+
+msgid "Выбор приложений для обхода VPN доступен только на Android."
+msgstr "Per-app VPN bypass is available only on Android."
+
+msgid "Настройки уже изменились. Обновите экран и повторите выбор."
+msgstr "The settings have changed. Refresh the screen and make your selection again."
+
+msgid "Не удалось применить настройки. Откройте экран настроек заново и повторите выбор."
+msgstr "Could not apply the settings. Reopen Settings and make your selection again."
+
+msgid "Не удалось прочитать или сохранить данные TunGo. Проверьте свободное место и перезапустите приложение."
+msgstr "Could not read or save TunGo data. Check free disk space and restart the app."
+
+msgid "Не удалось прочитать сохранённые данные. Не удаляйте профили; сохраните журнал и обратитесь за помощью."
+msgstr "Could not read saved data. Keep your profiles, save the logs, and contact support."
+
+msgid "Реальный VPN отключён в тестовом профиле."
+msgstr "The real VPN is disabled in the test profile."
+
+msgid "Android не принял настройки сети в профиле. Проверьте их или импортируйте профиль заново."
+msgstr "Android rejected the profile's network settings. Check them or import the profile again."
+
+msgid "VPN не запустился. Если включён другой VPN, отключите его и попробуйте снова."
+msgstr "The VPN did not start. If another VPN is active, disconnect it and try again."
+
+msgid "TunGo с интерфейсом поддерживает профили WSS. Выберите профиль WSS."
+msgstr "The TunGo app supports WSS profiles. Select a WSS profile."
+
+msgid "Сначала отключите другой VPN или сеанс TunGo в терминале, затем повторите подключение."
+msgstr "Disconnect any other VPN or TunGo terminal session, then try connecting again."
+
+msgid "Попробуйте снова. Если ошибка повторится, сохраните журнал и передайте его вместе с кодом ошибки."
+msgstr "Try again. If the error repeats, save the logs and share them with the error code."

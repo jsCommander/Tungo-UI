@@ -74,12 +74,12 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 	if fd < 0 {
 		// Codes are shared with TunGoVpnService.openTun. JNI failure (-1)
 		// is not the same as a denied Android VPN permission (-2).
-		reason := models.NewError("tun_setup", "Android не смог создать VPN-туннель.")
+		reason := models.NewError("tun_setup", "Android VPN interface setup failed")
 		switch fd {
 		case -2:
-			reason = models.NewError("permission", "Разрешение Android на VPN отсутствует или отозвано. Подтвердите его и проверьте, не выбран ли другой VPN.")
+			reason = models.NewError("permission", "Android VPN permission missing or revoked")
 		case -3:
-			reason = models.NewError("tun_configuration", "Android отклонил сетевые настройки VPN-профиля.")
+			reason = models.NewError("tun_configuration", "Android rejected VPN interface configuration")
 		}
 		return nil, errors.Join(vpn.ErrTunSetupFailed, reason)
 	}

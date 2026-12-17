@@ -141,7 +141,7 @@ func _run() -> void:
 			tests.check(is_equal_approx(profile_edges.position.x, workspace.position.x + 16.0) and is_equal_approx(profile_edges.end.x, workspace.end.x - 16.0), "Desktop Home keeps 16-pixel insets on both sides")
 			var frog_area: Rect2 = home.scope.get_global_rect()
 			var status_area: Rect2 = home.status_block.get_global_rect()
-			tests.check(is_equal_approx(home.power.size.x, 200.0) and absf(home.power.get_global_rect().get_center().x - frog_area.get_center().x) <= 1.0, "The compact button is centered under the frog")
+			tests.check(absf(home.power.get_global_rect().get_center().x - frog_area.get_center().x) <= 1.0, "The connection button stays centered under the frog")
 			tests.check(status_area.position.x >= workspace.position.x and status_area.position.y >= home.power.get_global_rect().end.y, "Desktop statistics appear below the connection controls in the workspace")
 			tests.check(not home.logs_cell.is_visible_in_tree(), "Desktop Home does not show recent logs")
 			tests.check(story.fits(home.rx) and story.fits(home.tx), "Desktop keeps both traffic rates visible")
@@ -177,7 +177,7 @@ func _run() -> void:
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTING
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.scope.mascot.size.is_equal_approx(area.size) and (story.shell.home.scope.mascot.global_position - story.shell.home.visual_cell.global_position).is_equal_approx(anchor) and story.shell.home.power.size.is_equal_approx(action.size), "Waking the frog preserves its size and its place within the connection panel")
+			tests.check(story.shell.home.scope.mascot.size.is_equal_approx(area.size) and (story.shell.home.scope.mascot.global_position - story.shell.home.visual_cell.global_position).is_equal_approx(anchor), "Waking the frog preserves its size and its place within the connection panel")
 			await story.capture("frog-connecting")
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.shell.present(story.view)
@@ -223,17 +223,25 @@ func _run() -> void:
 			await story.capture("resumed-existing-session")
 		)
 
-		await tests.it("shows loading instead of the connection button before the first service response", func() -> void:
+		await tests.it("shows startup progress and disables Connect until the service responds", func() -> void:
 			await story.open(Vector2i(390, 844), 0, true)
-			tests.check(story.shell.home.connection_status.text == "Связь с VPN-службой…" and not story.shell.alert.visible, "Home displays loading instead of a previous connection status")
-			tests.check(story.shell.home.power.disabled and story.shell.home.profile.disabled and story.shell.home.power.text == "Загрузка…", "The controls stay disabled until a backend response")
+			var home: KitHome = story.shell.home
+			tests.check(home.hero_status.text == "Читаем настройки…" and home.hero_status.get_visible_line_count() == 1 and home.startup_spinner.is_visible_in_tree() and not story.shell.alert.visible, "Home explains that settings are loading and shows progress")
+			tests.check(home.startup_spinner.get_global_rect().end.x <= home.hero_status.global_position.x and absf(home.startup_spinner.get_global_rect().get_center().y - home.hero_status.get_global_rect().get_center().y) <= 1.0, "The spinner sits to the left of the status on the same line")
+			tests.check(home.power.disabled and home.profile.disabled and home.power.text == "Подключить", "Connect stays visible but disabled until the backend responds")
+			await story.click(home.power)
+			tests.check(story.connections == 0, "Tapping disabled Connect does not start the VPN")
+			await story.click(home.scope.mascot)
+			tests.check(home.scope.mascot.expression == &"sleep" and story.pets == 0, "The frog stays asleep while settings load")
+			var connect_width: float = home.power.size.x
 			await story.capture("waiting-for-service")
 			var confirmed: VpnView = VpnView.new()
 			confirmed.received = true
 			confirmed.synchronized = true
 			VpnControl.set_fixture_view(confirmed)
 			await story.frames()
-			tests.check(story.shell.home.power.visible and story.shell.home.power.text == "Добавить профиль" and not story.shell.home.power.disabled, "The first confirmed status replaces loading with the profile action")
+			tests.check(home.power.visible and home.power.text == "Добавить профиль" and not home.power.disabled and home.power.size.x > connect_width, "The available profile action fits its longer text")
+			tests.check(not home.startup_spinner.is_visible_in_tree(), "The startup spinner disappears after the first response")
 		)
 
 		await tests.it("warns about the service only after a failed state check and clears the warning on recovery", func() -> void:
@@ -249,29 +257,39 @@ func _run() -> void:
 			story.shell.present(story.view)
 			await story.frames()
 			tests.check(story.shell.alert.is_visible_in_tree() and story.shell.alert.message_label.accessibility_name.begins_with("Предупреждение:") and story.shell.alert.message_label.text == story.view.sync_message, "A failed backend probe produces an actual service warning")
+			tests.check(story.shell.home.hero_status.text == "111_control_unavailable" and not story.shell.alert.code_label.visible, "The local service warning shows its own code near Connect")
 			tests.check(story.shell.home.connection_status.text == "Последний статус: Подключено" and story.shell.home.power.disabled, "A confirmed link failure retains the old VPN state rather than inventing a disconnect")
 			await story.capture("resume-service-failed")
 			story.view.synchronized = true
 			story.view.sync_message = ""
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.connection_status.text == "Подключено" and not story.shell.alert.visible and not story.shell.home.power.disabled, "A fresh confirmed snapshot clears the service warning and re-enables actions")
+			tests.check(story.shell.home.hero_status.text == "Подключено" and not story.shell.alert.visible and not story.shell.home.power.disabled, "A fresh confirmed snapshot clears the service warning and re-enables actions")
 			await story.capture("resume-service-recovered")
 		)
 
 		await tests.it("retries a connection after reading its failure reason", func() -> void:
 			await story.open()
 			story.view.snapshot.state = Constants.ConnectionState.ERROR
-			story.view.snapshot.last_error = VpnError.from_wire({"code": "fixture", "message": "Сервер недоступен. Попробуйте ещё раз."})
+			var guidance: String = "Проверьте интернет и адрес сервера в профиле. Затем попробуйте ещё раз."
+			story.view.snapshot.last_error = VpnError.from_wire({"code": 501})
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.power.text == "Подключить" and story.shell.alert.message_label.text == "Сервер недоступен. Попробуйте ещё раз.", "A failure explains the reason and permits retry")
+			tests.check(story.shell.home.hero_status.text == "501_connection_timeout" and story.shell.home.power.text == "Подключить", "A connection timeout shows its number and name above Connect")
+			tests.check(story.shell.alert.message_label.text == guidance and not story.shell.alert.code_label.visible, "The toast only shows what to check before retrying")
 			tests.check(story.shell.home.connection_status.get_theme_color("font_color") == story.shell.home.get_theme_color("log_error", "AppDarkJournal"), "The connection failure status is red")
 			await story.until(func() -> bool:
 				var toast: Rect2 = story.shell.alert.get_global_rect()
 				return story.fits(story.shell.alert) and absf(toast.end.y - (story.shell.home.statistics_bounds().position.y - 12.0)) <= 1.0,
 				"The error toast settles above mobile statistics")
 			await story.capture("connection-error")
+			SD.set_language("en")
+			await story.frames()
+			tests.check(story.shell.alert.message_label.text == "Check your internet connection and the server address in the profile. Then try again.", "English renders the same backend error using frontend guidance")
+			tests.check(story.shell.home.hero_status.text == "501_connection_timeout", "Switching languages keeps the error number and name unchanged")
+			await story.capture("connection-error-en")
+			SD.set_language("ru")
+			await story.frames()
 			story.resize(Vector2i(1040, 700))
 			await story.frames()
 			await story.until(func() -> bool:
@@ -282,9 +300,9 @@ func _run() -> void:
 			tests.check(story.shell.alert.message_label.accessibility_name.begins_with("Ошибка:"), "The toast identifies the failure as an error")
 			await story.capture("connection-error-desktop")
 			await story.click(story.shell.alert.dismiss)
-			tests.check(not story.shell.alert.visible, "The close button dismisses the error without changing the connection")
+			tests.check(not story.shell.alert.visible and story.shell.home.hero_status.text == "501_connection_timeout", "Dismissing the toast leaves the error status near Connect")
 			await story.click(story.shell.home.power)
-			tests.check(story.connections == 1 and story.shell.home.connection_status.text == "Ошибка", "Retry sends a new request without claiming success")
+			tests.check(story.connections == 1 and story.shell.home.connection_status.text == "501_connection_timeout", "Retry sends a request without claiming success or clearing the last confirmed failure")
 		)
 
 		await tests.it("pets the frog without connecting and requests connection by click or Enter without claiming success", func() -> void:
@@ -321,10 +339,10 @@ func _run() -> void:
 			await story.frames()
 			await story.capture("frog-chill-animation")
 			story.view.snapshot.state = Constants.ConnectionState.ERROR
-			story.view.snapshot.last_error = VpnError.from_wire({"code": "fixture", "message": "Сервер недоступен."})
+			story.view.snapshot.last_error = VpnError.from_wire({"code": 502})
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(mascot.mood_effects.is_visible_in_tree() and story.shell.alert.message_label.text == "Сервер недоступен.", "Only a confirmed failure enables the anger animation alongside the actual error")
+			tests.check(mascot.mood_effects.is_visible_in_tree() and story.shell.home.hero_status.text == "502_connection", "Only a confirmed failure enables the anger animation alongside the actual error")
 			tests.check(not mascot.mood_effects.first.visible and not mascot.mood_effects.second.visible, "The frog builds pressure silently, without early swear symbols")
 			var normal_scale: float = minf(mascot.size.x / 512.0, mascot.size.y / 416.0)
 			await story.until(func() -> bool: return mascot.mood_effects.first.visible and mascot.mood_effects.first.modulate.a > 0.1, "The frog releases swear symbols at maximum pressure", 5.0)

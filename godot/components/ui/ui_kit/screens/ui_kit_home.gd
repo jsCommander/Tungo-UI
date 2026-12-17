@@ -3,7 +3,6 @@ class_name KitHome extends VBoxContainer
 # --- Constants ---
 
 const ERROR_TEXT: Color = Color("ff9c99")
-const HERO_POWER_WIDTH: float = 200.0
 const TRAFFIC_COLUMN_MIN_WIDTH: float = 200.0
 const CONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plug.svg")
 const DISCONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/unplug.svg")
@@ -34,6 +33,7 @@ signal statistics_layout_changed
 @onready var check_connection: Button = %CheckConnection
 @onready var power: Button = %Power
 @onready var connection_spinner: Control = %ConnectionSpinner
+@onready var startup_spinner: Control = %StartupSpinner
 @onready var scope: KitScope = %Scope
 @onready var grid: VBoxContainer = %Grid
 @onready var upper: BoxContainer = %Upper
@@ -41,6 +41,8 @@ signal statistics_layout_changed
 @onready var status_cell: PanelContainer = %StatusCell
 @onready var logs_cell: PanelContainer = %LogsCell
 @onready var display: VBoxContainer = %Display
+@onready var actions: VBoxContainer = %Actions
+@onready var hero_status_group: HBoxContainer = %Status
 @onready var hero_status: Label = %HeroStatus
 @onready var status_block: VBoxContainer = %StatusBlock
 @onready var readout: PanelContainer = %Readout
@@ -77,7 +79,9 @@ func _ready() -> void:
 		home_header.show()
 		home_version.text = Constants.VERSION
 		add_profile.reparent(header_actions, false)
-		hero_status.show()
+		hero_status_group.show()
+		hero_status_group.resized.connect(_size_startup_label)
+		hero_status.theme_changed.connect(_size_startup_label)
 		status_cell.item_rect_changed.connect(statistics_layout_changed.emit)
 		for panel: PanelContainer in [visual_cell, status_cell, readout]:
 			panel.theme_type_variation = &"KitBarePanel"
@@ -99,6 +103,7 @@ func apply_density(density: Constants.UiDensity) -> void:
 	KitControlSize.present_icon_action(check_connection, compact)
 	KitControlSize.present_icon_action(add_profile, compact)
 	display.add_theme_constant_override("separation", 3 if compact else 6)
+	actions.add_theme_constant_override("separation", 9 if compact else 12)
 	scope.custom_minimum_size = Vector2(0.0, 92.0 if compact else 108.0)
 
 
@@ -121,20 +126,21 @@ func set_tracking(enabled: bool) -> void:
 	scope.mascot.tracking_enabled = enabled
 
 
-func present(view: VpnView) -> void:
+func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE) -> void:
 	var snapshot: ConnectionSnapshot = view.snapshot
 	var connected: bool = view.synchronized and snapshot.state == Constants.ConnectionState.CONNECTED
 	var has_profiles: bool = not view.profiles.is_empty()
 	var failed: bool = snapshot.state == Constants.ConnectionState.ERROR or not view.sync_message.is_empty()
 	var loading: bool = not view.received and not failed
+	startup_spinner.visible = classic_panel and loading
 	var state: Constants.ConnectionState = snapshot.state
 	if failed and not view.received:
 		state = Constants.ConnectionState.ERROR
 	scope.present(state, loading)
 	if not classic_panel:
 		scope.present_traffic(snapshot.stats if connected else null)
-	connection_status.text = "Ошибка" if snapshot.state == Constants.ConnectionState.ERROR else VpnPresentation.status(view)
-	connection_status.tooltip_text = view.sync_message if not view.sync_message.is_empty() else (snapshot.last_error.message if snapshot.last_error != null else "")
+	connection_status.text = VpnPresentation.status(view)
+	connection_status.tooltip_text = view.sync_message if not view.sync_message.is_empty() else (VpnPresentation.error_message(snapshot.last_error.code) if snapshot.last_error != null else "")
 	if failed:
 		connection_status.add_theme_color_override("font_color", _error_color())
 	else:
@@ -145,26 +151,30 @@ func present(view: VpnView) -> void:
 	var connecting: bool = view.synchronized and state in [Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING]
 	power.disabled = not view.synchronized or snapshot.state == Constants.ConnectionState.DISCONNECTING
 	var disconnect: bool = state in [Constants.ConnectionState.CONNECTED, Constants.ConnectionState.DISCONNECTING]
-	if classic_panel:
+	if classic_panel and loading:
+		power.theme_type_variation = &"KitUnavailableAction"
+		power.icon = CONNECT_ICON
+	elif classic_panel:
 		_present_power_style(has_profiles, connecting, disconnect)
 	else:
 		power.theme_type_variation = &"KitDisconnect" if disconnect else &"KitConnect"
 		power.set_pressed_no_signal(connecting or state == Constants.ConnectionState.CONNECTED)
-	power.text = VpnPresentation.action_text(snapshot, has_profiles) if not loading else "Загрузка…"
-	power.tooltip_text = "Отменить подключение" if connecting else ""
+	power.text = "Подключить" if loading else VpnPresentation.action_text(snapshot, has_profiles)
+	power.tooltip_text = "Отменить подключение" if connecting else ("Станет доступно после загрузки настроек" if loading else "")
 	if connecting:
 		power.text = "Подключение…"
 	power.accessibility_name = "Подключение… Нажмите, чтобы отменить" if connecting else power.text
 	connection_spinner.visible = connecting
-	rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes_per_second) + "/с" if connected else "—"
-	tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes_per_second) + "/с" if connected else "—"
+	rx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.rx_bytes_per_second) if connected else "—"
+	tx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.tx_bytes_per_second) if connected else "—"
 	var session_running: bool = connected or (view.synchronized and state == Constants.ConnectionState.RECONNECTING)
 	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if session_running else "—"
 	session_rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes) if connected else "—"
 	session_tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes) if connected else "—"
 	session_interruptions.text = str(snapshot.stats.interruptions) if session_running and snapshot.stats.interruptions >= 0 else "—"
 	if classic_panel:
-		_present_hero_status(state, failed)
+		var error_code: int = command_error_code if command_error_code != Constants.ErrorCode.NONE else VpnPresentation.connection_error_code(view)
+		_present_hero_status(state, loading, error_code)
 
 
 func present_recent_log(lines: Array[String]) -> void:
@@ -246,7 +256,6 @@ func _configure_home() -> void:
 	display.alignment = BoxContainer.ALIGNMENT_CENTER
 	status_block.size_flags_horizontal = Control.SIZE_FILL
 	power.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	power.custom_minimum_size.x = HERO_POWER_WIDTH
 	power.toggle_mode = false
 	power.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_theme_constant_override("separation", 6)
@@ -267,7 +276,7 @@ func _update_session_summary() -> void:
 
 func _present_power_style(has_profiles: bool, connecting: bool, disconnect: bool) -> void:
 	if connecting:
-		power.theme_type_variation = &"KitWarningAction"
+		power.theme_type_variation = &"KitPendingConnectAction"
 		power.icon = CANCEL_ICON
 	elif disconnect:
 		power.theme_type_variation = &"KitErrorAction"
@@ -280,17 +289,35 @@ func _present_power_style(has_profiles: bool, connecting: bool, disconnect: bool
 		power.icon = ADD_ICON
 
 
-func _present_hero_status(state: Constants.ConnectionState, failed: bool) -> void:
-	hero_status.text = connection_status.text
-	hero_status.tooltip_text = connection_status.tooltip_text if failed else ""
+func _present_hero_status(state: Constants.ConnectionState, loading: bool, error_code: int) -> void:
+	var failed: bool = error_code != Constants.ErrorCode.NONE
+	hero_status.text = VpnPresentation.error_identifier(error_code) if failed else connection_status.text
+	hero_status.tooltip_text = connection_status.text if failed and hero_status.text != connection_status.text else ""
+	hero_status.size_flags_horizontal = Control.SIZE_FILL if loading else Control.SIZE_EXPAND_FILL
+	var wrap: bool = loading or failed
+	hero_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	hero_status.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if wrap else TextServer.OVERRUN_TRIM_ELLIPSIS
+	_size_startup_label()
 	if failed:
 		hero_status.add_theme_color_override("font_color", get_theme_color("log_error", "App"))
 	elif state == Constants.ConnectionState.CONNECTED:
 		hero_status.add_theme_color_override("font_color", get_theme_color("log_core", "App"))
-	elif state in [Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING, Constants.ConnectionState.DISCONNECTING]:
+	elif loading or state in [Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING, Constants.ConnectionState.DISCONNECTING]:
 		hero_status.add_theme_color_override("font_color", get_theme_color("log_warn", "App"))
 	else:
 		hero_status.remove_theme_color_override("font_color")
+
+
+func _size_startup_label() -> void:
+	if not startup_spinner.visible:
+		hero_status.custom_minimum_size.x = 0.0
+		return
+	var font: Font = hero_status.get_theme_font("font")
+	var font_size: int = hero_status.get_theme_font_size("font_size")
+	var text_width: float = font.get_string_size(hero_status.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var available: float = hero_status_group.size.x - startup_spinner.get_combined_minimum_size().x
+	available -= hero_status_group.get_theme_constant("separation")
+	hero_status.custom_minimum_size.x = clampf(available, 0.0, ceilf(text_width))
 
 
 func _size_readout(compact: bool) -> void:

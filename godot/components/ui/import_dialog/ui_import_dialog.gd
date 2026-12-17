@@ -77,7 +77,7 @@ func _on_file_selected(path: String) -> void:
 	SB.profile_file_requested.emit(path, name_field.text)
 
 
-func _on_operation_finished(message: String) -> void:
+func _on_operation_finished(message: String, _error_code: int, _connection_command: bool) -> void:
 	if _pending and _profile == null:
 		_show_result(message)
 

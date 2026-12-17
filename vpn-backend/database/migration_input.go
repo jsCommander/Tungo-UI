@@ -21,7 +21,7 @@ func (d *Database) ReadMigrationInput(name string, limit int64) ([]byte, error) 
 		return nil, nil
 	}
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, models.NewError("storage", "Небезопасный каталог прежних профилей. Исходные данные не изменены.")
+		return nil, models.NewError("storage", "unsafe legacy profile directory; original data unchanged")
 	}
 	path := filepath.Join(directory, name)
 	info, err = os.Lstat(path)
@@ -29,7 +29,7 @@ func (d *Database) ReadMigrationInput(name string, limit int64) ([]byte, error) 
 		return nil, nil
 	}
 	if err != nil || !info.Mode().IsRegular() || !privateProfileFile(info) || info.Size() > limit {
-		return nil, models.NewError("storage", "Небезопасный или слишком большой файл прежнего хранилища. Исходный файл не изменён.")
+		return nil, models.NewError("storage", "unsafe or oversized legacy storage file; original file unchanged")
 	}
 	file, err := os.Open(path)
 	if err != nil {

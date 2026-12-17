@@ -125,7 +125,7 @@ func _run() -> void:
 			tests.check(story.shell.page_scroll.get_global_rect().is_equal_approx(idle_content), "Dismissing the toast leaves the page unchanged")
 			story.view.synchronized = true
 			story.view.snapshot.state = Constants.ConnectionState.ERROR
-			story.view.snapshot.last_error = VpnError.from_wire({"code": "fixture", "message": "Не удалось подключиться. Проверьте сеть и повторите попытку."})
+			story.view.snapshot.last_error = VpnError.from_wire({"code": 502})
 			story.shell.present(story.view)
 			await story.frames()
 			tests.check(story.fits(story.shell.alert) and story.shell.alert.message_label.accessibility_name.begins_with("Ошибка:") and not story.shell.home.power.button_pressed, "A new connection error remains visible and dismissible")

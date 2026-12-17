@@ -86,7 +86,7 @@ func CaptureCoreLogs(ctx context.Context) func() {
 			gate.Unlock()
 			finished.Wait()
 			if count := dropped.Load(); count != 0 {
-				entry := NewEntry("warn", fmt.Sprintf("Пропущено сообщений ядра из-за ограничения частоты или очереди: %d", count))
+				entry := NewEntry("warn", fmt.Sprintf("Dropped %d core log entries due to rate or queue limits", count))
 				entry.Component = "LOGGER"
 				ForwardSessionLog(ctx, entry)
 			}

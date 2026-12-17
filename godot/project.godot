@@ -52,6 +52,11 @@ enabled=PackedStringArray("res://addons/tungo/plugin.cfg")
 
 common/default_scroll_deadzone=12
 
+[internationalization]
+
+locale/fallback="ru"
+locale/translations=PackedStringArray("res://i18n/ui.en.po")
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

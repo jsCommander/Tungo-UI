@@ -35,8 +35,10 @@ const JOURNAL_INLINE_FILTER_WIDTH: float = 900.0
 @onready var toast_overlay: Control = %ToastOverlay
 @onready var scale_field: KitSelectField = %ScaleField
 @onready var theme_field: KitSelectField = %ThemeField
+@onready var language_field: KitSelectField = %LanguageField
 @onready var scale_picker: OptionButton = scale_field.select
 @onready var theme_picker: OptionButton = theme_field.select
+@onready var language_picker: OptionButton = language_field.select
 @onready var profile_rows: VBoxContainer = %ProfileRows
 @onready var profiles_empty: Label = %ProfilesEmpty
 @onready var log_search: LineEdit = %LogSearch
@@ -77,6 +79,9 @@ var _export_content: String = ""
 var _exporting: bool = false
 var _export_to_clipboard: bool = false
 var _status_message: String = ""
+var _status_error_code: int
+var _status_toast_code: int
+var _connection_command_error: int
 var _toast_animation: Tween
 var _journal_entries: Array[JournalEntry] = []
 var _journal_unsaved: Array[JournalEntry] = []
@@ -154,6 +159,10 @@ func _ready() -> void:
 	theme_picker.add_item("Светлая", Constants.ThemeMode.LIGHT)
 	theme_picker.add_item("Тёмная", Constants.ThemeMode.DARK)
 	theme_picker.item_selected.connect(_on_theme_selected)
+	language_picker.add_item("Русский")
+	language_picker.add_item("English")
+	language_picker.select(SD.LANGUAGES.find(SD.language))
+	language_picker.item_selected.connect(_on_language_selected)
 	log_filters.changed.connect(_on_log_filter)
 	log_filters_button.pressed.connect(_on_log_filters_requested)
 	log_search.text_changed.connect(_on_log_filter.unbind(1))
@@ -166,12 +175,12 @@ func _ready() -> void:
 	log_clear.pressed.connect(_on_log_clear)
 	export_dialog.file_selected.connect(_on_logs_file_selected)
 	export_dialog.canceled.connect(_on_logs_export_canceled)
-	about_version.text = "Версия " + Constants.VERSION
+	about_version.text = tr("Версия %s") % Constants.VERSION
 	for node: Node in find_children("*", "BaseButton", true, false):
 		_connect_button_sfx(node as BaseButton)
 	get_tree().node_added.connect(_on_button_added)
 	SB.vpn_state_changed.connect(present)
-	SB.operation_finished.connect(show_notice)
+	SB.operation_finished.connect(_on_operation_finished)
 	SB.app_notice_requested.connect(show_notice)
 	SB.journal_local_entries_changed.connect(_on_journal_local_entries_changed)
 	SB.journal_save_finished.connect(finish_journal_save)
@@ -181,6 +190,7 @@ func _ready() -> void:
 	SB.app_catalog_changed.connect(_on_app_catalog_changed)
 	SB.routing_saved.connect(routing_page.finish_save)
 	SD.appearance_changed.connect(apply_appearance)
+	SD.language_changed.connect(_on_language_changed)
 	apply_appearance()
 	present(VpnControl.view)
 	_on_journal_local_entries_changed()
@@ -198,6 +208,13 @@ func _on_go_back_requested() -> void:
 		show_page(Constants.Page.SETTINGS)
 	else:
 		show_page(Constants.Page.HOME)
+
+
+func _on_operation_finished(message: String, error_code: int, connection_command: bool) -> void:
+	if connection_command:
+		_connection_command_error = error_code
+		home.present(_view, _connection_command_error)
+	show_notice(message, Constants.AlertKind.ERROR, Constants.ErrorCode.NONE if connection_command else error_code)
 
 
 func _on_notice_presented(active: bool) -> void:
@@ -282,7 +299,7 @@ func _on_scroll_reset_requested() -> void:
 
 
 func _on_import_requested() -> void:
-	SB.journal_ui_event.emit("PROFILES", "Открыта форма импорта")
+	SB.journal_ui_event.emit("profile_import_opened", "PROFILES", "Profile import opened")
 	set_modal_active(true)
 	await dialog_manager.open_dialog(IMPORT_DIALOG, {})
 	set_modal_active(false)
@@ -301,7 +318,7 @@ func _on_connection_check_requested() -> void:
 
 
 func _on_power_pressed() -> void:
-	home.present(_view)
+	home.present(_view, _connection_command_error)
 	if _view.snapshot.is_active():
 		SB.disconnection_requested.emit()
 	elif _view.profiles.is_empty():
@@ -345,6 +362,19 @@ func _on_scale_selected(index: int) -> void:
 
 func _on_theme_selected(index: int) -> void:
 	SD.set_theme_mode(theme_picker.get_item_id(index) as Constants.ThemeMode)
+
+
+func _on_language_selected(index: int) -> void:
+	SD.set_language(SD.LANGUAGES[index])
+
+
+func _on_language_changed() -> void:
+	language_picker.select(SD.LANGUAGES.find(SD.language))
+	about_version.text = tr("Версия %s") % Constants.VERSION
+	_present_navigation()
+	_log_signature = ""
+	_render_logs()
+	present(_view)
 
 
 func _on_log_filters_requested() -> void:
@@ -433,7 +463,7 @@ func apply_appearance() -> void:
 		dialog_manager.dialog_root.theme = next_theme
 	scale_picker.select(Constants.UI_SCALES.find(SD.ui_scale))
 	theme_picker.select(theme_picker.get_item_index(SD.theme_mode))
-	home.present(_view)
+	home.present(_view, _connection_command_error)
 	var display_scale: float = SD.ui_scale * VpnControl.display_scale()
 	get_window().content_scale_factor = display_scale
 	get_window().min_size = Vector2i(Vector2(320, 480) * display_scale)
@@ -444,7 +474,8 @@ func apply_appearance() -> void:
 
 func show_page(page: Constants.Page) -> void:
 	if pages.current_tab != page:
-		SB.journal_ui_event.emit("NAVIGATION", "Открыт раздел: " + Constants.PAGE_NAMES[page])
+		var page_name: String = Constants.Page.keys()[page]
+		SB.journal_ui_event.emit("page_" + page_name.to_lower(), "NAVIGATION", "Opened " + page_name.capitalize())
 		page_scroll.scroll_vertical = 0
 	pages.current_tab = page
 	_present_navigation()
@@ -463,8 +494,8 @@ func set_modal_active(active: bool) -> void:
 	home.set_tracking(pages.current_tab == Constants.Page.HOME and not active)
 
 
-func show_notice(message: String, kind: Constants.AlertKind = Constants.AlertKind.ERROR) -> void:
-	alert.present(message, kind)
+func show_notice(message: String, kind: Constants.AlertKind = Constants.AlertKind.ERROR, error_code: int = Constants.ErrorCode.NONE) -> void:
+	alert.present(message, kind, true, error_code)
 
 
 func finish_journal_save(message: String, kind: Constants.AlertKind = Constants.AlertKind.ERROR) -> void:
@@ -504,30 +535,39 @@ func present(next: VpnView) -> void:
 		_journal_unsaved.clear()
 		_collect_logs()
 		_render_logs()
+	if not next.synchronized or not _view.synchronized or next.instance_id != _view.instance_id \
+			or next.snapshot.state != _view.snapshot.state or next.snapshot.session_id != _view.snapshot.session_id:
+		_connection_command_error = Constants.ErrorCode.NONE
 	_view = next
 	_update_export_button()
 	var status_message: String = ""
+	var status_error_code: int = VpnPresentation.connection_error_code(next)
+	var toast_code: int = Constants.ErrorCode.NONE
 	var kind: Constants.AlertKind = Constants.AlertKind.ERROR
 	var link_failed: bool = not next.synchronized and not next.sync_message.is_empty()
 	if link_failed:
 		status_message = next.sync_message
 		kind = Constants.AlertKind.WARNING
-	elif next.snapshot.state == Constants.ConnectionState.ERROR and next.snapshot.last_error != null:
-		status_message = next.snapshot.last_error.message
-	elif not next.journal_error.is_empty():
-		status_message = next.journal_error
+	elif next.snapshot.state == Constants.ConnectionState.ERROR:
+		status_message = VpnPresentation.error_message(status_error_code)
+	elif next.journal_error != null:
+		status_error_code = next.journal_error.code
+		toast_code = status_error_code
+		status_message = VpnPresentation.error_message(status_error_code)
 		kind = Constants.AlertKind.WARNING
-	if status_message != _status_message:
+	if status_message != _status_message or status_error_code != _status_error_code:
 		if not status_message.is_empty():
-			show_notice(status_message, kind)
-		elif alert.message_label.text == _status_message:
+			show_notice(status_message, kind, toast_code)
+		elif alert.message_label.text == _status_message and alert.error_code == _status_toast_code:
 			alert.clear()
 		_status_message = status_message
+		_status_error_code = status_error_code
+		_status_toast_code = toast_code
 	routing_page.present(next)
 	_refresh_profiles()
 	profiles_import.disabled = not next.synchronized
 	log_clear.disabled = not next.synchronized
-	home.present(next)
+	home.present(next, _connection_command_error)
 	_refresh_journal()
 
 

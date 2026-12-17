@@ -39,7 +39,7 @@ func configure(app: RoutingApp, chosen: bool, keep_in_vpn: bool, editable: bool,
 	package_id = app.package_id
 	app_name.text = app.name
 	tooltip_text = app.package_id
-	bypass.accessibility_name = app.name + " — своё исключение из VPN"
+	bypass.accessibility_name = tr("%s — своё исключение из VPN") % app.name
 	app_icon.texture = app.icon
 	app_icon.visible = app.icon != null
 	note.text = explanation

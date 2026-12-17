@@ -93,7 +93,7 @@ func (j *Journal) Status() (revision, reset uint64, failure string) {
 
 func (j *Journal) failureMessage() string {
 	if j.failure != nil {
-		return "Не все события удалось сохранить в журнале. Проверьте доступ к данным приложения."
+		return "Some log entries could not be saved"
 	}
 	return ""
 }
@@ -138,7 +138,7 @@ var clientID = regexp.MustCompile(`^[a-zA-Z0-9._:-]{1,128}$`)
 
 func (j *Journal) RecordClientEvents(events []models.ClientEvent) error {
 	if len(events) > 32 {
-		return models.NewError("journal_event", "Слишком много событий интерфейса.")
+		return models.NewError("journal_event", "too many UI events in one batch")
 	}
 	for _, event := range events {
 		if err := j.RecordClientEvent(event); err != nil {
@@ -153,7 +153,7 @@ func (j *Journal) RecordClientEvents(events []models.ClientEvent) error {
 func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 	item, ok := clientEvents[event.Code]
 	if !ok || !clientID.MatchString(event.ID) {
-		return models.NewError("journal_event", "Неизвестное событие интерфейса.")
+		return models.NewError("journal_event", "unknown UI event or invalid event ID")
 	}
 	entry := NewEntry(item.level, item.message)
 	entry.ClientID, entry.Source, entry.Component = event.ID, item.source, item.component
@@ -168,28 +168,28 @@ func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 type clientEventText struct{ source, level, component, message string }
 
 var clientEvents = map[string]clientEventText{
-	"profile_import_opened":    {"UI", "info", "PROFILES", "Открыта форма импорта"},
-	"theme_system":             {"UI", "info", "APPEARANCE", "Выбрана тема: Системная"},
-	"theme_light":              {"UI", "info", "APPEARANCE", "Выбрана тема: Светлая"},
-	"theme_dark":               {"UI", "info", "APPEARANCE", "Выбрана тема: Тёмная"},
-	"app_opened":               {"UI", "info", "APP", "Интерфейс открыт"},
-	"app_resumed":              {"UI", "info", "APP", "Возврат в приложение. Запрошена сверка состояния со службой"},
-	"connect_requested":        {"UI", "info", "CONNECTION", "Пользователь запросил подключение"},
-	"disconnect_requested":     {"UI", "info", "CONNECTION", "Пользователь запросил отключение"},
-	"profile_file_requested":   {"UI", "info", "PROFILES", "Запрошен импорт профиля из файла"},
-	"profile_text_requested":   {"UI", "info", "PROFILES", "Запрошен импорт профиля из текста"},
-	"profile_delete_requested": {"UI", "info", "PROFILES", "Пользователь подтвердил удаление профиля"},
-	"control_ready":            {"UI", "info", "HTTP", "Состояние VPN получено через GET /state"},
-	"control_unavailable":      {"UI", "warn", "HTTP", "Не удалось получить состояние VPN через GET /state"},
-	"events_connected":         {"UI", "info", "WEBSOCKET", "Подписка на обновления VPN через WebSocket /events открыта"},
-	"events_unavailable":       {"UI", "warn", "WEBSOCKET", "WebSocket /events недоступен. Состояние VPN проверяется через GET /state"},
-	"command_failed":           {"UI", "warn", "COMMAND", "Команда интерфейса не выполнена или её результат неизвестен"},
-	"page_home":                {"UI", "info", "NAVIGATION", "Открыт раздел: Главная"},
-	"page_profiles":            {"UI", "info", "NAVIGATION", "Открыт раздел: Профили"},
-	"page_settings":            {"UI", "info", "NAVIGATION", "Открыт раздел: Настройки"},
-	"page_logs":                {"UI", "info", "NAVIGATION", "Открыт раздел: Логи"},
-	"page_about":               {"UI", "info", "NAVIGATION", "Открыт раздел: О программе"},
-	"page_appearance":          {"UI", "info", "NAVIGATION", "Открыт раздел: Внешний вид"},
-	"page_routing":             {"UI", "info", "NAVIGATION", "Открыт раздел: Маршрутизация"},
-	"page_sound":               {"UI", "info", "NAVIGATION", "Открыт раздел: Звук"},
+	"profile_import_opened":    {"UI", "info", "PROFILES", "Profile import opened"},
+	"theme_system":             {"UI", "info", "APPEARANCE", "System theme selected"},
+	"theme_light":              {"UI", "info", "APPEARANCE", "Light theme selected"},
+	"theme_dark":               {"UI", "info", "APPEARANCE", "Dark theme selected"},
+	"app_opened":               {"UI", "info", "APP", "Interface opened"},
+	"app_resumed":              {"UI", "info", "APP", "Interface resumed; VPN state refresh requested"},
+	"connect_requested":        {"UI", "info", "CONNECTION", "User requested a connection"},
+	"disconnect_requested":     {"UI", "info", "CONNECTION", "User requested disconnection"},
+	"profile_file_requested":   {"UI", "info", "PROFILES", "Profile import from file requested"},
+	"profile_text_requested":   {"UI", "info", "PROFILES", "Profile import from text requested"},
+	"profile_delete_requested": {"UI", "info", "PROFILES", "User confirmed profile deletion"},
+	"control_ready":            {"UI", "info", "HTTP", "VPN state received via GET /state"},
+	"control_unavailable":      {"UI", "warn", "HTTP", "Could not read VPN state via GET /state"},
+	"events_connected":         {"UI", "info", "WEBSOCKET", "VPN event subscription opened via WebSocket /events"},
+	"events_unavailable":       {"UI", "warn", "WEBSOCKET", "WebSocket /events unavailable; polling VPN state via GET /state"},
+	"command_failed":           {"UI", "warn", "COMMAND", "UI command failed or its outcome is unknown"},
+	"page_home":                {"UI", "info", "NAVIGATION", "Opened Home"},
+	"page_profiles":            {"UI", "info", "NAVIGATION", "Opened Profiles"},
+	"page_settings":            {"UI", "info", "NAVIGATION", "Opened Settings"},
+	"page_logs":                {"UI", "info", "NAVIGATION", "Opened Logs"},
+	"page_about":               {"UI", "info", "NAVIGATION", "Opened About"},
+	"page_appearance":          {"UI", "info", "NAVIGATION", "Opened Appearance"},
+	"page_routing":             {"UI", "info", "NAVIGATION", "Opened Routing"},
+	"page_sound":               {"UI", "info", "NAVIGATION", "Opened Sound"},
 }

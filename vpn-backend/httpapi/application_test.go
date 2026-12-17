@@ -94,7 +94,7 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 	}
 	requireFailure(t, app.Execute("set_settings", httpapi.Arguments{Settings: &next}), "settings_conflict")
 	result = app.Execute("get_sessions", httpapi.Arguments{})
-	history, ok := result.Value.([]models.VPNSessionRecord)
+	history, ok := result.Value.([]models.VPNSessionView)
 	if result.Status != "ok" || !ok || len(history) != 0 {
 		t.Fatal("test commands started a network session")
 	}

@@ -23,7 +23,7 @@ static func from_wire(data: Dictionary) -> ConnectionSnapshot:
 	result.tunnel_addresses.assign(data["tunnel_addresses"])
 	result.stats = ConnectionStats.from_wire(data["stats"])
 	if data["last_error"] != null:
-		result.last_error = VpnError.from_wire(data["last_error"])
+		result.last_error = VpnError.from_wire(data["last_error"], Constants.ErrorCode.CONNECTION_UNKNOWN)
 	if data.has("availability"):
 		result.availability = VpnAvailability.from_wire(data["availability"])
 	return result

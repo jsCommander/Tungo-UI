@@ -21,7 +21,7 @@ func (s *Server) serveRoute(routes *http.ServeMux, w http.ResponseWriter, r *htt
 		return
 	}
 	start := time.Now()
-	before := journal.NewEntry("debug", "Запрос принят: "+pattern)
+	before := journal.NewEntry("debug", "Request received: "+pattern)
 	before.Component = "HTTP"
 	before.RequestID = strconv.FormatUint(s.requestID.Add(1), 10)
 	response := &statusResponse{ResponseWriter: w, status: http.StatusOK}
@@ -30,8 +30,12 @@ func (s *Server) serveRoute(routes *http.ServeMux, w http.ResponseWriter, r *htt
 	if response.status >= 500 {
 		level = "error"
 	}
-	after := journal.NewEntry(level, fmt.Sprintf("Запрос завершён: %s · HTTP %d · %d мс",
-		pattern, response.status, time.Since(start).Milliseconds()))
+	message := fmt.Sprintf("Request completed: %s · HTTP %d · %d ms",
+		pattern, response.status, time.Since(start).Milliseconds())
+	if response.errorCode != "" {
+		message += " · code: " + response.errorCode
+	}
+	after := journal.NewEntry(level, message)
 	after.Component, after.RequestID = before.Component, before.RequestID
 	s.app.journal.RecordDiagnostics(before, after)
 	s.app.notify()
@@ -39,7 +43,8 @@ func (s *Server) serveRoute(routes *http.ServeMux, w http.ResponseWriter, r *htt
 
 type statusResponse struct {
 	http.ResponseWriter
-	status int
+	status    int
+	errorCode string
 }
 
 func (w *statusResponse) WriteHeader(status int) {

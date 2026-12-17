@@ -39,7 +39,7 @@ func _ready() -> void:
 	tray.action_requested.connect(_on_tray_action)
 	tray.availability_changed.connect(_on_tray_availability_changed)
 	_on_vpn_state_changed(VpnControl.view)
-	SB.journal_ui_event.emit("APP", "Интерфейс открыт")
+	SB.journal_ui_event.emit("app_opened", "APP", "Interface opened")
 
 
 func _exit_tree() -> void:
@@ -64,7 +64,7 @@ func _on_vpn_state_changed(view: VpnView) -> void:
 	_last_sync_message = view.sync_message
 
 
-func _on_operation_finished(message: String) -> void:
+func _on_operation_finished(message: String, _error_code: int, _connection_command: bool) -> void:
 	if _in_tray and not message.is_empty():
 		_show_window()
 
