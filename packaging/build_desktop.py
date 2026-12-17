@@ -24,6 +24,23 @@ def require_tool(executable: str, name: str) -> str:
     return os.path.abspath(resolved)
 
 
+def godot_templates(godot: str) -> Path:
+    version = subprocess.check_output([godot, "--version", "--", "--test-profile"], text=True).strip()
+    match = re.match(r"^(\d+\.\d+(?:\.\d+)?\.[^.]+)", version)
+    if not match:
+        raise RuntimeError(f"Cannot determine Godot template version from: {version}")
+    engine = Path(godot).resolve().parent
+    if any((engine / marker).exists() for marker in ("_sc_", "._sc_")):
+        data = engine / "editor_data"
+    elif platform.system() == "Darwin":
+        data = Path.home() / "Library/Application Support/Godot"
+    elif platform.system() == "Windows":
+        data = Path(os.environ.get("APPDATA", str(Path.home() / "AppData/Roaming"))) / "Godot"
+    else:
+        data = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "godot"
+    return data / "export_templates" / match[1]
+
+
 def run_godot(command: list[str], *, cwd: Path) -> None:
     result = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT)
@@ -37,9 +54,13 @@ def run_godot(command: list[str], *, cwd: Path) -> None:
         raise RuntimeError("Godot failed or produced diagnostics; inspect the build log")
 
 
-def build(go: str, target: str | None = None) -> tuple[Path, Path]:
-    target = target or {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[platform.system()]
+def build(go: str, target: str | None = None, *, lipo: str | None = None) -> tuple[Path, Path]:
+    host = platform.system()
+    target = target or {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[host]
     go = require_tool(go, "Go")
+    if target == "macos":
+        lipo = require_tool(lipo or ("lipo" if host == "Darwin" else "llvm-lipo"),
+                            "Universal Mach-O packager (lipo or llvm-lipo)")
     prepare_godot_assets(ROOT)
     goos = {"macos": "darwin", "linux": "linux", "windows": "windows"}[target]
     architectures = ("arm64", "amd64") if target == "macos" else ("amd64",)
@@ -59,9 +80,10 @@ def build(go: str, target: str | None = None) -> tuple[Path, Path]:
             inputs.append(binary)
         destination = output / (executable + (".exe" if target == "windows" else ""))
         if target == "macos":
-            subprocess.run(["lipo", "-create", *(str(path) for path in inputs),
+            subprocess.run([lipo, "-create", *(str(path) for path in inputs),
                             "-output", str(destination)], check=True)
-            subprocess.run(["codesign", "--force", "--sign", "-", str(destination)], check=True)
+            if host == "Darwin":
+                subprocess.run(["codesign", "--force", "--sign", "-", str(destination)], check=True)
         else:
             shutil.copy2(inputs[0], destination)
         results.append(destination)
@@ -72,5 +94,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--go", default=os.environ.get("GO_BIN") or shutil.which("go") or "go")
     parser.add_argument("--target", choices=["macos", "linux", "windows"])
+    parser.add_argument("--lipo", help="Universal Mach-O packager; defaults to lipo on Mac or llvm-lipo elsewhere")
     args = parser.parse_args()
-    print(build(args.go, args.target))
+    print(build(args.go, args.target, lipo=args.lipo))

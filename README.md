@@ -14,6 +14,7 @@ VPN-ядро подключается через API `tungo/vpn`. Go автом�
 - `python3 packaging/macos/build_macos.py` — приложение и образ macOS.
 - `python3 packaging/linux/build_linux.py` — приложение для Linux.
 - `python3 packaging/android/build_android.py --go "$(command -v go)" --output releases/android` — тестовый APK для Android.
+- `python3 publishing/github_releases/publish.py --help` — сборка Linux `.run`, macOS Universal ZIP и подписанного Android APK с загрузкой в черновик GitHub Releases.
 
 Проект для редактора Godot: `godot/project.godot`.
 

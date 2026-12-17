@@ -57,7 +57,7 @@ def prepare_runtime(base: Path, destination: Path, container: str) -> Path:
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends patchelf libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-randr0 libxcb-xkb1 libxcb-sync1 libxcb-xfixes0 libxcb-shape0 libx11-xcb1 libfreetype6 libfontconfig1 libdbus-1-3 libzstd1 zlib1g libbz2-1.0 liblzma5 libstdc++6
+ apt-get install -y --no-install-recommends patchelf fonts-dejavu-core libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-randr0 libxcb-xkb1 libxcb-sync1 libxcb-xfixes0 libxcb-shape0 libx11-xcb1 libfreetype6 libfontconfig1 libdbus-1-3 libzstd1 zlib1g libbz2-1.0 liblzma5 libstdc++6
 cp /input/installerbase /output/installerbase
 chmod u+w /output/installerbase
 patchelf --force-rpath --set-rpath '$ORIGIN/qt-libs' /output/installerbase
@@ -88,7 +88,8 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
                  runtime_directory: Path | None = None, container: str | None = None) -> Path:
     creator = require_tool(binarycreator, "Qt IFW binarycreator")
     base = Path(installerbase).resolve() if installerbase else Path(creator).parent / "installerbase"
-    require_linux_x64(base)
+    if runtime_directory is None:
+        require_linux_x64(base)
     bundle, output = bundle.resolve(), output.absolute()
     if output.exists():
         raise RuntimeError(f"Setup already exists; choose a fresh output: {output}")
@@ -178,6 +179,20 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
     subprocess.run([creator, "--offline-only", "-r", str(TEMPLATES / "translations.qrc"),
                     "-t", str(runtime / "installerbase"), "-c", str(config / "config.xml"),
                     "-p", str(work / "packages"), str(inner)], check=True)
+    mac_bundle = inner.with_suffix(".app") / "Contents"
+    if not inner.exists() and mac_bundle.is_dir():
+        executable = mac_bundle / "MacOS" / inner.name
+        require_linux_x64(executable)
+        # Qt IFW writes the same payload to installer.dat on macOS and appends
+        # it to the executable on Linux. Its offsets are relative to the payload.
+        installer_data = mac_bundle / "Resources" / "installer.dat"
+        if not installer_data.is_file() or not installer_data.stat().st_size:
+            raise RuntimeError(f"Missing Qt IFW payload: {installer_data}")
+        with inner.open("wb") as installer:
+            for part in (executable, installer_data):
+                with part.open("rb") as source:
+                    shutil.copyfileobj(source, installer)
+        inner.chmod(0o755)
     require_linux_x64(inner)
     payload = work / "payload.tar.gz"
     with tarfile.open(payload, "w:gz") as archive:

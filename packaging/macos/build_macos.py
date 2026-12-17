@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import platform
 import plistlib
 import re
 import shutil
@@ -18,7 +19,7 @@ import tarfile
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_desktop import build
+from build_desktop import build, require_tool
 
 ROOT = Path(__file__).resolve().parents[2]
 UI = ROOT / "godot"
@@ -51,20 +52,34 @@ def create_dmg(app: Path, destination: Path, staging: Path) -> None:
     run(["/usr/bin/hdiutil", "verify", str(destination)])
 
 
-def main() -> None:
-    if os.uname().sysname != "Darwin":
-        raise RuntimeError("Build and sign this bundle on macOS")
+def main(options: argparse.Namespace) -> None:
+    host = platform.system()
+    if host not in ("Darwin", "Linux"):
+        raise RuntimeError("Build the macOS bundle on macOS or Linux")
+    native = host == "Darwin"
+    package_format = options.format or ("dmg" if native else "zip")
+    if not native and package_format == "dmg":
+        raise RuntimeError("DMG packaging requires macOS; use --format zip on Linux")
+    if not native and options.sign:
+        raise RuntimeError("--sign selects a macOS Keychain identity; configure rcodesign for Linux signing")
+    go = require_tool(options.go, "Go")
+    godot = require_tool(options.godot, "Godot")
+    lipo = require_tool(options.lipo or ("lipo" if native else "llvm-lipo"), "Universal Mach-O packager")
+    if not native:
+        rcodesign = require_tool(options.rcodesign, "rcodesign")
+        zip_tool = require_tool("zip", "ZIP packager")
+        unzip = require_tool("unzip", "ZIP verifier")
     version = re.search(r'^config/version="([^"]+)"', (UI / "project.godot").read_text(), re.M)[1]
-    output = Path(OPTIONS.output).resolve() if OPTIONS.output else ROOT / "releases" / f"macos-{version}"
+    output = Path(options.output).resolve() if options.output else ROOT / "releases" / f"macos-{version}"
     if output.exists():
         raise RuntimeError(f"Output already exists; choose a fresh --output directory: {output}")
     work = UI / "temp" / f"macos-build-{uuid4().hex[:10]}"
     work.mkdir(parents=True)
     (UI / "temp/.gdignore").touch()
     app = work / "TunGo.app"
-    backend, tunnel = build(OPTIONS.go)
-    run([OPTIONS.godot, "--headless", "--path", str(UI), "--editor", "--import", "--quit", "--", "--test-profile"], check_engine_logs=True)
-    run([OPTIONS.godot, "--headless", "--path", str(UI), "--export-release", "macOS", str(app), "--", "--test-profile"], check_engine_logs=True)
+    backend, tunnel = build(go, "macos", lipo=lipo)
+    run([godot, "--headless", "--path", str(UI), "--editor", "--import", "--quit", "--", "--test-profile"], check_engine_logs=True)
+    run([godot, "--headless", "--path", str(UI), "--export-release", "macOS", str(app), "--", "--test-profile"], check_engine_logs=True)
     helper = app / "Contents/MacOS/tungo-tunnel"
     shutil.copy2(tunnel, helper)
     helper.chmod(0o755)
@@ -74,8 +89,8 @@ def main() -> None:
     resources = app / "Contents/Resources"
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE")
     notices = resources / "ThirdPartyNotices.txt"
-    run([OPTIONS.godot, "--headless", "--path", str(UI), "--script", "res://scripts/build/write_notices.gd", "--", "--test-profile", str(notices)], check_engine_logs=True)
-    module_output = subprocess.check_output([OPTIONS.go, "list", "-deps", "-json", "./vpn-backend", "./vpn-backend/tunnel-process"], cwd=ROOT, text=True)
+    run([godot, "--headless", "--path", str(UI), "--script", "res://scripts/build/write_notices.gd", "--", "--test-profile", str(notices)], check_engine_logs=True)
+    module_output = subprocess.check_output([go, "list", "-deps", "-json", "./vpn-backend", "./vpn-backend/tunnel-process"], cwd=ROOT, text=True)
     decoder = json.JSONDecoder()
     modules: dict[str, Path] = {}
     while module_output.strip():
@@ -88,7 +103,7 @@ def main() -> None:
         stream.write("\n" + (UI / "resources/licenses/fonts.txt").read_text())
         stream.write("\n" + (UI / "resources/licenses/audio.txt").read_text())
         stream.write("\n" + (UI / "resources/licenses/godot.txt").read_text())
-        goroot = Path(subprocess.check_output([OPTIONS.go, "env", "GOROOT"], text=True).strip())
+        goroot = Path(subprocess.check_output([go, "env", "GOROOT"], text=True).strip())
         stream.write("\nGo runtime\n" + (goroot / "LICENSE").read_text())
         for name, directory in sorted(modules.items()):
             for license_file in sorted(directory.iterdir()):
@@ -104,20 +119,31 @@ def main() -> None:
         plistlib.dump(plist, stream)
     # Ad-hoc signing supports local testing. Public Gatekeeper distribution requires
     # a Developer ID identity and Apple notarization; this does not impersonate either.
-    identity = OPTIONS.sign or "-"
-    run(["/usr/bin/codesign", "--force", "--sign", identity, str(helper)])
-    run(["/usr/bin/codesign", "--force", "--sign", identity, str(backend_helper)])
-    for native_library in app.rglob("*.dylib"):
-        run(["/usr/bin/codesign", "--force", "--sign", identity, str(native_library)])
-    run(["/usr/bin/codesign", "--force", "--deep", "--sign", identity, str(app)])
-    run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)])
     executable = app / "Contents/MacOS" / plist["CFBundleExecutable"]
-    run([str(executable), "--headless", "--quit-after", "10", "--", "--test-profile"], check_engine_logs=True)
+    if native:
+        identity = options.sign or "-"
+        for binary in (helper, backend_helper, *app.rglob("*.dylib")):
+            run(["/usr/bin/codesign", "--force", "--sign", identity, str(binary)])
+        run(["/usr/bin/codesign", "--force", "--deep", "--sign", identity, str(app)])
+        run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)])
+        run([str(executable), "--headless", "--quit-after", "10", "--", "--test-profile"],
+            check_engine_logs=True)
+    else:
+        run([rcodesign, "sign", str(app)])
+        for binary in (executable, helper, backend_helper):
+            run([lipo, str(binary), "-verify_arch", "arm64", "x86_64"])
+            # Ad-hoc signatures have code directories but no CMS signature.
+            for index in ("0", "1"):
+                run([rcodesign, "extract", "--universal-index", index, "code-directory", str(binary)])
+        print("Cross-built on Linux; the macOS launch check requires a Mac.", flush=True)
     output.mkdir(parents=True)
     final_app = output / "TunGo.app"
     shutil.copytree(app, final_app, symlinks=True)
-    package_path = output / f"TunGo-{version}-macos-universal.{OPTIONS.format}"
-    if OPTIONS.format == "zip":
+    package_path = output / f"TunGo-{version}-macos-universal.{package_format}"
+    if not native:
+        run([zip_tool, "-q", "-r", "-y", str(package_path), final_app.name], cwd=output)
+        run([unzip, "-tq", str(package_path)])
+    elif package_format == "zip":
         run(["/usr/bin/ditto", "-c", "-k", "--keepParent", str(final_app), str(package_path)])
         unpacked = work / "unpacked"
         run(["/usr/bin/ditto", "-x", "-k", str(package_path), str(unpacked)])
@@ -161,7 +187,8 @@ if __name__ == "__main__":
     parser.add_argument("--godot", default=shutil.which("godot") or "godot")
     parser.add_argument("--go", default=shutil.which("go") or "go")
     parser.add_argument("--output", help="Fresh directory for app, package, sources and checksums")
-    parser.add_argument("--format", choices=("dmg", "zip"), default="dmg")
+    parser.add_argument("--format", choices=("dmg", "zip"), help="Defaults to DMG on Mac or ZIP on Linux")
     parser.add_argument("--sign", help="Optional local signing identity (default: ad-hoc)")
-    OPTIONS = parser.parse_args()
-    main()
+    parser.add_argument("--lipo", help="Universal Mach-O packager (lipo or llvm-lipo)")
+    parser.add_argument("--rcodesign", default="rcodesign", help="macOS bundle signer on Linux")
+    main(parser.parse_args())

@@ -7,6 +7,7 @@ import os
 import hashlib
 import re
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_notices import collect
+from build_desktop import godot_templates, require_tool
 from android_signing import signing_certificate, signing_environment
 from prepare_godot_assets import prepare_godot_assets
 
@@ -22,11 +24,33 @@ UI=ROOT/"godot"
 ANDROID=ROOT/"platforms/android"
 
 def load_android_environment() -> tuple[dict[str, str], Path]:
-    sdk=Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or str(Path.home()/"Library/Android/sdk"))
-    java=Path(os.environ.get("JAVA_HOME") or "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home")
+    host = platform.system()
+    default_sdk = Path.home() / ("Library/Android/sdk" if host == "Darwin" else "Android/Sdk")
+    sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk)
+    java = Path(os.environ.get("JAVA_HOME") or default_java_home(host))
     env=dict(os.environ,JAVA_HOME=str(java),ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk),
              PATH=str(java/"bin")+os.pathsep+os.environ.get("PATH",""))
     return env,sdk/"build-tools/36.1.0/aapt"
+
+
+def default_java_home(host: str) -> Path:
+    if host == "Darwin":
+        result = subprocess.run(["/usr/libexec/java_home", "-v", "17"], text=True, capture_output=True)
+        if result.returncode == 0:
+            return Path(result.stdout.strip())
+        if brew := shutil.which("brew"):
+            result = subprocess.run([brew, "--prefix", "openjdk@17"], text=True, capture_output=True)
+            if result.returncode == 0:
+                return Path(result.stdout.strip()) / "libexec/openjdk.jdk/Contents/Home"
+    javac = shutil.which("javac")
+    return Path(javac).resolve().parent.parent if javac else Path("/usr/lib/jvm/default-java")
+
+
+def ndk_compiler(sdk: Path, host: str) -> Path:
+    ndk_host = {"Darwin": "darwin-x86_64", "Linux": "linux-x86_64"}.get(host)
+    if ndk_host is None:
+        raise RuntimeError("Android builds require a macOS or Linux host")
+    return sdk / "ndk/29.0.14206865/toolchains/llvm/prebuilt" / ndk_host / "bin/aarch64-linux-android26-clang"
 
 def release_apk_path(root: Path=UI) -> Path:
     version=re.search(r'^config/version="([^"]+)"',(root/"project.godot").read_text(),re.M)[1]
@@ -35,20 +59,33 @@ def release_apk_path(root: Path=UI) -> Path:
 def main(args: argparse.Namespace) -> None:
     if args.output and Path(args.output).resolve().exists():
         raise RuntimeError(f"Choose a fresh APK output directory: {Path(args.output).resolve()}")
-    prepare_godot_assets(ROOT)
+    host = platform.system()
+    args.godot = require_tool(args.godot, "Godot")
+    args.go = require_tool(args.go, "Go")
     sdk=Path(args.sdk).resolve()
-    ndk=sdk/"ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin"
-    for arch,abi,triple in [("arm64","arm64-v8a","aarch64")]:
-        target=ANDROID/"build/native-arm64"/abi
-        target.mkdir(parents=True,exist_ok=True)
-        env=dict(os.environ,GOOS="android",GOARCH=arch,CGO_ENABLED="1",CC=str(ndk/f"{triple}-linux-android26-clang"),CGO_LDFLAGS="-Wl,-z,max-page-size=16384")
-        subprocess.run([args.go,"build","-trimpath","-buildmode=c-shared","-ldflags=-s -w","-o",str(target/"libtungo_service.so"),"./platforms/android"],cwd=ROOT,env=env,check=True)
-        (target/"libtungo_service.h").unlink(missing_ok=True)
+    compiler = require_tool(str(ndk_compiler(sdk, host)), "Android NDK 29 compiler")
+    java = Path(args.java).expanduser().resolve()
+    require_tool(str(java / "bin/javac"), "JDK")
+    default_templates = godot_templates(args.godot)
+    version = default_templates.name
+    templates = Path(args.templates).expanduser().resolve() if args.templates else default_templates
+    source_template = templates / "android_source.zip"
+    if not source_template.is_file():
+        raise RuntimeError(f"Missing Godot Android source template: {source_template}")
+    prepare_godot_assets(ROOT)
+    target = ANDROID / "build/native-arm64/arm64-v8a"
+    target.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, GOOS="android", GOARCH="arm64", CGO_ENABLED="1", CC=compiler,
+               CGO_LDFLAGS="-Wl,-z,max-page-size=16384")
+    subprocess.run([args.go, "build", "-trimpath", "-buildmode=c-shared", "-ldflags=-s -w",
+                    "-o", str(target / "libtungo_service.so"), "./platforms/android"],
+                   cwd=ROOT, env=env, check=True)
+    (target / "libtungo_service.h").unlink(missing_ok=True)
     template=UI/"temp/android/build"
     if not (template/"gradlew").exists():
         template.mkdir(parents=True,exist_ok=True)
-        with zipfile.ZipFile(Path(args.templates)/"android_source.zip") as z:z.extractall(template)
-    version=".".join(subprocess.check_output([args.godot,"--version"],text=True).strip().split(".")[:4])
+        with zipfile.ZipFile(source_template) as archive:
+            archive.extractall(template)
     (template.parent/".build_version").write_text(version+"\n")
     (template/".gdignore").touch()
     (template/"gradlew").chmod(0o755)
@@ -59,7 +96,8 @@ def main(args: argparse.Namespace) -> None:
     assets.mkdir(parents=True,exist_ok=True)
     (assets/"THIRD-PARTY-NOTICES.txt").write_text(collect(args.go))
     shutil.copy2(ROOT/"LICENSE",assets/"TUNGO-LICENSE.txt")
-    env=dict(os.environ,JAVA_HOME=args.java,ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk))
+    env=dict(os.environ,JAVA_HOME=str(java),ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk))
+    args.java, args.sdk = str(java), str(sdk)
     subprocess.run(["sh",str(template/"gradlew"),"-p",str(ANDROID),"assembleRelease","--no-daemon",f"-PgodotAar={aar}"],env=env,check=True)
     output=UI/"addons/tungo"
     output.mkdir(exist_ok=True,parents=True)
@@ -120,7 +158,8 @@ def export_apk(args: argparse.Namespace, env: dict[str, str]) -> None:
     portable.mkdir(parents=True,exist_ok=True)
     binary=portable/"godot"
     shutil.copy2(engine,binary)
-    subprocess.run(["codesign","--force","--sign","-",str(binary)],check=True)
+    if platform.system() == "Darwin":
+        subprocess.run(["codesign","--force","--sign","-",str(binary)],check=True)
     (portable/"_sc_").touch()
     settings=portable/"editor_data/editor_settings-4.7.tres"
     settings.parent.mkdir(parents=True,exist_ok=True)
@@ -171,5 +210,5 @@ if __name__=="__main__":
     environment,_=load_android_environment()
     p.add_argument("--sdk",default=environment["ANDROID_HOME"])
     p.add_argument("--java",default=environment["JAVA_HOME"])
-    p.add_argument("--templates",default=str(Path.home()/"Library/Application Support/Godot/export_templates/4.7.2.stable"))
+    p.add_argument("--templates",help="Directory with matching Godot export templates")
     main(p.parse_args())

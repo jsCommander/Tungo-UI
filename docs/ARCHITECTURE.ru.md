@@ -646,6 +646,11 @@ DMG содержит `TunGo.app` и ссылку на `/Applications`: уста�
 разрешения Gatekeeper необходимы Developer ID и notarization; `--sign` выбирает
 локальную identity, но сам по себе не выполняет notarization.
 
+С Linux сборщик экспортирует Universal `.app` и упаковывает её в ZIP.
+`llvm-lipo` объединяет архитектуры бинарников Go, `rcodesign` подписывает
+приложение, включая вложенные бинарники. Сборка DMG и проверка реального запуска
+приложения выполняются на macOS.
+
 ### Исполнение на Linux и Windows
 
 Linux-дистрибутив содержит пользовательские UI/контроллер и root-owned процесс туннеля.
@@ -687,10 +692,25 @@ UAC `runas`. Перед передачей конфигурации провер
 token peer. Для TUN требуется соответствующая Windows-библиотека Wintun;
 одна cross-сборка Go не заменяет её упаковку и проверку на Windows.
 
+### Сборка и публикация релиза
+
+`publishing/github_releases/publish.py` запускается на macOS или Linux x86-64, вызывает
+платформенные сборщики и загружает в черновик GitHub Release графический
+установщик Linux `.run`, macOS Universal ZIP, подписанный Android APK,
+архив соответствующих исходников и `SHA256SUMS`. При ошибке любой сборки
+загрузка не начинается. Для публикации исходники должны совпадать с
+отправленным тегом `v<версия>`; `--build-only` не создаёт релиз.
+Для Linux-установщика используются Zig, Qt IFW `binarycreator` для хоста
+и Linux x86-64 `installerbase`; среда выполнения Qt берётся из
+подготовленного каталога (`--setup-runtime`, включает `installerbase`) или
+собирается в контейнере. Версии `binarycreator` и `installerbase` должны совпадать.
+
 ### Сборка и F-Droid-каталог
 
 Android-дистрибутив собирается для `arm64-v8a` через
-`packaging/android/build_android.py`. `--release` использует `ANDROID_RELEASE_KEY`:
+`packaging/android/build_android.py` на macOS или Linux x86-64. Сборщик ищет
+Android SDK через `ANDROID_HOME` или `ANDROID_SDK_ROOT`, Java через `JAVA_HOME`,
+а шаблоны по версии Godot. `--release` использует `ANDROID_RELEASE_KEY`:
 Base64 от JSON с `keystore` (Base64-содержимое), `alias` и `password`.
 Ключ временно разворачивается вне исходников с закрытыми правами и удаляется
 после экспорта. Релиз не создаёт ключ и не подставляет тестовую подпись.

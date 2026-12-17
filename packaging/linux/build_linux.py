@@ -5,15 +5,13 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
-import platform
 import re
 import shutil
-import subprocess
 import sys
 import tarfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_desktop import build, require_tool, run_godot
+from build_desktop import build, godot_templates, require_tool, run_godot
 from build_notices import collect
 from build_tray import build_tray
 
@@ -21,29 +19,18 @@ ROOT=Path(__file__).resolve().parents[2]
 UI=ROOT/"godot"
 
 def linux_template(godot: str) -> Path:
-    version_output = subprocess.check_output([godot, "--version", "--", "--test-profile"], text=True).strip()
-    match = re.match(r"^(\d+\.\d+(?:\.\d+)?\.[^.]+)", version_output)
-    if not match:
-        raise RuntimeError(f"Cannot determine Godot template version from: {version_output}")
-    engine_directory = Path(godot).resolve().parent
-    if any((engine_directory / marker).exists() for marker in ("_sc_", "._sc_")):
-        data = engine_directory / "editor_data"
-    elif platform.system() == "Darwin":
-        data = Path.home() / "Library/Application Support/Godot"
-    elif platform.system() == "Windows":
-        data = Path(os.environ.get("APPDATA", str(Path.home() / "AppData/Roaming"))) / "Godot"
-    else:
-        data = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "godot"
-    template = data / "export_templates" / match[1] / "linux_release.x86_64"
+    template = godot_templates(godot) / "linux_release.x86_64"
     if not template.is_file():
         raise RuntimeError(
-            f"Missing Godot {match[1]} Linux export template: {template}\n"
+            f"Missing Godot {template.parent.name} Linux export template: {template}\n"
             "Install the export templates matching this Godot version before building."
         )
     return template
 
 
 def main(args: argparse.Namespace) -> None:
+    if args.installer_only and not args.binarycreator:
+        raise RuntimeError("--installer-only requires Qt IFW --binarycreator")
     version=re.search(r'^config/version="([^"]+)"',(UI/"project.godot").read_text(),re.M)[1]
     output=Path(args.output).resolve() if args.output else ROOT/"releases"/f"linux-{version}"
     if output.exists(): raise RuntimeError(f"Choose a fresh output directory: {output}")
@@ -84,11 +71,15 @@ echo "Tunnel process installed. Run ./TunGo as your normal user."
     compatibility=("The tray extension targets glibc 2.31; other binaries retain their own system requirements.\n" if args.zig else
                    "The tray extension uses the build host's libc; compatibility with older Linux systems is not guaranteed.\n")
     (output/"INSTALL.txt").write_text("TunGo "+version+" / Linux x86-64\n\n1. Install iproute2, iptables, polkit and a graphical polkit authentication agent.\n2. Run sudo ./install.sh once to install the root-owned tunnel process.\n3. Run ./TunGo WITHOUT sudo. Import your TunGo configuration and press Connect.\n\nThe UI and controller run as your normal user. Connect requests system authorization.\nClosing the window keeps the VPN running when a system tray is available; use tray > Exit to disconnect and quit.\nThe tray needs libdbus-1 and a StatusNotifierItem host (GNOME may need an extension). Without a tray, closing exits and stops VPN.\nX11/XWayland hides the window from the taskbar; native Wayland minimizes it.\nThe Go controller and tunnel process do not require a C IPC library.\nThis build requires a graphical desktop.\n"+compatibility+"Device-level VPN connectivity/routes/DNS still require testing with your profile.\n")
-    archive=output/f"TunGo-{version}-linux-x86_64.tar.gz"
-    with tarfile.open(archive,"w:gz") as tar:
-        for path in sorted(output.iterdir()):
-            if path!=archive:tar.add(path,arcname="TunGo/"+path.name)
-    artifacts=[archive]
+    artifacts = []
+    if not args.installer_only:
+        archive = output / f"TunGo-{version}-linux-x86_64.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            for path in sorted(output.iterdir()):
+                if path != archive:
+                    tar.add(path, arcname="TunGo/" + path.name)
+        artifacts.append(archive)
+        print(archive)
     if args.binarycreator:
         from build_linux_setup import create_setup
         setup=output/f"TunGo-Setup-{version}-linux-x86_64.run"
@@ -96,12 +87,12 @@ echo "Tunnel process installed. Run ./TunGo as your normal user."
         artifacts.append(setup)
         print(setup)
     (output/"SHA256SUMS").write_text("".join(hashlib.sha256(path.read_bytes()).hexdigest()+"  "+path.name+"\n" for path in artifacts))
-    print(archive)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--go",default=os.environ.get("GO_BIN") or shutil.which("go") or "go")
     p.add_argument("--binarycreator",help="Qt IFW binarycreator: also create a graphical .run installer")
+    p.add_argument("--installer-only", action="store_true", help="Produce the graphical .run installer without tar.gz")
     p.add_argument("--installerbase",help="Linux x86-64 Qt IFW installerbase for cross-packaging")
     p.add_argument("--setup-runtime",type=Path,help="Reuse a Qt IFW runtime collected by build_linux_setup.py")
     p.add_argument("--container",help="Podman or Docker for collecting portable setup libraries")
