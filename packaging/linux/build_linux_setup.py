@@ -142,7 +142,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
     shutil.copy2(TEMPLATES / "installscript.qs", meta / "installscript.qs")
     shutil.copy2(TEMPLATES / "installation_logs.ui", meta / "installation_logs.ui")
     shutil.copy2(TEMPLATES / "controller.qs", config / "controller.qs")
-    for name in ("style.qss", "mascot.png", "mascot@2x.png", "wordmark.png", "wordmark@2x.png"):
+    for name in ("style.qss", "wordmark.png", "wordmark@2x.png"):
         shutil.copy2(TEMPLATES / name, config / name)
     for filename, name, executable in (
         ("tungo.desktop", "TunGo", "/opt/TunGo/TunGo"),
@@ -165,14 +165,15 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         "Publisher": "TunGo", "ProductUrl": "https://github.com/jsCommander/Tungo-UI",
         "TargetDir": "/opt/TunGo", "AdminTargetDir": "/opt/TunGo",
         "InstallerWindowIcon": "tungo.png", "ControlScript": "controller.qs",
-        "WizardStyle": "Modern", "StyleSheet": "style.qss",
+        # IFW forces an empty banner in Classic and Modern styles.
+        "WizardStyle": "Aero", "StyleSheet": "style.qss",
         "WizardDefaultWidth": "900", "WizardDefaultHeight": "520",
         "WizardMinimumWidth": "760", "WizardMinimumHeight": "480",
-        "PageListPixmap": "wordmark.png", "Watermark": "mascot.png",
+        "PageListPixmap": "wordmark.png",
         "MaintenanceToolName": "TunGoMaintenance", "RemoveTargetDir": "false",
         "AllowRepositoriesForOfflineInstaller": "false", "SupportsModify": "false",
         "DisableAuthorizationFallback": "true",
-    }, translations=("ifw_ru", "qt_ru"))
+    }, translations=("ifw_ru", "qt_ru", "tungo_ru"))
     write_xml(meta / "package.xml", "Package", {
         "DisplayName": "TunGo", "Description": (
             "TunGo и всё необходимое для подключения к VPN."),
@@ -206,7 +207,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         archive.add(runtime / "qt-libs", arcname="qt-libs")
         archive.add(data / "qt-fonts", arcname="qt-fonts")
         archive.add(data / "installer-fonts.conf", arcname="fonts.conf")
-        for name in ("stop.sh", "prepare.sh", "replace.sh"):
+        for name in ("stop.sh", "prepare.sh", "replace.sh", "save-log.sh"):
             archive.add(TEMPLATES / name, arcname=name)
     header = (TEMPLATES / "bootstrap.sh.in").read_text()
     header = header.replace("@VERSION@", version)

@@ -7,21 +7,24 @@ QWidget {
 }
 QWidget#SideWidget {
     background-color: #20262c;
-    background-image: url(:/metadata/installer-config/mascot_png.png);
-    background-repeat: no-repeat;
-    background-position: bottom center;
 }
 QListWidget#PageListWidget {
     background: transparent;
-    padding-bottom: 138px;
     border: none;
+    font-size: 17px;
 }
+QListWidget#PageListWidget::item { padding-left: 8px; }
 QListWidget#PageListWidget::item:disabled { color: #a3adb7; }
 QLabel#PageListPixmapLabel { background: transparent; }
 QLabel#MessageLabel {
     font-size: 15px;
     padding: 18px 12px;
 }
+QPushButton#CopyLogButton {
+    min-width: 174px;
+    text-align: left;
+}
+QLabel#LogStatus { color: #ffb1ad; }
 QPushButton {
     background-color: #30383f;
     border: 1px solid #697680;
@@ -41,7 +44,7 @@ QProgressBar {
     min-height: 23px;
 }
 QProgressBar::chunk { background-color: #426937; }
-QTextEdit#DetailsBrowser {
+QTextEdit#DetailsBrowser, QTextEdit#JournalView {
     background-color: #171d21;
     color: #d7e5d0;
     font-family: "Roboto Mono";

@@ -23,7 +23,7 @@
   </context>
   <context>
     <name>QInstaller::IntroductionPage</name>
-    <message><source>Welcome</source><translation>Начало</translation></message>
+    <message><source>Welcome</source><translation>Обзор</translation></message>
     <message><source>&amp;Quit</source><translation>Отмена</translation></message>
     <message><source>&amp;Remove all components</source><translation>Удалить TunGo</translation></message>
     <message><source>Retrieving information from remote installation sources...</source><translation>Проверяем содержимое установщика…</translation></message>
@@ -32,7 +32,7 @@
     <name>QInstaller::ReadyForInstallationPage</name>
     <message><source>&amp;Install</source><translation>Установить</translation></message>
     <message><source>U&amp;ninstall</source><translation>Удалить</translation></message>
-    <message><source>Ready to Install</source><translation>Перед установкой</translation></message>
+    <message><source>Ready to Install</source><translation>Подтверждение</translation></message>
     <message><source>Ready to Uninstall</source><translation>Перед удалением</translation></message>
   </context>
   <context>
@@ -51,7 +51,7 @@
   </context>
   <context>
     <name>QInstaller::FinishedPage</name>
-    <message><source>Finished</source><translation>Готово</translation></message>
+    <message><source>Finished</source><translation>Результат</translation></message>
     <message><source>Finished the %1 Setup</source><translation>Установка %1 завершена</translation></message>
     <message><source>The %1 Setup failed.</source><translation>Не удалось установить %1</translation></message>
     <message><source>Click %1 to exit the %2 Setup.</source><translation>Нажмите «%1», чтобы закрыть установщик %2.</translation></message>

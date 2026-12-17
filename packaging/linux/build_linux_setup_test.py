@@ -67,6 +67,10 @@ class LinuxSetupContractTest(unittest.TestCase):
         fonts = self.ui / "assets/ui/fonts"
         fonts.mkdir(parents=True)
         (fonts / "RobotoMono-Variable.ttf").write_bytes(b"fixture application font")
+        journal_icons = self.ui / "assets/ui/journal"
+        journal_icons.mkdir()
+        for name in ("copy.png", "save.png"):
+            (journal_icons / name).write_bytes(b"fixture journal icon")
         self.bundle = self.root / "bundle"
         self.bundle.mkdir()
         for name in ("TunGo", "tungo-backend", "tungo-tunnel", "libtungo_tray.linux.x86_64.so"):
@@ -107,6 +111,23 @@ class LinuxSetupContractTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertFalse((self.root / "src").exists())
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Uses the Linux mktemp implementation")
+    def test_saving_the_journal_creates_private_copies_without_overwriting(self) -> None:
+        journal = self.root / "installer.log"
+        journal.write_bytes(b"fixture installation journal\n")
+        destination = self.root / "journal copies"
+        destination.mkdir()
+        names = []
+        for _ in range(2):
+            name = subprocess.check_output(
+                ["/bin/sh", self.scripts / "setup/save-log.sh", journal, destination], text=True,
+            ).strip()
+            names.append(name)
+            copy = destination / name
+            self.assertEqual(copy.read_bytes(), journal.read_bytes())
+            self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+        self.assertNotEqual(*names)
+
     def test_setup_contains_application_privileged_component_runtime_and_desktop_entries(self) -> None:
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stdout)
@@ -119,6 +140,7 @@ class LinuxSetupContractTest(unittest.TestCase):
             self.assertNotIn("payload.json", archive.getnames())
             self.assertIn(b"busctl", archive.extractfile("stop.sh").read())
             self.assertIn(b"mv", archive.extractfile("replace.sh").read())
+            self.assertIn(b"umask 077", archive.extractfile("save-log.sh").read())
             self.assertEqual(archive.extractfile("qt-libs/libfixture.so").read(), b"fixture library")
             self.assertEqual(archive.extractfile("qt-fonts/RobotoMono-Variable.ttf").read(),
                              b"fixture application font")
@@ -127,14 +149,15 @@ class LinuxSetupContractTest(unittest.TestCase):
                 config = ET.fromstring(installer.read("config.xml"))
                 self.assertEqual(config.findtext("TargetDir"), "/opt/TunGo")
                 self.assertEqual(config.findtext("StyleSheet"), "style.qss")
-                self.assertEqual(config.findtext("Watermark"), "mascot.png")
+                self.assertEqual(config.findtext("WizardStyle"), "Aero")
+                self.assertIsNone(config.find("Watermark"))
                 self.assertEqual(config.findtext("PageListPixmap"), "wordmark.png")
                 self.assertEqual([item.text for item in config.findall("Translations/Translation")],
-                                 ["ifw_ru", "qt_ru"])
-                self.assertTrue(installer.read("config/mascot.png").startswith(b"\x89PNG\r\n\x1a\n"))
-                self.assertTrue(installer.read("config/mascot@2x.png").startswith(b"\x89PNG\r\n\x1a\n"))
-                self.assertGreater(len(installer.read("resources/translations/ifw_ru.qm")), 0)
-                self.assertGreater(len(installer.read("resources/translations/qt_ru.qm")), 0)
+                                 ["ifw_ru", "qt_ru", "tungo_ru"])
+                self.assertGreater(len(installer.read("resources/translations/tungo_ru.qm")), 0)
+                self.assertIn("resources/tungo-installer/icons/copy.png", installer.namelist())
+                self.assertIn("resources/tungo-installer/icons/copy-confirmed.png", installer.namelist())
+                self.assertIn("resources/tungo-installer/icons/save.png", installer.namelist())
                 metadata = ET.fromstring(installer.read(root + "meta/package.xml"))
                 self.assertEqual(metadata.findtext("RequiresAdminRights"), "true")
                 for name in ("TunGo", "tungo-backend", "tungo-tunnel", "libtungo_tray.linux.x86_64.so"):

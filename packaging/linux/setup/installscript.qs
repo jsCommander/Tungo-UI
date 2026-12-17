@@ -3,17 +3,50 @@ function Component() {
         return;
     var form = component.userInterface("InstallationLogs");
     var path = installer.environmentVariable("TUNGO_SETUP_LOG");
-    form.LogPath.text = "Файл журнала: " + path;
-    form.CopyLogButton.clicked.connect(function() {
+    var copyButton = form.CopyLogButton;
+    var copyStyle = copyButton.styleSheet;
+    var copyText = copyButton.text;
+    function resetCopyFeedback() {
+        copyButton.styleSheet = copyStyle;
+        copyButton.text = copyText;
+    }
+    installer.installationFinished.connect(resetCopyFeedback);
+    copyButton.clicked.connect(function() {
         var log = installer.readFile(path, "UTF-8");
         if (!log) {
-            form.CopyStatus.text = "Не удалось прочитать лог.";
+            resetCopyFeedback();
+            form.LogStatus.text = "Не удалось прочитать журнал.";
             return;
         }
         form.ClipboardBuffer.plainText = log;
         form.ClipboardBuffer.selectAll();
         form.ClipboardBuffer.copy();
-        form.CopyStatus.text = "Лог скопирован.";
+        form.LogStatus.text = "";
+        copyButton.styleSheet = "qproperty-icon: url(:/tungo-installer/icons/copy-confirmed.png);";
+        copyButton.text = "Скопировано";
+    });
+    form.SaveLogButton.clicked.connect(function() {
+        var folder = QFileDialog.getExistingDirectory("Куда сохранить журнал?",
+            QDesktopServices.storageLocation(QDesktopServices.DownloadLocation), "TunGoLogDirectory");
+        if (!folder)
+            return;
+        var work = installer.value("TunGoSetupWork");
+        // IFW can route execute() through its privileged helper during installation.
+        // Drop to the original launch user before opening the chosen destination.
+        var result = installer.execute("/bin/sh", ["-c",
+            'uid=$1; gid=$2; shift 2; if [ "$(id -u)" != "$uid" ]; then '
+            + 'exec /usr/bin/setpriv --reuid "$uid" --regid "$gid" --init-groups -- /bin/sh "$1" "$2" "$3" 2>&1; '
+            + 'fi; exec /bin/sh "$1" "$2" "$3" 2>&1',
+            "tungo-save-log", installer.value("TunGoSetupUID"), installer.value("TunGoSetupGID"),
+            work + "/save-log.sh", path, folder], "", "UTF-8", "UTF-8");
+        if (result.length !== 2 || result[1] !== 0) {
+            form.LogStatus.text = "Не удалось сохранить журнал. Попробуйте другую папку.";
+            console.log("[TunGo Setup] Could not save a copy of the installation log: "
+                        + (result.length === 2 ? "exit " + result[1] + ": " + result[0].trim()
+                                               : "Save process could not start."));
+            return;
+        }
+        form.LogStatus.text = "";
     });
     installer.addWizardPageItem(component, "InstallationLogs", QInstaller.PerformInstallation);
 }

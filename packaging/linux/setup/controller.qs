@@ -9,10 +9,13 @@ function Controller() {
         if (!work)
             throw new Error("Запустите установку из файла TunGo-Setup.run.");
         installer.setValue("TunGoSetupWork", work);
-        var process = installer.execute("/bin/sh", ["-c", "printf '%s\\n' \"$PPID\""]);
-        if (process.length !== 2 || process[1] !== 0 || !/^[1-9][0-9]*$/.test(process[0].trim()))
+        var process = installer.execute("/bin/sh", ["-c", "printf '%s\\n' \"$PPID\"; id -u; id -g"]);
+        var identity = process.length === 2 ? process[0].trim().match(/^([1-9][0-9]*)\n([0-9]+)\n([0-9]+)$/) : null;
+        if (!identity || process[1] !== 0)
             throw new Error("Не удалось определить процесс установщика. См. лог установки.");
-        installer.setValue("TunGoSetupPID", process[0].trim());
+        installer.setValue("TunGoSetupPID", identity[1]);
+        installer.setValue("TunGoSetupUID", identity[2]);
+        installer.setValue("TunGoSetupGID", identity[3]);
         var token = work.split("/").pop();
         // IFW must not rewrite a restored old components file on teardown.
         // Its own maintenance configuration remembers this new file name.
@@ -25,6 +28,16 @@ function Controller() {
         }
         installer.installationStarted.connect(beginTransaction);
         installer.installationFinished.connect(finishTransaction);
+        if (!installer.isCommandLineInstance()) {
+            // Don't offer to skip a failed operation. Roll back and show the result.
+            installer.setMessageBoxAutomaticAnswer("installationErrorWithCancel", QMessageBox.Cancel);
+            installer.setMessageBoxAutomaticAnswer("installationError", QMessageBox.Ok);
+            installer.titleMessageChanged.connect(function() {
+                var page = gui.pageById(QInstaller.PerformInstallation);
+                if (page)
+                    page.title = "";
+            });
+        }
     }
     installer.setDefaultPageVisible(QInstaller.TargetDirectory, false);
     installer.setDefaultPageVisible(QInstaller.ComponentSelection, false);
@@ -44,8 +57,12 @@ function setupLog(message) {
     var page = gui.pageById(QInstaller.PerformInstallation);
     // QTextEdit.append can interpret markup; package manager output is plain text.
     if (page)
-        page.DetailsBrowser.append("<span>" + message.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-                                   .replace(/>/g, "&gt;").replace(/\n/g, "<br>") + "</span>");
+        page.DetailsBrowser.append("<span>" + plainHtml(message) + "</span>");
+}
+
+function plainHtml(text) {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+               .replace(/>/g, "&gt;").replace(/\n/g, "<br>");
 }
 
 function runSetupStep(script, args) {
@@ -104,9 +121,6 @@ function beginTransaction() {
         setupFailure(reason);
         installer.setCanceled();
         installer.setValue("TargetDir", work + "/aborted");
-        if (!installer.isCommandLineInstance())
-            QMessageBox.critical("TunGoSetupFailed", "Не удалось установить TunGo",
-                                 reason, QMessageBox.Ok, QMessageBox.Ok);
     }
 }
 
@@ -136,20 +150,17 @@ function finishTransaction() {
 function installationCompleted() {
     if (installer.isCommandLineInstance())
         return;
+    if (installer.isInstaller()) {
+        installer.setAutomatedPageSwitchEnabled(true);
+        return;
+    }
     var page = gui.pageById(QInstaller.PerformInstallation);
     if (!page)
         return;
-    if (installer.status != QInstaller.Success) {
-        if (!installer.isInstaller())
-            return;
-        page.title = "Установка не завершена";
-        page.ProgressLabel.textFormat = 0; // Qt::PlainText
-        page.ProgressLabel.wordWrap = true;
-        page.ProgressLabel.text = installationFailureText();
+    if (installer.status != QInstaller.Success)
         return;
-    }
-    page.title = installer.isInstaller() ? "Установка завершена" : "Удаление завершено";
-    page.ProgressLabel.text = installer.isInstaller() ? "TunGo установлен." : "TunGo удалён.";
+    page.title = "Удаление завершено";
+    page.ProgressLabel.text = "TunGo удалён.";
     page.DownloadStatus.text = "";
 }
 
@@ -170,11 +181,21 @@ function installationFailureText() {
 
 Controller.prototype.IntroductionPageCallback = function() {
     var page = gui.currentPageWidget();
-    page.title = installer.isInstaller() ? "Установка TunGo" : "Удаление TunGo";
+    if (installer.isInstaller()) {
+        // The introduction has no separate IFW page-list title; use its
+        // object name as the sidebar fallback when the native title is hidden.
+        page.objectName = "Обзор";
+        page.title = "";
+    } else {
+        page.title = "Удаление TunGo";
+    }
     page.MessageLabel.text = installer.isInstaller()
-        ? "<p>Установим TunGo и добавим его в меню приложений.</p>"
-          + "<p>Существующую установку обновим или восстановим. Профили сохранятся.</p>"
+        ? "<p>Мастер установит TunGo или обновит его, если приложение уже есть на компьютере.</p>"
+          + "<p>Ваши профили сохранятся.</p>"
         : "<p>Мастер удалит TunGo. Ваши профили останутся на компьютере.</p>";
+};
+Controller.prototype["ОбзорCallback"] = function() {
+    this.IntroductionPageCallback();
 };
 
 Controller.prototype.ReadyForInstallationPageCallback = function() {
@@ -182,11 +203,14 @@ Controller.prototype.ReadyForInstallationPageCallback = function() {
     if (!gui.isButtonEnabled(buttons.CommitButton))
         return;
     var page = gui.currentPageWidget();
-    page.title = installer.isInstaller() ? "Начать установку?" : "Удалить TunGo?";
+    page.title = installer.isInstaller() ? "" : "Удалить TunGo?";
+    if (installer.isInstaller()) {
+        page.TaskDetailsBrowser.visible = false;
+        page.MessageLabel.alignment = 0x21; // Qt::AlignLeft | Qt::AlignTop
+    }
     page.MessageLabel.text = installer.isInstaller()
-        ? "<p>Для установки потребуется пароль администратора.</p>"
-          + "<p>Если не хватает программ для подключения, мастер скачает их "
-           + "автоматически. Для этого нужен интернет.</p>"
+        ? "<p>Нажмите «Установить». Чтобы мастер мог установить TunGo, система может запросить пароль администратора.</p>"
+          + "<p>Если не хватает системных пакетов, мастер скачает их из интернета.</p>"
         : "<p>TunGo будет удалён из меню приложений.</p>"
            + "<p>Ваши профили и общие системные программы не удаляются.</p>";
     var running = installer.isInstaller()
@@ -208,27 +232,60 @@ Controller.prototype.ReadyForInstallationPageCallback = function() {
 
 Controller.prototype.PerformInstallationPageCallback = function() {
     var page = gui.currentPageWidget();
-    // The real IFW log receives extraction progress and live stdout/stderr.
-    // Expanding it keeps the completed log open until the user presses Next.
-    if (!page.DetailsBrowser.visible)
-        page.DetailsButton.click();
     page.DetailsButton.visible = false;
+    if (!installer.isInstaller()) {
+        if (!page.DetailsBrowser.visible)
+            page.DetailsButton.click();
+        return;
+    }
+
+    page.title = "";
+    page.ProgressLabel.visible = false;
+    page.DownloadStatus.visible = false;
+    var packageComponent = installer.componentByName("io.github.jscommander.tungo");
+    var journal = packageComponent.userInterface("InstallationLogs").JournalView;
+    var details = page.DetailsBrowser;
+    // IFW keeps writing progress to its native details widget even when hidden.
+    details.visible = false;
+    page.ProductImagesScrollArea.visible = false;
+    var previous = details.plainText;
+    journal.plainText = previous;
+    function updateJournal() {
+        var current = details.plainText;
+        if (previous && current.indexOf(previous + "\n") === 0)
+            journal.append("<span>" + plainHtml(current.slice(previous.length + 1)) + "</span>");
+        else
+            journal.plainText = current;
+        previous = current;
+    }
+    details.textChanged.connect(updateJournal);
+    installer.installationFinished.connect(function() {
+        details.textChanged.disconnect(updateJournal);
+    });
 };
 
 Controller.prototype.FinishedPageCallback = function() {
     var page = gui.currentPageWidget();
-    if (installer.status == QInstaller.Success)
-        page.title = installer.isInstaller() ? "TunGo установлен" : "TunGo удалён";
-    else if (installer.isInstaller()) {
-        page.MessageLabel.textFormat = 0; // Qt::PlainText
-        page.MessageLabel.text = installationFailureText();
+    if (!installer.isInstaller()) {
+        if (installer.status == QInstaller.Success)
+            page.title = "TunGo удалён";
+        return;
     }
-    if (installer.isInstaller()) {
-        var packageComponent = installer.componentByName("io.github.jscommander.tungo");
-        if (packageComponent && installer.removeWizardPageItem(packageComponent, "InstallationLogs")) {
-            installer.addWizardPageItem(packageComponent, "InstallationLogs", QInstaller.InstallationFinished);
-            // Reparenting hides the widget, even on an already visible page.
-            packageComponent.userInterface("InstallationLogs").visible = true;
-        }
+    page.title = "";
+    if (installer.status == QInstaller.Success) {
+        page.MessageLabel.text = "<h2>TunGo установлен</h2><p>Откройте TunGo из меню приложений.</p>";
+    } else {
+        page.MessageLabel.text = '<h2 style="color:#ff9a94">Не удалось установить TunGo</h2>'
+                               + '<p style="color:#ffb1ad">' + plainHtml(installationFailureText()) + "</p>";
+        gui.setWizardPageButtonText(QInstaller.InstallationFinished, buttons.FinishButton, "Закрыть");
+    }
+    var packageComponent = installer.componentByName("io.github.jscommander.tungo");
+    if (packageComponent && installer.removeWizardPageItem(packageComponent, "InstallationLogs")) {
+        var form = packageComponent.userInterface("InstallationLogs");
+        var fullLog = installer.readFile(installer.environmentVariable("TUNGO_SETUP_LOG"), "UTF-8");
+        if (fullLog)
+            form.JournalView.plainText = fullLog;
+        installer.addWizardPageItem(packageComponent, "InstallationLogs", QInstaller.InstallationFinished);
+        form.visible = true;
     }
 };

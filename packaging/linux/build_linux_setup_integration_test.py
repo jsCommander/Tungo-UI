@@ -102,7 +102,7 @@ class LinuxSetupTest(unittest.TestCase):
 var showIntroduction = Controller.prototype.IntroductionPageCallback;
 Controller.prototype.IntroductionPageCallback = function() {
     showIntroduction.call(this);
-    if (gui.currentPageWidget().MessageLabel.text.indexOf("меню приложений") < 0)
+    if (gui.currentPageWidget().MessageLabel.text.indexOf("обновит") < 0)
         throw new Error("Missing user-facing introduction");
     gui.clickButton(buttons.NextButton);
 };
@@ -111,20 +111,24 @@ Controller.prototype.ReadyForInstallationPageCallback = function() {
     showReady.call(this);
     if (gui.currentPageWidget().MessageLabel.text.indexOf("пароль администратора") < 0)
         throw new Error("Missing authorization explanation");
+    if (gui.currentPageWidget().TaskDetailsBrowser.visible)
+        throw new Error("The confirmation page shows internal component details");
     gui.clickButton(buttons.CommitButton);
 };
 var showProgress = Controller.prototype.PerformInstallationPageCallback;
 Controller.prototype.PerformInstallationPageCallback = function() {
     showProgress.call(this);
-    if (!gui.currentPageWidget().DetailsBrowser.visible)
+    var journal = gui.findChild(gui.currentPageWidget(), "JournalView");
+    if (!journal || !journal.visible)
         throw new Error("Installation log must be visible without an extra click");
     var copy = gui.findChild(gui.currentPageWidget(), "CopyLogButton");
     if (!copy || !copy.visible)
         throw new Error("Missing Copy Log button during installation");
+    var save = gui.findChild(gui.currentPageWidget(), "SaveLogButton");
+    if (!save || !save.visible)
+        throw new Error("Missing Save Log button during installation");
     installer.installationFinished.connect(function() {
-        if (gui.currentPageWidget().title !== "Установка завершена")
-            throw new Error("Completed installation must not show a stale active stage");
-        var log = gui.currentPageWidget().DetailsBrowser.plainText;
+        var log = journal.plainText;
         var stages = ["System check", "Dependencies", "Permissions",
                       "VPN setup", "Desktop entries", "Verification"];
         for (var index = 0; index < stages.length; ++index) {
@@ -135,17 +139,20 @@ Controller.prototype.PerformInstallationPageCallback = function() {
                                       log, "UTF-8", "UTF-8");
         if (saved[1] !== 0)
             throw new Error("Cannot save the observed GUI log");
-        gui.clickButton(buttons.CommitButton, 100);
     });
 };
 var showFinished = Controller.prototype.FinishedPageCallback;
 Controller.prototype.FinishedPageCallback = function() {
     showFinished.call(this);
-    if (gui.currentPageWidget().title !== "TunGo установлен")
+    if (gui.currentPageWidget().MessageLabel.text.indexOf("TunGo установлен") < 0)
         throw new Error("Missing successful installation confirmation");
     var copy = gui.findChild(gui.currentPageWidget(), "CopyLogButton");
-    if (!copy || !copy.visible)
-        throw new Error("Missing Copy Log button on the final page");
+    var save = gui.findChild(gui.currentPageWidget(), "SaveLogButton");
+    var journal = gui.findChild(gui.currentPageWidget(), "JournalView");
+    if (!copy || !copy.visible || !save || !save.visible || !journal || !journal.visible)
+        throw new Error("Successful result must show the journal and both actions");
+    if (journal.plainText.indexOf("[Bootstrap]") < 0)
+        throw new Error("The result must show the full journal");
     gui.clickButton(buttons.FinishButton);
 };
 ''')
