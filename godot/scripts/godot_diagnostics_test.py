@@ -30,6 +30,7 @@ DIAGNOSTIC = re.compile(
     r"^\s*(?:(?:SCRIPT|USER|SHADER)\s+)?(?:WARNING|ERROR):"
     r"|\[(?:WARN|WARNING|ERROR)\]"
     r"|^\s*(?:Parse|Parser|Compile) Error:"
+    r"|^\s*Unicode parsing error\b"
     r"|(?:Leaked instance|Resource still in use):",
     re.IGNORECASE,
 )

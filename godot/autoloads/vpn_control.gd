@@ -354,7 +354,7 @@ func set_fixture_view(next: VpnView) -> void:
 
 func _record_diagnostic(code: String, level: String, component: String, message: String, detail: String = "") -> void:
 	# Keep one line per entry, with space for UTF-8 multibyte characters.
-	var line: String = detail.replace("\r", " ").replace("\n", " ").replace(String.chr(0), "").left(1024)
+	var line: String = detail.replace("\r", " ").replace("\n", " ").left(1024)
 	var text: String = message if line.is_empty() else "%s: %s" % [message, line]
 	var entry: JournalEntry = JournalEntry.local(Constants.JournalSource.UI, level, component, text)
 	entry.event_code = code
