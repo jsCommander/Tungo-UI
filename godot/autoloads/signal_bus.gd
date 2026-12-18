@@ -43,6 +43,8 @@ signal operation_finished(message: String, error_code: int, connection_command: 
 ## Заменить текущий интерфейс сценой Godot по пути к ресурсу.
 ## Интерфейс просит закрыть окно. App применяет правила платформы.
 signal app_close_requested
+signal app_update_install_requested(path: String)
+signal app_update_install_failed
 ## Сообщение от приложения, например при завершении или восстановлении окна из трея.
 signal app_notice_requested(message: String, kind: Constants.AlertKind)
 

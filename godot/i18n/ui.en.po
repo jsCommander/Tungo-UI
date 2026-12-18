@@ -734,3 +734,63 @@ msgstr "Disconnect any other VPN or TunGo terminal session, then try connecting 
 
 msgid "Попробуйте снова. Если ошибка повторится, сохраните журнал и передайте его вместе с кодом ошибки."
 msgstr "Try again. If the error repeats, save the logs and share them with the error code."
+
+msgid "Обновление"
+msgstr "Updates"
+
+msgid "Текущая версия %s"
+msgstr "Current version %s"
+
+msgid "Доступная версия: %s"
+msgstr "Available version: %s"
+
+msgid "Проверить"
+msgstr "Check"
+
+msgid "Установить"
+msgstr "Install"
+
+msgid "Продолжить"
+msgstr "Continue"
+
+msgid "Открыть магазин"
+msgstr "Open store"
+
+msgid "в магазине"
+msgstr "in the app store"
+
+msgid "магазин недоступен"
+msgstr "app store unavailable"
+
+msgid "проверяем…"
+msgstr "checking…"
+
+msgid "отсутствует"
+msgstr "none"
+
+msgid "Скачиваем…"
+msgstr "Downloading…"
+
+msgid "При установке VPN отключится"
+msgstr "Installing will disconnect the VPN"
+
+msgid "Запускаем установщик…"
+msgstr "Opening the installer…"
+
+msgid "Не удалось загрузить обновление"
+msgstr "Could not download the update"
+
+msgid "Не удалось начать установку"
+msgstr "Could not start installation"
+
+msgid "не удалось проверить"
+msgstr "could not check"
+
+msgid "нет связи"
+msgstr "not connected"
+
+msgid "на GitHub"
+msgstr "on GitHub"
+
+msgid "Открыть GitHub"
+msgstr "Open GitHub"

@@ -319,6 +319,10 @@ func _on_permission_result(profile_id: String, granted: bool) -> void:
 
 # --- Public ---
 
+func release_update_api() -> VpnApiClient:
+	return _api if _connected else null
+
+
 func start_backend(executable: String, fixture_directory: String = "", test_routing: bool = false) -> void:
 	assert(_api == null, "Only one backend may own the session")
 	assert(not OS.get_cmdline_user_args().has("--test-profile") or not fixture_directory.is_empty(), "Tests require an isolated backend")

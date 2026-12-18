@@ -142,6 +142,23 @@ func shutdown() -> Response:
 	return await _request(HTTPClient.METHOD_POST, "/shutdown", {}, 45.0)
 
 
+func update_status() -> Response:
+	return await _request(HTTPClient.METHOD_GET, "/updates", {}, 5.0, false, true)
+
+
+func check_for_update(current: String, current_code: int) -> Response:
+	var path: String = "/updates/check?current=%s&current_code=%d" % [current.uri_encode(), current_code]
+	return await _request(HTTPClient.METHOD_POST, path, {}, 20.0, false, true, true)
+
+
+func download_update() -> Response:
+	return await _request(HTTPClient.METHOD_POST, "/updates/download", {}, 5.0, false, true, true)
+
+
+func verify_update() -> Response:
+	return await _request(HTTPClient.METHOD_POST, "/updates/verify", {}, 20.0, false, true, true)
+
+
 func close() -> void:
 	_closed = true
 	var requests: Dictionary[Exchange, HTTPRequest] = _inflight.duplicate()
@@ -173,7 +190,7 @@ func read_event(socket: WebSocketPeer) -> Variant:
 
 # --- Private ---
 
-func _request(method: HTTPClient.Method, path: String, body: Dictionary = {}, timeout: float = 15.0, text_response: bool = false, probe: bool = false) -> Response:
+func _request(method: HTTPClient.Method, path: String, body: Dictionary = {}, timeout: float = 15.0, text_response: bool = false, probe: bool = false, independent: bool = false) -> Response:
 	if _closed:
 		return Response.new(Outcome.CANCELLED)
 	if not probe:
@@ -189,7 +206,7 @@ func _request(method: HTTPClient.Method, path: String, body: Dictionary = {}, ti
 	exchange.payload = "" if body.is_empty() else JSON.stringify(body)
 	exchange.timeout = timeout
 	exchange.text_response = text_response
-	if method == HTTPClient.METHOD_GET:
+	if method == HTTPClient.METHOD_GET or independent:
 		_dispatch(exchange)
 	elif _active_write == null:
 		_active_write = exchange

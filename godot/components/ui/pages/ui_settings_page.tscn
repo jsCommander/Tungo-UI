@@ -50,6 +50,12 @@ layout_mode = 2
 mouse_filter = 1
 text = "Звук"
 
+[node name="SectionUpdate" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Обновление"
+
 [node name="SectionAbout" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
 unique_name_in_owner = true
 layout_mode = 2

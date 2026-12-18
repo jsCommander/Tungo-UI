@@ -8,6 +8,12 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <application>
         <meta-data android:name="org.godotengine.plugin.v2.TunGoPlatform" android:value="io.tungo.godot.TunGoPlugin" />
+        <provider android:name="io.tungo.godot.UpdateFileProvider"
+            android:authorities="${applicationId}.updates" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/tungo_update_paths" />
+        </provider>
         <activity android:name="com.godot.game.GodotApp" android:exported="false" />
         <activity-alias android:name="com.godot.game.GodotAppLauncher"
             android:targetActivity="com.godot.game.GodotApp" android:exported="true"

@@ -48,6 +48,22 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("PUT /routing", s.command("set_routing", true))
 	mux.HandleFunc("POST /routing/apply", s.command("apply_routing", false))
 	mux.HandleFunc("POST /shutdown", s.command("shutdown", false))
+	if s.updates != nil {
+		mux.HandleFunc("GET /updates", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, s.updates.State())
+		})
+		mux.HandleFunc("POST /updates/check", func(w http.ResponseWriter, r *http.Request) {
+			current := r.URL.Query()
+			currentCode, _ := strconv.ParseInt(current.Get("current_code"), 10, 64)
+			writeJSON(w, http.StatusOK, s.updates.Check(r.Context(), current.Get("current"), currentCode))
+		})
+		mux.HandleFunc("POST /updates/download", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, s.updates.StartDownload(s.ctx))
+		})
+		mux.HandleFunc("POST /updates/verify", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, s.updates.VerifyDownload())
+		})
+	}
 	return mux
 }
 

@@ -1,0 +1,66 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="section"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
+[ext_resource type="Script" path="res://components/ui/pages/ui_update_page.gd" id="script"]
+
+[node name="UpdatePage" instance=ExtResource("section")]
+content_padding = Vector4(16, 16, 16, 16)
+script = ExtResource("script")
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Versions" type="PanelContainer" parent="Column"]
+layout_mode = 2
+theme_type_variation = &"KitStatusWell"
+
+[node name="Rows" type="VBoxContainer" parent="Column/Versions"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Version" type="Label" parent="Column/Versions/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStatusValue"
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+
+[node name="Status" type="Label" parent="Column/Versions/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStatusValue"
+autowrap_mode = 3
+
+[node name="Detail" type="Label" parent="Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"KitMuted"
+autowrap_mode = 3
+
+[node name="Progress" type="ProgressBar" parent="Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Actions" type="HFlowContainer" parent="Column"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="Check" parent="Column/Actions" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Проверить"
+
+[node name="Install" parent="Column/Actions" instance=ExtResource("button")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "Установить"
+
+[node name="Poll" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 0.6

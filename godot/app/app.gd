@@ -15,6 +15,7 @@ var _old_auto_quit: bool = true
 var _in_tray: bool = false
 var _last_state: Constants.ConnectionState = Constants.ConnectionState.DISCONNECTED
 var _last_sync_message: String = ""
+var _update_installer: String = ""
 
 # --- Lifecycle ---
 
@@ -31,8 +32,9 @@ func _ready() -> void:
 	SB.vpn_state_changed.connect(_on_vpn_state_changed)
 	SB.operation_finished.connect(_on_operation_finished)
 	SB.vpn_stopped.connect(_on_stopped)
-	SB.vpn_shutdown_failed.connect(_on_stopped)
+	SB.vpn_shutdown_failed.connect(_on_shutdown_failed)
 	SB.app_close_requested.connect(_on_close_requested)
+	SB.app_update_install_requested.connect(_on_update_install_requested)
 	_old_auto_quit = get_tree().auto_accept_quit
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(_on_close_requested)
@@ -104,13 +106,46 @@ func _on_tray_availability_changed(available: bool) -> void:
 
 
 func _on_stopped() -> void:
+	if not _update_installer.is_empty():
+		var path: String = _update_installer
+		_update_installer = ""
+		var started: bool = OS.create_process("/bin/sh", PackedStringArray([path])) > 0 if OS.has_feature("linux") else OS.shell_open(path) == OK
+		if started:
+			get_tree().quit()
+		else:
+			SB.app_update_install_failed.emit()
+		return
 	if _quitting:
 		get_tree().quit()
 
+func _on_shutdown_failed() -> void:
+	if not _update_installer.is_empty():
+		_update_installer = ""
+		SB.app_update_install_failed.emit()
+		return
+	_on_stopped()
+
+
+func _on_update_install_requested(path: String) -> void:
+	if OS.get_cmdline_user_args().has("--test-profile") or not FileAccess.file_exists(path):
+		SB.app_update_install_failed.emit()
+		return
+	if OS.has_feature("android"):
+		if Engine.has_singleton("TunGoPlatform"):
+			var host: Object = Engine.get_singleton("TunGoPlatform")
+			if host.has_method("install_update") and bool(host.call("install_update", path)):
+				return
+		SB.app_update_install_failed.emit()
+		return
+	if _quitting or not _update_installer.is_empty() or not VpnControl.view.synchronized:
+		SB.app_update_install_failed.emit()
+		return
+	_update_installer = path
+	SB.vpn_shutdown_requested.emit()
 # --- Public ---
 
 func quit_application() -> void:
-	if _quitting:
+	if _quitting or not _update_installer.is_empty():
 		return
 	_quitting = true
 	SB.app_notice_requested.emit("Завершение VPN и очистка сетевых ресурсов…", Constants.AlertKind.INFO)

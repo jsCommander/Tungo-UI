@@ -6,19 +6,25 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.VpnService
+import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.util.Log
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
+import io.tungo.vpn.BuildConfig
 import io.tungo.vpn.TunGoVpnService
 import io.tungo.vpn.VpnNotificationPermission
 import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
 import org.godotengine.godot.plugin.SignalInfo
 import org.godotengine.godot.plugin.UsedByGodot
+import java.io.File
 import java.util.concurrent.Executors
 
 class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
@@ -64,6 +70,59 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot fun get_connection(): String = connectionData
 
     @UsedByGodot fun get_density(): Double = context.resources.displayMetrics.density.toDouble()
+
+    @UsedByGodot fun has_update_store(): Boolean =
+        BuildConfig.UPDATE_CHANNEL == "fdroid" || BuildConfig.UPDATE_CHANNEL == "play"
+
+    @Suppress("DEPRECATION")
+    @UsedByGodot fun installed_version_code(): Long =
+        PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
+
+    @UsedByGodot fun open_update_store(): Boolean {
+        if (!has_update_store() || destroyed) return false
+        val activity = activity ?: return false
+        val fdroid = BuildConfig.UPDATE_CHANNEL == "fdroid"
+        val page = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
+            .setPackage(if (fdroid) "org.fdroid.fdroid" else "com.android.vending")
+        try {
+            activity.startActivity(page)
+            return true
+        } catch (_: android.content.ActivityNotFoundException) {
+            val url = if (fdroid) "https://jscommander.github.io/fdroid-repo/"
+                else "https://play.google.com/store/apps/details?id=${context.packageName}"
+            return try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                true
+            } catch (_: android.content.ActivityNotFoundException) {
+                Log.w("TunGo", "Could not open the update store")
+                false
+            }
+        }
+    }
+
+    @UsedByGodot fun install_update(path: String): Boolean {
+        if (BuildConfig.UPDATE_CHANNEL != "github" || destroyed) return false
+        val activity = activity ?: return false
+        try {
+            val root = File(context.filesDir, "updates").canonicalFile
+            val apk = File(path).canonicalFile
+            if (apk.extension != "apk" || !apk.isFile || apk.parentFile?.parentFile != root) return false
+            val intent = if (!context.packageManager.canRequestPackageInstalls()) {
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null))
+            } else {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            activity.startActivity(intent)
+            return true
+        } catch (_: Exception) {
+            Log.w("TunGo", "Could not open the system package installer")
+            return false
+        }
+    }
 
     @UsedByGodot fun export_logs(content: String, filename: String) {
         // Snapshot before the document picker pauses the Activity. Never treat a

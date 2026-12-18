@@ -4,7 +4,7 @@ class_name Constants extends RefCounted
 
 enum ThemeMode { SYSTEM, LIGHT, DARK }
 enum ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCONNECTING, ERROR }
-enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING, SOUND }
+enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING, SOUND, UPDATE }
 enum ErrorCode {
 	NONE = 0,
 	UI_ACTION_FAILED = 100,
@@ -36,7 +36,7 @@ enum Sfx { MASCOT = 0, BUTTON = 1, POWER_BUTTON = 2, SWITCH_ON = 3, SWITCH_OFF =
 
 # --- Constants ---
 
-const VERSION: String = "0.3.29"
+const VERSION: String = "0.3.30"
 const UI_SCALES: Array[float] = [1.0, 1.25, 1.5]
 const PHONE_WIDTH: float = 600.0
 const MASCOT_MAX_HEIGHT: float = 260.0
@@ -49,7 +49,7 @@ const THEME_MODES: Array[String] = ["system", "light", "dark"]
 const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error"]
 const JOURNAL_SOURCES: Array[String] = ["UI", "CORE", "SERVICE", "IPC"]
 const JOURNAL_EXPORT_PERIODS: Array[String] = ["run", "today", "week", "all"]
-const PAGE_NAMES: Array[String] = ["Главная", "Профили", "Настройки", "Логи", "О программе", "Внешний вид", "Маршрутизация", "Звук"]
+const PAGE_NAMES: Array[String] = ["Главная", "Профили", "Настройки", "Логи", "О программе", "Внешний вид", "Маршрутизация", "Звук", "Обновление"]
 
 # --- Public ---
 

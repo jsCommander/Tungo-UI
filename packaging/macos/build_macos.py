@@ -57,6 +57,10 @@ def main(options: argparse.Namespace) -> None:
     if host not in ("Darwin", "Linux"):
         raise RuntimeError("Build the macOS bundle on macOS or Linux")
     native = host == "Darwin"
+    installer_sign = getattr(options, "installer_sign", None)
+    notary_profile = getattr(options, "notary_profile", None)
+    if installer_sign and (not native or not options.sign or not notary_profile):
+        raise RuntimeError("The update package requires macOS, Developer ID Application and Installer identities, and a notary profile")
     package_format = options.format or ("dmg" if native else "zip")
     if not native and package_format == "dmg":
         raise RuntimeError("DMG packaging requires macOS; use --format zip on Linux")
@@ -122,9 +126,10 @@ def main(options: argparse.Namespace) -> None:
     executable = app / "Contents/MacOS" / plist["CFBundleExecutable"]
     if native:
         identity = options.sign or "-"
+        signing_flags = ["--options", "runtime", "--timestamp"] if installer_sign else []
         for binary in (helper, backend_helper, *app.rglob("*.dylib")):
-            run(["/usr/bin/codesign", "--force", "--sign", identity, str(binary)])
-        run(["/usr/bin/codesign", "--force", "--deep", "--sign", identity, str(app)])
+            run(["/usr/bin/codesign", "--force", *signing_flags, "--sign", identity, str(binary)])
+        run(["/usr/bin/codesign", "--force", "--deep", *signing_flags, "--sign", identity, str(app)])
         run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)])
         run([str(executable), "--headless", "--quit-after", "10", "--", "--test-profile"],
             check_engine_logs=True)
@@ -150,6 +155,27 @@ def main(options: argparse.Namespace) -> None:
         run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(unpacked / final_app.name)])
     else:
         create_dmg(final_app, package_path, work / "dmg")
+    if installer_sign:
+        installer = output / f"TunGo-{version}-macos-universal.pkg"
+        component = work / "component.pkg"
+        components = work / "components.plist"
+        app_root = work / "application"
+        app_root.mkdir()
+        shutil.copytree(final_app, app_root / final_app.name, symlinks=True)
+        run(["pkgbuild", "--analyze", "--root", str(app_root), str(components)])
+        with components.open("rb") as stream:
+            component_info = plistlib.load(stream)
+        for bundle in component_info:
+            bundle["BundleIsRelocatable"] = False
+        with components.open("wb") as stream:
+            plistlib.dump(component_info, stream)
+        run(["pkgbuild", "--root", str(app_root), "--component-plist", str(components),
+             "--identifier", plist["CFBundleIdentifier"] + ".installer", "--version", version,
+             "--install-location", "/Applications", str(component)])
+        run(["productbuild", "--package", str(component), "--sign", installer_sign, str(installer)])
+        run(["xcrun", "notarytool", "submit", str(installer), "--keychain-profile", notary_profile, "--wait"])
+        run(["xcrun", "stapler", "staple", str(installer)])
+        run(["xcrun", "stapler", "validate", str(installer)])
     source_path = output / f"TunGo-{version}-source.tar.gz"
     core = modules.get("tungo")
     if core is None:
@@ -189,6 +215,8 @@ if __name__ == "__main__":
     parser.add_argument("--output", help="Fresh directory for app, package, sources and checksums")
     parser.add_argument("--format", choices=("dmg", "zip"), help="Defaults to DMG on Mac or ZIP on Linux")
     parser.add_argument("--sign", help="Optional local signing identity (default: ad-hoc)")
+    parser.add_argument("--installer-sign", help="Developer ID Installer identity for the update package")
+    parser.add_argument("--notary-profile", help="notarytool keychain profile")
     parser.add_argument("--lipo", help="Universal Mach-O packager (lipo or llvm-lipo)")
     parser.add_argument("--rcodesign", default="rcodesign", help="macOS bundle signer on Linux")
     main(parser.parse_args())

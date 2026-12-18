@@ -15,7 +15,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_notices import collect
-from build_desktop import godot_templates, require_tool
+from build_desktop import backend_link_flags, godot_templates, require_tool
 from android_signing import signing_certificate, signing_environment
 from prepare_godot_assets import prepare_godot_assets
 
@@ -77,7 +77,8 @@ def main(args: argparse.Namespace) -> None:
     target.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, GOOS="android", GOARCH="arm64", CGO_ENABLED="1", CC=compiler,
                CGO_LDFLAGS="-Wl,-z,max-page-size=16384")
-    subprocess.run([args.go, "build", "-trimpath", "-buildmode=c-shared", "-ldflags=-s -w",
+    flags = backend_link_flags(args.update_channel == "github")
+    subprocess.run([args.go, "build", "-trimpath", "-buildmode=c-shared", f"-ldflags={flags}",
                     "-o", str(target / "libtungo_service.so"), "./platforms/android"],
                    cwd=ROOT, env=env, check=True)
     (target / "libtungo_service.h").unlink(missing_ok=True)
@@ -96,7 +97,8 @@ def main(args: argparse.Namespace) -> None:
     assets.mkdir(parents=True,exist_ok=True)
     (assets/"THIRD-PARTY-NOTICES.txt").write_text(collect(args.go))
     shutil.copy2(ROOT/"LICENSE",assets/"TUNGO-LICENSE.txt")
-    env=dict(os.environ,JAVA_HOME=str(java),ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk))
+    env=dict(os.environ,JAVA_HOME=str(java),ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk),
+             TUNGO_ANDROID_UPDATE_CHANNEL=args.update_channel)
     args.java, args.sdk = str(java), str(sdk)
     subprocess.run(["sh",str(template/"gradlew"),"-p",str(ANDROID),"assembleRelease","--no-daemon",f"-PgodotAar={aar}"],env=env,check=True)
     output=UI/"addons/tungo"
@@ -157,9 +159,17 @@ def export_apk(args: argparse.Namespace, env: dict[str, str]) -> None:
     portable=UI/"temp/android-export-engine"
     portable.mkdir(parents=True,exist_ok=True)
     binary=portable/"godot"
-    shutil.copy2(engine,binary)
     if platform.system() == "Darwin":
-        subprocess.run(["codesign","--force","--sign","-",str(binary)],check=True)
+        # Preserve the signature of the export engine and avoid copying its
+        # full backing storage when the source and destination share APFS.
+        staged = portable / "godot.staged"
+        subprocess.run(["/bin/cp", "-c", str(engine), str(staged)], check=True)
+        # A standalone binary no longer has the Info.plist of Godot.app.
+        subprocess.run(["codesign", "--force", "--sign", "-", str(staged)], check=True)
+        subprocess.run(["codesign", "--verify", str(staged)], check=True)
+        staged.replace(binary)
+    else:
+        shutil.copy2(engine,binary)
     (portable/"_sc_").touch()
     settings=portable/"editor_data/editor_settings-4.7.tres"
     settings.parent.mkdir(parents=True,exist_ok=True)
@@ -211,4 +221,5 @@ if __name__=="__main__":
     p.add_argument("--sdk",default=environment["ANDROID_HOME"])
     p.add_argument("--java",default=environment["JAVA_HOME"])
     p.add_argument("--templates",help="Directory with matching Godot export templates")
+    p.add_argument("--update-channel", choices=("github", "fdroid", "play"), default="fdroid")
     main(p.parse_args())

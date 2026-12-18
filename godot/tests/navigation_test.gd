@@ -52,7 +52,10 @@ func _run() -> void:
 			tests.check(not shell.home.home_header.is_visible_in_tree(), "The TunGo header only appears on Home")
 			tests.check(shell.settings_page.settings_sections.is_visible_in_tree() and shell.page_title.text == "Настройки", "Settings show the section links")
 			tests.check(shell.settings_page.section_profiles.global_position.y < shell.settings_page.section_logs.global_position.y and shell.settings_page.section_logs.global_position.y < shell.settings_page.section_appearance.global_position.y and shell.settings_page.section_routing.global_position.y < shell.settings_page.section_about.global_position.y, "Phone Settings follow the sidebar order, with About last")
-			var links: Array[Button] = [shell.settings_page.section_appearance, shell.settings_page.section_profiles, shell.settings_page.section_logs, shell.settings_page.section_sound, shell.settings_page.section_about]
+			var links: Array[Button] = [
+				shell.settings_page.section_appearance, shell.settings_page.section_profiles, shell.settings_page.section_logs,
+				shell.settings_page.section_sound, shell.settings_page.section_update, shell.settings_page.section_about,
+			]
 			for link: Button in links:
 				await story.click(link)
 				tests.check(story.fits(shell.page_title) and shell.nav_settings.button_pressed, "The chosen section has a readable header while Settings stays active")
@@ -98,6 +101,20 @@ func _run() -> void:
 			await story.click(shell.nav_home)
 			tests.check(shell.home.home_header.is_visible_in_tree() and shell.home.home_version.text == Constants.VERSION, "Home shows the TunGo header and release version")
 			tests.check(shell.home.scope.mascot.is_visible_in_tree() and shell.nav_home.button_pressed and not shell.nav_settings.button_pressed, "Home restores the frog and exactly one active tab")
+		)
+
+		await tests.it("checks for app updates when entering Settings", func() -> void:
+			await story.open(Vector2i(390, 844), 0)
+			var shell: AppView = story.shell
+			await story.click(shell.nav_settings)
+			await story.click(shell.settings_page.section_update)
+			tests.check(shell.page_title.text == "Обновление" and story.fits(shell.update_page.check), "Settings opens the update check")
+			tests.check(shell.update_page.version_label.text == "Текущая версия " + Constants.VERSION, "The installed version stays visible")
+			tests.check(shell.update_page.status.text == "Доступная версия: нет связи", "The automatic check keeps the available-version label visible when the service is unreachable")
+			tests.check(not shell.update_page.install.visible, "An unavailable backend does not offer installation")
+			await story.capture("updates-phone")
+			await story.click(shell.update_page.check)
+			tests.check(shell.update_page.status.text == "Доступная версия: нет связи" and not shell.update_page.install.visible, "The check can be retried manually")
 		)
 
 		await tests.it("changes theme and display scale without reconnecting or losing the selected profile", func() -> void:

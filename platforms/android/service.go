@@ -12,6 +12,7 @@ import "C"
 import (
 	"context"
 	"net"
+	"path/filepath"
 	"sync"
 	"unsafe"
 
@@ -85,6 +86,7 @@ func TungoAndroidStart(root *C.char) C.int {
 		unlock()
 		return 0
 	}
+	s.ConfigureUpdates(filepath.Dir(path), true)
 	cleanup, err := utils.WriteTungoInstanceLockInfo(path, s.InstanceLockInfo(l))
 	if err != nil {
 		s.Close()

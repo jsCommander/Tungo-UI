@@ -13,21 +13,28 @@ import (
 	"sync/atomic"
 	"time"
 
+	"tungo-app/vpn-backend/services/updates"
 	"tungo-app/vpn-backend/utils"
 )
 
 type Server struct {
-	app    *Application
-	events *eventStream
-	token  string
-	ctx    context.Context
-	cancel context.CancelFunc
+	app     *Application
+	events  *eventStream
+	token   string
+	ctx     context.Context
+	cancel  context.CancelFunc
+	updates *updates.Service
 
 	mu        sync.Mutex
 	http      *http.Server
 	publishMu sync.Mutex
 	closeOnce sync.Once
 	requestID atomic.Uint64
+}
+
+// ConfigureUpdates is called before the local server starts serving requests.
+func (s *Server) ConfigureUpdates(root string, enabled bool) {
+	s.updates = updates.New(root, enabled)
 }
 
 func New(app *Application) (*Server, error) {

@@ -13,6 +13,7 @@ const PAGE_SCENES: Dictionary[Constants.Page, String] = {
 	Constants.Page.APPEARANCE: "res://components/ui/pages/ui_appearance_page.tscn",
 	Constants.Page.ROUTING: "res://components/ui/pages/ui_routing_page.tscn",
 	Constants.Page.SOUND: "res://components/ui/pages/ui_sound_page.tscn",
+	Constants.Page.UPDATE: "res://components/ui/pages/ui_update_page.tscn",
 }
 
 # --- @onready ---
@@ -48,6 +49,7 @@ var journal_screen: JournalScreen
 var routing_page: RoutingPage
 var sound_page: SoundPage
 var about_page: AboutPage
+var update_page: UpdatePage
 var _pages: Dictionary[Constants.Page, Control] = {}
 var _page: Constants.Page = Constants.Page.HOME
 var _density: Constants.UiDensity = Constants.UiDensity.REGULAR
@@ -144,12 +146,13 @@ func _on_viewport_resized() -> void:
 # --- Public ---
 
 func show_page(page: Constants.Page) -> void:
+	var entering: bool = page != _page
 	var screen: Control = _pages.get(page)
 	if screen == null:
 		screen = _mount_page(page)
 		if screen == null:
 			return
-	if page != _page:
+	if entering:
 		_pages[_page].hide()
 		_page = page
 		page_scroll.scroll_vertical = 0
@@ -162,6 +165,8 @@ func show_page(page: Constants.Page) -> void:
 		journal_screen.open()
 	elif page == Constants.Page.ROUTING:
 		page_scroll.scroll_vertical = 0
+	elif page == Constants.Page.UPDATE and entering:
+		update_page.open()
 
 
 func apply_appearance() -> void:
@@ -243,11 +248,14 @@ func _mount_page(page: Constants.Page) -> Control:
 			routing_page.present(_view)
 		Constants.Page.SOUND:
 			sound_page = screen as SoundPage
+		Constants.Page.UPDATE:
+			update_page = screen as UpdatePage
+			update_page.install_requested.connect(SB.app_update_install_requested.emit)
 	return screen
 
 
 func _is_settings_child() -> bool:
-	return _page in [Constants.Page.ABOUT, Constants.Page.APPEARANCE, Constants.Page.ROUTING, Constants.Page.SOUND] \
+	return _page in [Constants.Page.ABOUT, Constants.Page.APPEARANCE, Constants.Page.ROUTING, Constants.Page.SOUND, Constants.Page.UPDATE] \
 		or (_density == Constants.UiDensity.COMPACT and _page in [Constants.Page.PROFILES, Constants.Page.LOGS])
 
 
