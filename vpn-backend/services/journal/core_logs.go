@@ -155,6 +155,15 @@ func coreErrorKind(err error) string {
 	if errors.As(err, &connection) {
 		return connection.Stage.String() + ": " + coreErrorKind(connection.Err)
 	}
+	var resume *client.ResumeDetectedError
+	if errors.As(err, &resume) {
+		if resume.ExpectedTick > 0 {
+			return fmt.Sprintf("system resume inferred from a timer delay · monotonic_elapsed_ms=%d · expected_tick_ms=%d · resume_gap_ms=%d",
+				resume.MonotonicElapsed.Milliseconds(), resume.ExpectedTick.Milliseconds(), resume.Gap.Milliseconds())
+		}
+		return fmt.Sprintf("system resume inferred from a clock gap · wall_elapsed_ms=%d · monotonic_elapsed_ms=%d · resume_gap_ms=%d",
+			resume.WallElapsed.Milliseconds(), resume.MonotonicElapsed.Milliseconds(), resume.Gap.Milliseconds())
+	}
 	var platform *models.AppError
 	if errors.As(err, &platform) {
 		// Do not serialize arbitrary error codes or messages, even from this type.
@@ -203,8 +212,7 @@ func coreErrorKind(err error) string {
 	if errors.As(err, &network) && network.Timeout() {
 		return "network timeout"
 	}
-	// The embedded core does not expose these session errors as public types.
-	// Match complete literals and emit only fixed descriptions.
+	// Keep recognizing legacy session errors using complete literals.
 	switch err.Error() {
 	case "resume detected":
 		return "system resume inferred from a clock gap"
