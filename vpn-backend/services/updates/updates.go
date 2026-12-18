@@ -72,7 +72,7 @@ func New(root string, enabled bool) *Service {
 		target: runtime.GOOS + "/" + runtime.GOARCH,
 		state:  State{Phase: "idle"},
 	}
-	if !enabled || len(key) != ed25519.PublicKeySize || packageName(s.target, "0.0.0") == "" {
+	if !enabled || packageName(s.target, "0.0.0") == "" {
 		s.state.Phase = "unavailable"
 	}
 	return s
@@ -107,6 +107,8 @@ func (s *Service) Check(ctx context.Context, current string, currentCode int64) 
 		s.state = State{Phase: "check_failed"}
 	case release == "":
 		s.state = State{Phase: "current"}
+	case pkg.File == "":
+		s.state = State{Phase: "manual", Version: release}
 	case previous.Phase == "ready" && previous.Version == release && s.pkg == pkg:
 		s.state = previous
 	default:
@@ -187,6 +189,9 @@ func (s *Service) check(ctx context.Context, current string, currentCode int64) 
 	}
 	if !newer(available, installed) {
 		return "", Package{}, nil
+	}
+	if len(s.key) != ed25519.PublicKeySize {
+		return version, Package{}, nil
 	}
 	prefix := releaseURL(version)
 	payload, err := s.read(ctx, prefix+"update.json", maxManifest)

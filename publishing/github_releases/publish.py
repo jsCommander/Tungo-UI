@@ -89,7 +89,7 @@ def build_release(options: argparse.Namespace, version: str, output: Path) -> li
     run(sys.executable, "packaging/macos/build_macos.py", *common, "--output", str(macos),
         "--format", "zip", *macos_args)
     run(sys.executable, "packaging/android/build_android.py", *common, "--output", str(android), "--release",
-        "--update-channel", "github" if update_key else "fdroid")
+        "--update-channel", "github")
 
     artifacts = [
         linux / f"TunGo-Setup-{version}-linux-x86_64.run",
@@ -97,6 +97,8 @@ def build_release(options: argparse.Namespace, version: str, output: Path) -> li
         android / f"TunGo-{version}-android-arm64.apk",
         macos / f"TunGo-{version}-source.tar.gz",
     ]
+    if options.windows_portable:
+        artifacts.append(options.windows_portable)
     if update_key:
         mac_installer = macos / f"TunGo-{version}-macos-universal.pkg"
         windows_installer = output / options.windows_installer.name
@@ -136,14 +138,13 @@ def main() -> None:
     parser.add_argument("--macos-installer-sign", help="Developer ID Installer signing identity for updates")
     parser.add_argument("--macos-notary-profile", help="notarytool keychain profile")
     parser.add_argument("--windows-installer", type=Path, help="Signed installer produced by packaging/windows/build_windows.py")
+    parser.add_argument("--windows-portable", type=Path, help="Windows ZIP produced by packaging/windows/build_windows.py --portable")
     parser.add_argument("--update-signing-key", type=Path, help="Ed25519 private key file outside the repository")
     parser.add_argument("--openssl", default="openssl", help="OpenSSL 3 executable")
     parser.add_argument("--rcodesign", default="rcodesign", help="macOS bundle signer on Linux")
     parser.add_argument("--output", type=Path, help="Fresh directory; defaults to releases/v<version>")
     parser.add_argument("--build-only", action="store_true", help="Build and verify without uploading to GitHub")
     options = parser.parse_args()
-    if not options.build_only and not options.update_signing_key:
-        raise RuntimeError("Publishing a release requires --update-signing-key and packages for all update platforms")
     host = platform.system()
     if host not in ("Darwin", "Linux"):
         raise RuntimeError("Run the release script on macOS or Linux")
@@ -171,6 +172,12 @@ def main() -> None:
     version = re.search(r'^config/version="(\d+\.\d+\.\d+)"$', (ROOT / "godot/project.godot").read_text(), re.M)
     if version is None:
         raise RuntimeError("Set config/version in godot/project.godot to X.Y.Z")
+    if options.windows_portable:
+        options.windows_portable = options.windows_portable.resolve()
+        if options.windows_portable.name != f"TunGo-{version[1]}-windows-x86_64.zip" or not options.windows_portable.is_file():
+            raise RuntimeError("Supply the portable Windows ZIP for the same version")
+    elif not options.build_only and not options.update_signing_key:
+        raise RuntimeError("Supply --windows-portable to publish all four platforms")
     if options.update_signing_key:
         if host != "Darwin" or not all((options.macos_sign, options.macos_installer_sign, options.macos_notary_profile)):
             raise RuntimeError("An all-platform update release requires macOS and the Apple signing and notary options")

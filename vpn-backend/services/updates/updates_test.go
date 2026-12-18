@@ -107,3 +107,16 @@ func TestModifiedCachedInstallerIsNotOffered(t *testing.T) {
 		t.Fatalf("modified cached installer was offered: %+v", state)
 	}
 }
+
+func TestReleaseWithoutUpdateKeyCanOnlyBeOpenedManually(t *testing.T) {
+	s := Service{
+		client: &http.Client{Transport: releaseTransport{latestRelease: `{"tag_name":"v0.3.31"}`}},
+		target: "linux/amd64",
+	}
+	if state := s.Check(context.Background(), "0.3.30", 0); state.Phase != "manual" || state.Version != "0.3.31" {
+		t.Fatalf("new release was not offered for manual installation: %+v", state)
+	}
+	if state := s.StartDownload(context.Background()); state.Phase != "manual" || state.Path != "" {
+		t.Fatalf("manual release could be downloaded by the updater: %+v", state)
+	}
+}

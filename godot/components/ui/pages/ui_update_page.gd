@@ -65,7 +65,7 @@ func _on_vpn_state_changed(view: VpnView) -> void:
 
 
 func _on_install_pressed() -> void:
-	if _phase == "unavailable":
+	if _phase in ["manual", "unavailable"]:
 		OS.shell_open(RELEASES)
 		return
 	var api: VpnApiClient = VpnControl.release_update_api()
@@ -151,11 +151,11 @@ func _present() -> void:
 	version_label.text = tr("Текущая версия %s") % _installed_version()
 	check.text = tr("Проверить") if _store_host == null else tr("Открыть магазин")
 	check.disabled = _busy()
-	install.visible = _phase in ["available", "ready", "download_failed", "install_failed", "unavailable"]
+	install.visible = _phase in ["available", "ready", "download_failed", "install_failed", "manual", "unavailable"]
 	install.text = tr("Установить")
 	if _phase == "ready":
 		install.text = tr("Продолжить")
-	elif _phase == "unavailable":
+	elif _phase in ["manual", "unavailable"]:
 		install.text = tr("Открыть GitHub")
 	progress.visible = _phase == "downloading"
 	progress.value = 100.0 * _downloaded / _size if _size > 0 else 0.0
