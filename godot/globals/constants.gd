@@ -31,7 +31,8 @@ enum JournalSource { UI, CORE, SERVICE, IPC }
 enum JournalExportPeriod { RUN, TODAY, WEEK, ALL }
 enum AlertKind { INFO, SUCCESS, WARNING, ERROR }
 enum UiDensity { REGULAR, COMPACT }
-enum Sfx { MASCOT, BUTTON, POWER_BUTTON, SWITCH_ON, SWITCH_OFF }
+# IDs are serialized in res://game_data/audio/app_sfx.tres.
+enum Sfx { MASCOT = 0, BUTTON = 1, POWER_BUTTON = 2, SWITCH_ON = 3, SWITCH_OFF = 4 }
 
 # --- Constants ---
 

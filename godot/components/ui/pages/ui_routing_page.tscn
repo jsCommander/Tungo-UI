@@ -1,6 +1,6 @@
 [gd_scene load_steps=7 format=3]
 
-[ext_resource type="Script" path="res://components/ui/routing_page/ui_routing_page.gd" id="script"]
+[ext_resource type="Script" path="res://components/ui/pages/ui_routing_page.gd" id="script"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_switch.tscn" id="switch"]
 [ext_resource type="PackedScene" path="res://components/ui/alert/ui_alert.tscn" id="alert"]

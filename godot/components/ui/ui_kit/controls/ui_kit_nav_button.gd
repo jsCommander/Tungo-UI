@@ -11,6 +11,8 @@ func _ready() -> void:
 	expand_icon = section_icon != null
 	theme_changed.connect(_refresh_indicator)
 	toggled.connect(_on_toggled)
+	if not Engine.is_editor_hint():
+		pressed.connect(SB.sfx_play_requested.emit.bind(Constants.Sfx.BUTTON, 0.03, 0.26))
 	_refresh_indicator()
 
 

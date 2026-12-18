@@ -1,0 +1,101 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/download.svg" id="save_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/trash-2.svg" id="clear_icon"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_icon_button.tscn" id="icon_button"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
+[ext_resource type="PackedScene" path="res://components/ui/journal_filter_group/ui_journal_filter_group.tscn" id="journal_filters"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_checkbox.tscn" id="checkbox"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_field.tscn" id="field"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_scroll_panel.tscn" id="scroll_panel"]
+[ext_resource type="Script" path="res://components/ui/pages/ui_journal_screen.gd" id="page_script"]
+
+[node name="Logs" instance=ExtResource("panel")]
+script = ExtResource("page_script")
+
+[node name="Scroll" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="Toolbar" type="VBoxContainer" parent="Scroll/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SearchRow" type="BoxContainer" parent="Scroll/Column/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LogSearch" parent="Scroll/Column/Toolbar/SearchRow" instance=ExtResource("field")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Поиск в логах"
+
+[node name="LogFilters" parent="Scroll/Column/Toolbar/SearchRow" instance=ExtResource("journal_filters")]
+unique_name_in_owner = true
+layout_mode = 2
+columns = 3
+toolbar_layout = true
+
+[node name="LogFiltersButton" parent="Scroll/Column/Toolbar/SearchRow" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Фильтры"
+
+[node name="Actions" type="HFlowContainer" parent="Scroll/Column/Toolbar"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="LogFollow" parent="Scroll/Column/Toolbar/Actions" instance=ExtResource("checkbox")]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Автопрокрутка"
+tooltip_text = "Следовать за новыми записями. Ручная прокрутка отключает слежение."
+
+[node name="LogExport" parent="Scroll/Column/Toolbar/Actions" instance=ExtResource("icon_button")]
+unique_name_in_owner = true
+layout_mode = 2
+icon = ExtResource("save_icon")
+tooltip_text = "Экспорт логов"
+accessibility_name = "Экспорт логов"
+
+[node name="LogClear" parent="Scroll/Column/Toolbar/Actions" instance=ExtResource("icon_button")]
+unique_name_in_owner = true
+layout_mode = 2
+icon = ExtResource("clear_icon")
+tooltip_text = "Очистить логи"
+accessibility_name = "Очистить логи"
+
+[node name="LogPanel" parent="Scroll/Column" node_paths=PackedStringArray("content") instance=ExtResource("scroll_panel")]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 100)
+content = NodePath("LogText")
+
+[node name="LogText" type="RichTextLabel" parent="Scroll/Column/LogPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+size_flags_horizontal = 3
+selection_enabled = true
+fit_content = true
+scroll_active = false
+theme_type_variation = &"KitJournalContent"
+
+[node name="ExportLogsDialog" type="FileDialog" parent="."]
+unique_name_in_owner = true
+title = "Экспорт логов"
+size = Vector2i(800, 500)
+file_mode = 4
+access = 2
+use_native_dialog = true
+filters = PackedStringArray("*.log ; Файл логов")

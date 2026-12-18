@@ -1,0 +1,57 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
+[ext_resource type="Script" path="res://components/ui/pages/ui_settings_page.gd" id="page_script"]
+
+[node name="Settings" type="MarginContainer"]
+unique_name_in_owner = true
+script = ExtResource("page_script")
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 20
+
+[node name="SettingsSections" type="VBoxContainer" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Column/SettingsSections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SectionProfiles" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Профили"
+
+[node name="SectionLogs" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Логи"
+
+[node name="SectionAppearance" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Внешний вид"
+
+[node name="SectionRouting" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Маршрутизация"
+
+[node name="SectionSound" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Звук"
+
+[node name="SectionAbout" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "О программе"

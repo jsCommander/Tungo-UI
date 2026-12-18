@@ -19,13 +19,13 @@ func _run() -> void:
 			await story.open()
 			_present_android()
 			await story.click(story.shell.nav_settings)
-			await story.click(story.shell.section_routing)
+			await story.click(story.shell.settings_page.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(story.fits(page.preset_toggle) and page.preset_toggle.button_pressed, "The application preset is enabled and reachable")
 			tests.check(story.fits(page.ip_route_toggle) and page.ip_route_toggle.button_pressed and not page.feedback.visible, "The IP preset is enabled and reachable, with no idle service report")
 			await story.capture("routing-overview")
 			await story.click(page.back)
-			tests.check(story.shell.settings_sections.is_visible_in_tree() and story.connections == 0 and story.disconnections == 0, "Browsing routing never starts or stops VPN")
+			tests.check(story.shell.settings_page.settings_sections.is_visible_in_tree() and story.connections == 0 and story.disconnections == 0, "Browsing routing never starts or stops VPN")
 		)
 
 		await tests.it("shows automatic application without asking the user to reconnect", func() -> void:
@@ -37,7 +37,7 @@ func _run() -> void:
 			story.view.routing.pending = true
 			story.shell.present(story.view)
 			await story.click(story.shell.nav_settings)
-			await story.click(story.shell.section_routing)
+			await story.click(story.shell.settings_page.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(page.status.message_label.text == "Применяем изменения…" and story.fits(page.ip_route_toggle), "An automatic routing restart is shown as pending, not as already applied or a request for manual action")
 			tests.check(story.connections == 0 and story.disconnections == 0, "Opening the pending page does not send duplicate connection commands")
@@ -51,7 +51,7 @@ func _run() -> void:
 			story.view.snapshot.last_error = VpnError.from_wire({"code": 503})
 			story.shell.present(story.view)
 			await story.click(story.shell.nav_settings)
-			await story.click(story.shell.section_routing)
+			await story.click(story.shell.settings_page.section_routing)
 			tests.check(story.shell.routing_page.status.message_label.text == "VPN не подключён. Проверьте, работает ли интернет без VPN. Не подключайтесь снова, пока сеть не восстановится.", "A failed replacement remains visible on the routing page instead of silently appearing applied")
 		)
 
@@ -59,13 +59,13 @@ func _run() -> void:
 			await story.open()
 			_present_android()
 			await story.click(story.shell.nav_settings)
-			await story.click(story.shell.section_routing)
+			await story.click(story.shell.settings_page.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			story.view.synchronized = false
 			story.view.sync_message = ""
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(not page.status.visible and not story.shell.alert.visible and page.preset_toggle.button_pressed and page.preset_toggle.disabled, "A routine service check retains the selected routes without claiming the service is down")
+			tests.check(not page.status.visible and not story.shell.notice_overlay.alert.visible and page.preset_toggle.button_pressed and page.preset_toggle.disabled, "A routine service check retains the selected routes without claiming the service is down")
 			story.view.sync_message = "VPN-служба не ответила на запрос состояния."
 			story.shell.present(story.view)
 			await story.frames()
@@ -80,7 +80,7 @@ func _run() -> void:
 		await tests.it("opens desktop routing without advertising Android controls", func() -> void:
 			await story.open(Vector2i(1280, 800))
 			await story.click(story.shell.nav_settings)
-			await story.click(story.shell.section_routing)
+			await story.click(story.shell.settings_page.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(story.fits(page.ip_route_toggle) and page.ip_route_toggle.button_pressed, "Desktop exposes the IP route preset and enables it by default")
 			tests.check(not page.preset_toggle.is_visible_in_tree(), "Desktop does not show the Android-only application toggle")
@@ -91,14 +91,14 @@ func _run() -> void:
 			tests.check(not page.ip_route_toggle.button_pressed, "Desktop displays the confirmed off state")
 			await story.capture("routing-desktop-off")
 			await story.click(page.back)
-			tests.check(story.fits(story.shell.section_appearance) and story.shell.section_about.global_position.y > story.shell.section_routing.global_position.y, "About is last in desktop Settings")
+			tests.check(story.fits(story.shell.settings_page.section_appearance) and story.shell.settings_page.section_about.global_position.y > story.shell.settings_page.section_routing.global_position.y, "About is last in desktop Settings")
 		)
 
 		await tests.it("keeps both toggles reachable on a narrow phone", func() -> void:
 			await story.open(Vector2i(320, 640))
 			_present_android()
 			await story.click(story.shell.nav_settings)
-			await story.click(story.shell.section_routing)
+			await story.click(story.shell.settings_page.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(story.fits(page.preset_toggle) and story.fits(page.ip_route_toggle), "Both routing toggles fit without scrolling")
 			await story.capture("routing-narrow")

@@ -17,7 +17,13 @@ var error_code: int
 # --- Lifecycle ---
 
 func _ready() -> void:
-	dismiss.pressed.connect(clear)
+	dismiss.pressed.connect(_on_dismiss_pressed)
+
+# --- Handlers ---
+
+func _on_dismiss_pressed() -> void:
+	SB.sfx_play_requested.emit(Constants.Sfx.BUTTON, 0.03, 0.26)
+	clear()
 
 # --- Public ---
 

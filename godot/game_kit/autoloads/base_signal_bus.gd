@@ -1,5 +1,9 @@
 class_name BaseSignalBus extends Node
 
+# --- Signals ---
+
+signal sfx_play_requested(id: int, pitch_variance: float, volume: float)
+
 # --- State ---
 
 var is_debug_mode: bool = OS.is_debug_build()

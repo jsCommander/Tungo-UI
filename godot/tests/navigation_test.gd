@@ -50,31 +50,29 @@ func _run() -> void:
 			popup.hide()
 			await story.click(shell.nav_settings)
 			tests.check(not shell.home.home_header.is_visible_in_tree(), "The TunGo header only appears on Home")
-			tests.check(shell.settings_sections.is_visible_in_tree() and not shell.scale_picker.is_visible_in_tree(), "Settings show section links, not an inline theme form")
-			tests.check(shell.section_profiles.global_position.y < shell.section_logs.global_position.y and shell.section_logs.global_position.y < shell.section_appearance.global_position.y and shell.section_routing.global_position.y < shell.section_about.global_position.y, "Phone Settings follow the sidebar order, with About last")
-			var links: Array[Button] = [shell.section_appearance, shell.section_profiles, shell.section_logs, shell.section_sound, shell.section_about]
-			var contents: Array[Control] = [shell.scale_picker, shell.profiles_import, shell.log_search, shell.sfx_toggle, shell.about_version]
-			for index: int in links.size():
-				await story.click(links[index])
-				if links[index] == shell.section_logs:
-					var bar: VScrollBar = shell.log_scroll.get_v_scroll_bar()
-					tests.check(shell.log_text.is_visible_in_tree() and shell.log_follow.button_pressed and absf(bar.value - (bar.max_value - bar.page)) <= 1.0 and shell.nav_settings.button_pressed, "The journal opens at the latest records with following enabled while Settings stays active")
-				else:
-					tests.check(story.fits(contents[index]) and shell.nav_settings.button_pressed, "The chosen section is readable while Settings stays active")
-				if links[index] == shell.section_appearance:
-					tests.check(shell.theme_field.global_position.y >= shell.scale_field.get_global_rect().end.y, "Phone Appearance shows one selector per row")
-				if links[index] == shell.section_sound:
-					tests.check(shell.page_title.text == "Звук" and shell.sfx_toggle.button_pressed, "Sound effects start enabled")
-					await story.click(shell.sfx_toggle)
+			tests.check(shell.settings_page.settings_sections.is_visible_in_tree() and shell.page_title.text == "Настройки", "Settings show the section links")
+			tests.check(shell.settings_page.section_profiles.global_position.y < shell.settings_page.section_logs.global_position.y and shell.settings_page.section_logs.global_position.y < shell.settings_page.section_appearance.global_position.y and shell.settings_page.section_routing.global_position.y < shell.settings_page.section_about.global_position.y, "Phone Settings follow the sidebar order, with About last")
+			var links: Array[Button] = [shell.settings_page.section_appearance, shell.settings_page.section_profiles, shell.settings_page.section_logs, shell.settings_page.section_sound, shell.settings_page.section_about]
+			for link: Button in links:
+				await story.click(link)
+				tests.check(story.fits(shell.page_title) and shell.nav_settings.button_pressed, "The chosen section has a readable header while Settings stays active")
+				if link == shell.settings_page.section_logs:
+					var bar: VScrollBar = shell.journal_screen.log_scroll.get_v_scroll_bar()
+					tests.check(shell.journal_screen.log_text.is_visible_in_tree() and shell.journal_screen.log_follow.button_pressed and absf(bar.value - (bar.max_value - bar.page)) <= 1.0 and shell.nav_settings.button_pressed, "The journal opens at the latest records with following enabled while Settings stays active")
+				if link == shell.settings_page.section_appearance:
+					tests.check(story.fits(shell.appearance_page.scale_picker) and shell.appearance_page.theme_field.global_position.y >= shell.appearance_page.scale_field.get_global_rect().end.y, "Phone Appearance shows one selector per row")
+				if link == shell.settings_page.section_sound:
+					tests.check(shell.page_title.text == "Звук" and shell.sound_page.sfx_toggle.button_pressed, "Sound effects start enabled")
+					await story.click(shell.sound_page.sfx_toggle)
 					await story.click(shell.back)
-					await story.click(shell.section_sound)
-					tests.check(not shell.sfx_toggle.button_pressed, "Turning effects off survives leaving and reopening Sound")
-					await story.click(shell.sfx_toggle)
-					tests.check(shell.sfx_toggle.button_pressed, "Sound effects can be turned back on")
-				if links[index] == shell.section_profiles:
-					var row: ProfileRow = shell.profile_rows.get_child(0) as ProfileRow
+					await story.click(shell.settings_page.section_sound)
+					tests.check(not shell.sound_page.sfx_toggle.button_pressed, "Turning effects off survives leaving and reopening Sound")
+					await story.click(shell.sound_page.sfx_toggle)
+					tests.check(shell.sound_page.sfx_toggle.button_pressed, "Sound effects can be turned back on")
+				if link == shell.settings_page.section_profiles:
+					var row: ProfileRow = shell.profiles_page.profile_rows.get_child(0) as ProfileRow
 					for profile_index: int in transports.size():
-						var profile_row: ProfileRow = shell.profile_rows.get_child(profile_index) as ProfileRow
+						var profile_row: ProfileRow = shell.profiles_page.profile_rows.get_child(profile_index) as ProfileRow
 						tests.check(story.fits(profile_row.transport_badge) and profile_row.transport_badge.accessibility_name == transports[profile_index].to_upper() and profile_row.transport_badge.texture == popup.get_item_icon(profile_index), "Profiles and the selector show the same readable transport badge")
 					tests.check(story.fits(shell.back) and story.fits(row.edit_button) and story.fits(row.delete_button) and shell.profiles_import.position.x > shell.page_title.position.x, "Profiles show a reachable back arrow, header add button and row actions")
 					tests.check(shell.profiles_import.icon == shell.home.add_profile.icon and shell.profiles_import.icon != null and shell.profiles_import.size == shell.home.add_profile.size, "The Profiles plus has the same appearance and dimensions as on Home")
@@ -88,12 +86,12 @@ func _run() -> void:
 					tests.check(story.fits(shell.profiles_import) and story.fits(row.transport_badge) and story.fits(row.edit_button) and story.fits(row.delete_button), "Profile management and the transport badge fit on a 320×480 phone")
 					story.resize(Vector2i(390, 844))
 					await story.frames()
-				if links[index] == shell.section_about:
-					tests.check(shell.about_version.text == "Версия " + str(ProjectSettings.get_setting("application/config/version")), "About shows the current application version")
+				if link == shell.settings_page.section_about:
+					tests.check(story.fits(shell.about_page.about_version) and shell.about_page.about_version.text == "Версия " + str(ProjectSettings.get_setting("application/config/version")), "About shows the current application version")
 					await story.capture("about")
-				if links[index] in [shell.section_appearance, shell.section_profiles, shell.section_logs, shell.section_sound]:
+				if link != shell.settings_page.section_about:
 					await story.click(shell.back)
-					tests.check(shell.settings_sections.is_visible_in_tree() and not shell.profiles_import.is_visible_in_tree(), "The back arrow returns to Settings and hides the profile action")
+					tests.check(shell.settings_page.settings_sections.is_visible_in_tree() and not shell.profiles_import.is_visible_in_tree(), "The back arrow returns to Settings and hides the profile action")
 				else:
 					await story.click(shell.nav_settings)
 			await story.capture("settings")
@@ -105,17 +103,17 @@ func _run() -> void:
 		await tests.it("changes theme and display scale without reconnecting or losing the selected profile", func() -> void:
 			await story.open(Vector2i(1280, 800))
 			await story.click(story.shell.nav_settings)
-			await story.click(story.shell.section_appearance)
-			tests.check(story.shell.theme_field.global_position.y >= story.shell.scale_field.get_global_rect().end.y, "Desktop Appearance shows one selector per row")
-			await story.choose(story.shell.scale_picker, 1)
-			tests.check(story.shell.scale_picker.get_item_text(story.shell.scale_picker.selected) == "125 %", "The interface supports a larger display scale")
-			await story.choose(story.shell.scale_picker, 0)
-			var captions: Array[Label] = [story.shell.scale_field.label, story.shell.theme_field.label]
-			await story.choose(story.shell.theme_picker, 1)
+			await story.click(story.shell.settings_page.section_appearance)
+			tests.check(story.shell.appearance_page.theme_field.global_position.y >= story.shell.appearance_page.scale_field.get_global_rect().end.y, "Desktop Appearance shows one selector per row")
+			await story.choose(story.shell.appearance_page.scale_picker, 1)
+			tests.check(story.shell.appearance_page.scale_picker.get_item_text(story.shell.appearance_page.scale_picker.selected) == "125 %", "The interface supports a larger display scale")
+			await story.choose(story.shell.appearance_page.scale_picker, 0)
+			var captions: Array[Label] = [story.shell.appearance_page.scale_field.label, story.shell.appearance_page.theme_field.label]
+			await story.choose(story.shell.appearance_page.theme_picker, 1)
 			var light: Color = story.shell.background.color
 			for caption: Label in captions:
 				tests.check(story.fits(caption) and caption.get_theme_color("font_color") == story.shell.page_title.get_theme_color("font_color"), "Field labels use the heading color in the light theme")
-			await story.choose(story.shell.theme_picker, 2)
+			await story.choose(story.shell.appearance_page.theme_picker, 2)
 			tests.check(story.shell.background.color.get_luminance() < light.get_luminance(), "Choosing a dark theme changes the visible panel")
 			for caption: Label in captions:
 				tests.check(story.fits(caption) and caption.get_theme_color("font_color") == story.shell.page_title.get_theme_color("font_color"), "Field labels use the heading color in the dark theme")

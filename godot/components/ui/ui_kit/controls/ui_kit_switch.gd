@@ -26,5 +26,10 @@ func _draw() -> void:
 
 # --- Handlers ---
 
-func _on_toggled(_enabled: bool) -> void:
+func _on_toggled(enabled: bool) -> void:
 	queue_redraw()
+	if not Engine.is_editor_hint():
+		var effect: Constants.Sfx = Constants.Sfx.SWITCH_ON if enabled else Constants.Sfx.SWITCH_OFF
+		# Apply a change to the audio preference before asking it to play feedback.
+		var request: Callable = SB.sfx_play_requested.emit.bind(effect, 0.02, 0.40)
+		request.call_deferred()

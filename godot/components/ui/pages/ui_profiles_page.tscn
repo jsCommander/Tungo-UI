@@ -1,0 +1,28 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
+[ext_resource type="Script" path="res://components/ui/pages/ui_profiles_page.gd" id="page_script"]
+
+[node name="Profiles" instance=ExtResource("panel")]
+script = ExtResource("page_script")
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="ProfilesEmpty" type="Label" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitMuted"
+text = "Пока нет профилей. Добавьте JSON-конфигурацию."
+autowrap_mode = 3
+
+[node name="Scroll" type="VBoxContainer" parent="Column"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ProfileRows" type="VBoxContainer" parent="Column/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14

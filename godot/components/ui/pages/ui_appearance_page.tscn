@@ -1,0 +1,39 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_select_field.tscn" id="select_field"]
+[ext_resource type="Script" path="res://components/ui/pages/ui_appearance_page.gd" id="page_script"]
+
+[node name="AppearancePage" type="MarginContainer"]
+script = ExtResource("page_script")
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 20
+
+[node name="Appearance" parent="Column" instance=ExtResource("panel")]
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Column/Appearance"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ScaleField" parent="Column/Appearance/Column" instance=ExtResource("select_field")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+caption = "Масштаб интерфейса"
+tooltip_text = "Размер текста и элементов"
+
+[node name="ThemeField" parent="Column/Appearance/Column" instance=ExtResource("select_field")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+caption = "Тема оформления"
+
+[node name="LanguageField" parent="Column/Appearance/Column" instance=ExtResource("select_field")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+caption = "Язык интерфейса"

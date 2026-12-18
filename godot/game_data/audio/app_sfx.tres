@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="AppSfxLibrary" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://game_data/audio/app_sfx_library.gd" id="script"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/popper-empty.wav" id="mascot"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/hi75-soft.wav" id="button"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/ps5-snappy.wav" id="power"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/guitar-toggle-on.wav" id="switch_on"]
+[ext_resource type="AudioStream" path="res://assets/audio/ui/guitar-toggle-off.wav" id="switch_off"]
+
+[resource]
+script = ExtResource("script")
+sounds = Dictionary[int, AudioStream]({
+0: ExtResource("mascot"),
+1: ExtResource("button"),
+2: ExtResource("power"),
+3: ExtResource("switch_on"),
+4: ExtResource("switch_off")
+})

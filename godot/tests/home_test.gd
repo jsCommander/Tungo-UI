@@ -216,7 +216,7 @@ func _run() -> void:
 					return
 			await story.frames()
 			await story.click(story.shell.nav_home)
-			tests.check(story.shell.home.connection_status.text == "Подключено" and story.shell.home.profile.get_item_text(0) == "Тестовый профиль 1" and not story.shell.alert.visible, "Returning immediately preserves the known session and profile without a status-lost warning")
+			tests.check(story.shell.home.connection_status.text == "Подключено" and story.shell.home.profile.get_item_text(0) == "Тестовый профиль 1" and not story.shell.notice_overlay.alert.visible, "Returning immediately preserves the known session and profile without a status-lost warning")
 			await story.click(story.shell.home.power)
 			tests.check(story.connections == 0 and story.disconnections == 0, "While checking the service, returning to the app cannot start or stop VPN")
 			story.view.synchronized = true
@@ -231,7 +231,7 @@ func _run() -> void:
 		await tests.it("shows startup progress and disables Connect until the service responds", func() -> void:
 			await story.open(Vector2i(390, 844), 0, true)
 			var home: KitHome = story.shell.home
-			tests.check(home.hero_status.text == "Читаем настройки…" and home.hero_status.get_visible_line_count() == 1 and home.startup_spinner.is_visible_in_tree() and not story.shell.alert.visible, "Home explains that settings are loading and shows progress")
+			tests.check(home.hero_status.text == "Читаем настройки…" and home.hero_status.get_visible_line_count() == 1 and home.startup_spinner.is_visible_in_tree() and not story.shell.notice_overlay.alert.visible, "Home explains that settings are loading and shows progress")
 			tests.check(home.startup_spinner.get_global_rect().end.x <= home.hero_status.global_position.x and absf(home.startup_spinner.get_global_rect().get_center().y - home.hero_status.get_global_rect().get_center().y) <= 1.0, "The spinner sits to the left of the status on the same line")
 			tests.check(home.power.disabled and home.profile.disabled and home.power.text == "Подключить", "Connect stays visible but disabled until the backend responds")
 			await story.click(home.power)
@@ -256,20 +256,20 @@ func _run() -> void:
 			story.view.sync_message = ""
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.connection_status.text == "Подключено" and not story.shell.alert.visible, "An in-progress backend check keeps the last state without an alert")
+			tests.check(story.shell.home.connection_status.text == "Подключено" and not story.shell.notice_overlay.alert.visible, "An in-progress backend check keeps the last state without an alert")
 			await story.capture("resume-checking-quiet")
 			story.view.sync_message = "VPN-служба не ответила на запрос состояния. Проверьте, работает ли сервис."
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.alert.is_visible_in_tree() and story.shell.alert.message_label.accessibility_name.begins_with("Предупреждение:") and story.shell.alert.message_label.text == story.view.sync_message, "A failed backend probe produces an actual service warning")
-			tests.check(story.shell.home.hero_status.text == "111_control_unavailable" and not story.shell.alert.code_label.visible, "The local service warning shows its own code near Connect")
+			tests.check(story.shell.notice_overlay.alert.is_visible_in_tree() and story.shell.notice_overlay.alert.message_label.accessibility_name.begins_with("Предупреждение:") and story.shell.notice_overlay.alert.message_label.text == story.view.sync_message, "A failed backend probe produces an actual service warning")
+			tests.check(story.shell.home.hero_status.text == "111_control_unavailable" and not story.shell.notice_overlay.alert.code_label.visible, "The local service warning shows its own code near Connect")
 			tests.check(story.shell.home.connection_status.text == "Последний статус: Подключено" and story.shell.home.power.disabled, "A confirmed link failure retains the old VPN state rather than inventing a disconnect")
 			await story.capture("resume-service-failed")
 			story.view.synchronized = true
 			story.view.sync_message = ""
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.hero_status.text == "Подключено" and not story.shell.alert.visible and not story.shell.home.power.disabled, "A fresh confirmed snapshot clears the service warning and re-enables actions")
+			tests.check(story.shell.home.hero_status.text == "Подключено" and not story.shell.notice_overlay.alert.visible and not story.shell.home.power.disabled, "A fresh confirmed snapshot clears the service warning and re-enables actions")
 			await story.capture("resume-service-recovered")
 		)
 
@@ -281,16 +281,16 @@ func _run() -> void:
 			story.shell.present(story.view)
 			await story.frames()
 			tests.check(story.shell.home.hero_status.text == "501_connection_timeout" and story.shell.home.power.text == "Подключить", "A connection timeout shows its number and name above Connect")
-			tests.check(story.shell.alert.message_label.text == guidance and not story.shell.alert.code_label.visible, "The toast only shows what to check before retrying")
+			tests.check(story.shell.notice_overlay.alert.message_label.text == guidance and not story.shell.notice_overlay.alert.code_label.visible, "The toast only shows what to check before retrying")
 			tests.check(story.shell.home.connection_status.get_theme_color("font_color") == story.shell.home.get_theme_color("log_error", "AppDarkJournal"), "The connection failure status is red")
 			await story.until(func() -> bool:
-				var toast: Rect2 = story.shell.alert.get_global_rect()
-				return story.fits(story.shell.alert) and absf(toast.end.y - (story.shell.home.statistics_bounds().position.y - 12.0)) <= 1.0,
+				var toast: Rect2 = story.shell.notice_overlay.alert.get_global_rect()
+				return story.fits(story.shell.notice_overlay.alert) and absf(toast.end.y - (story.shell.home.statistics_bounds().position.y - 12.0)) <= 1.0,
 				"The error toast settles above mobile statistics")
 			await story.capture("connection-error")
 			SD.set_language("en")
 			await story.frames()
-			tests.check(story.shell.alert.message_label.text == "Check your internet connection and the server address in the profile. Then try again.", "English renders the same backend error using frontend guidance")
+			tests.check(story.shell.notice_overlay.alert.message_label.text == "Check your internet connection and the server address in the profile. Then try again.", "English renders the same backend error using frontend guidance")
 			tests.check(story.shell.home.hero_status.text == "501_connection_timeout", "Switching languages keeps the error number and name unchanged")
 			await story.capture("connection-error-en")
 			SD.set_language("ru")
@@ -298,14 +298,14 @@ func _run() -> void:
 			story.resize(Vector2i(1040, 700))
 			await story.frames()
 			await story.until(func() -> bool:
-				var toast: Rect2 = story.shell.alert.get_global_rect()
+				var toast: Rect2 = story.shell.notice_overlay.alert.get_global_rect()
 				var statistics: Rect2 = story.shell.home.statistics_bounds()
-				return story.fits(story.shell.alert) and absf(toast.get_center().x - statistics.get_center().x) <= 1.0 and absf(toast.end.y - (statistics.position.y - 12.0)) <= 1.0,
+				return story.fits(story.shell.notice_overlay.alert) and absf(toast.get_center().x - statistics.get_center().x) <= 1.0 and absf(toast.end.y - (statistics.position.y - 12.0)) <= 1.0,
 				"The error toast settles above desktop statistics")
-			tests.check(story.shell.alert.message_label.accessibility_name.begins_with("Ошибка:"), "The toast identifies the failure as an error")
+			tests.check(story.shell.notice_overlay.alert.message_label.accessibility_name.begins_with("Ошибка:"), "The toast identifies the failure as an error")
 			await story.capture("connection-error-desktop")
-			await story.click(story.shell.alert.dismiss)
-			tests.check(not story.shell.alert.visible and story.shell.home.hero_status.text == "501_connection_timeout", "Dismissing the toast leaves the error status near Connect")
+			await story.click(story.shell.notice_overlay.alert.dismiss)
+			tests.check(not story.shell.notice_overlay.alert.visible and story.shell.home.hero_status.text == "501_connection_timeout", "Dismissing the toast leaves the error status near Connect")
 			await story.click(story.shell.home.power)
 			tests.check(story.connections == 1 and story.shell.home.connection_status.text == "501_connection_timeout", "Retry sends a request without claiming success or clearing the last confirmed failure")
 		)

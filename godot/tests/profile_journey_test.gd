@@ -54,7 +54,7 @@ func _run() -> void:
 			SB.vpn_stopped.connect(_on_stopped)
 			tests.check(story.shell.home.hero_status.text == "Читаем настройки…" and story.shell.home.power.disabled and story.shell.home.profile.disabled, "Startup disables connection and selection until the service responds")
 			await story.click(story.shell.nav_logs)
-			var logs: RichTextLabel = story.shell.log_text
+			var logs: RichTextLabel = story.shell.journal_screen.log_text
 			tests.check(logs.get_parsed_text().contains("[UI/APP] Interface opened"), "Logs show application startup before the service starts")
 			await story.click(story.shell.nav_home)
 			_started = true
@@ -87,36 +87,36 @@ func _run() -> void:
 			previous = _operations
 			await story.click(story.shell.home.power)
 			await story.until(func() -> bool: return _operations > previous, "Connect receives the native test-profile refusal")
-			tests.check(not _message.is_empty() and story.shell.alert.message_label.text == _message and story.shell.home.connection_status.text == "Не подключено" and not story.shell.home.power.button_pressed, "A rejected request shows its reason without falsely claiming VPN is connected")
-			tests.check(_operation_code == 249 and story.shell.home.hero_status.text == "249_test_profile" and not story.shell.alert.code_label.visible, "A rejected connection request shows its code and name above Connect and the toast only shows guidance")
+			tests.check(not _message.is_empty() and story.shell.notice_overlay.alert.message_label.text == _message and story.shell.home.connection_status.text == "Не подключено" and not story.shell.home.power.button_pressed, "A rejected request shows its reason without falsely claiming VPN is connected")
+			tests.check(_operation_code == 249 and story.shell.home.hero_status.text == "249_test_profile" and not story.shell.notice_overlay.alert.code_label.visible, "A rejected connection request shows its code and name above Connect and the toast only shows guidance")
 			await story.click(story.shell.nav_logs)
-			await story.until(func() -> bool: return story.shell.log_text.get_parsed_text().contains("SERVICE/PROFILES") and story.shell.log_text.get_parsed_text().contains("Тестовый профиль"), "The journal identifies the service and the profile behind its entries")
-			if story.shell.alert.visible:
-				await story.click(story.shell.alert.dismiss)
+			await story.until(func() -> bool: return story.shell.journal_screen.log_text.get_parsed_text().contains("SERVICE/PROFILES") and story.shell.journal_screen.log_text.get_parsed_text().contains("Тестовый профиль"), "The journal identifies the service and the profile behind its entries")
+			if story.shell.notice_overlay.alert.visible:
+				await story.click(story.shell.notice_overlay.alert.dismiss)
 			story.resize(Vector2i(1280, 680))
 			await story.frames()
-			await story.scroll_to_top(story.shell.log_scroll)
+			await story.scroll_to_top(story.shell.journal_screen.log_scroll)
 			await story.capture("logs-desktop")
 			story.resize(Vector2i(390, 844))
 			await story.frames()
-			await story.scroll_to_top(story.shell.log_scroll)
+			await story.scroll_to_top(story.shell.journal_screen.log_scroll)
 			await story.capture("logs-phone")
 			story.resize(Vector2i(1280, 800))
 			await story.frames()
-			await story.scroll_to_top(story.shell.log_scroll)
-			story.shell.export_dialog.use_native_dialog = false
-			story.shell.export_dialog.current_dir = _directory
-			await story.type_text(story.shell.log_search, "no matches in this view")
-			tests.check(story.shell.log_text.get_parsed_text().is_empty() and not story.shell.log_export.disabled, "Export stays available when the view filters hide all records")
-			await story.click(story.shell.log_export)
+			await story.scroll_to_top(story.shell.journal_screen.log_scroll)
+			story.shell.journal_screen.export_dialog.use_native_dialog = false
+			story.shell.journal_screen.export_dialog.current_dir = _directory
+			await story.type_text(story.shell.journal_screen.log_search, "no matches in this view")
+			tests.check(story.shell.journal_screen.log_text.get_parsed_text().is_empty() and not story.shell.journal_screen.log_export.disabled, "Export stays available when the view filters hide all records")
+			await story.click(story.shell.journal_screen.log_export)
 			dialog = story.shell.dialog_manager.current_dialog
 			var period_field: KitSelectField = dialog.get_node("%Period") as KitSelectField
 			var period: OptionButton = period_field.select
 			tests.check(period.item_count == 4 and period.get_selected_id() == Constants.JournalExportPeriod.RUN, "The export offers all four periods and defaults to this run")
 			tests.check((dialog.get_node("%Download") as Button).icon != null and (dialog.get_node("%Copy") as Button).icon != null, "Export actions have their own icons")
 			await story.click(dialog.get_node("%Close") as Button)
-			tests.check(not story.shell.dialog_manager.is_open and not story.shell.export_dialog.visible, "Closing the modal does not start an export")
-			await story.click(story.shell.log_export)
+			tests.check(not story.shell.dialog_manager.is_open and not story.shell.journal_screen.export_dialog.visible, "Closing the modal does not start an export")
+			await story.click(story.shell.journal_screen.log_export)
 			dialog = story.shell.dialog_manager.current_dialog
 			story.resize(Vector2i(390, 844))
 			await story.frames()
@@ -124,33 +124,33 @@ func _run() -> void:
 			story.resize(Vector2i(1280, 800))
 			await story.frames()
 			await story.click(dialog.get_node("%Download") as Button)
-			if not await story.until(func() -> bool: return story.shell.export_dialog.visible, "The journal export is loaded from the backend"):
+			if not await story.until(func() -> bool: return story.shell.journal_screen.export_dialog.visible, "The journal export is loaded from the backend"):
 				return
 			_export_filename = "tungo-%s-%s.log" % [Constants.VERSION, Time.get_date_string_from_system()]
-			tests.check(story.shell.export_dialog.current_file == _export_filename, "The default export name includes the app version and local date")
+			tests.check(story.shell.journal_screen.export_dialog.current_file == _export_filename, "The default export name includes the app version and local date")
 			var export_path: String = _directory.path_join(_export_filename)
-			await story.key(KEY_ENTER, story.shell.export_dialog)
+			await story.key(KEY_ENTER, story.shell.journal_screen.export_dialog)
 			var exported: String = FileAccess.get_file_as_string(export_path)
-			tests.check(exported.contains("[DEBUG] [HTTP ·") and exported.contains("Тестовый профиль") and story.shell.alert.message_label.text == "Логи сохранены.", "Download includes the full run independently of search and confirms the save")
-			await story.click(story.shell.alert.dismiss)
+			tests.check(exported.contains("[DEBUG] [HTTP ·") and exported.contains("Тестовый профиль") and story.shell.notice_overlay.alert.message_label.text == "Логи сохранены.", "Download includes the full run independently of search and confirms the save")
+			await story.click(story.shell.notice_overlay.alert.dismiss)
 			if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 				var clipboard: String = DisplayServer.clipboard_get()
-				await story.click(story.shell.log_export)
+				await story.click(story.shell.journal_screen.log_export)
 				dialog = story.shell.dialog_manager.current_dialog
 				await story.click(dialog.get_node("%Copy") as Button)
-				await story.until(func() -> bool: return story.shell.alert.message_label.text == "Логи скопированы.", "Clipboard export confirms copying the selected run")
+				await story.until(func() -> bool: return story.shell.notice_overlay.alert.message_label.text == "Логи скопированы.", "Clipboard export confirms copying the selected run")
 				tests.check(DisplayServer.clipboard_get().contains("Тестовый профиль"), "Clipboard contains full diagnostics, even with no matches on screen")
 				DisplayServer.clipboard_set(clipboard)
-				await story.click(story.shell.alert.dismiss)
-			await story.type_text(story.shell.log_search, "", true)
+				await story.click(story.shell.notice_overlay.alert.dismiss)
+			await story.type_text(story.shell.journal_screen.log_search, "", true)
 			await story.key(KEY_BACKSPACE)
-			await story.scroll_to_top(story.shell.log_scroll)
+			await story.scroll_to_top(story.shell.journal_screen.log_scroll)
 			previous = _operations
-			await story.click(story.shell.log_clear)
-			await story.until(func() -> bool: return _operations > previous and story.shell.log_text.text.is_empty(), "Clear journal is confirmed by the native backend")
-			tests.check(story.shell.log_text.text.is_empty() and not story.shell.alert.visible, "The journal reader reflects clearing without a backend rejection")
+			await story.click(story.shell.journal_screen.log_clear)
+			await story.until(func() -> bool: return _operations > previous and story.shell.journal_screen.log_text.text.is_empty(), "Clear journal is confirmed by the native backend")
+			tests.check(story.shell.journal_screen.log_text.text.is_empty() and not story.shell.notice_overlay.alert.visible, "The journal reader reflects clearing without a backend rejection")
 			await story.click(story.shell.nav_profiles)
-			var row: ProfileRow = story.shell.profile_rows.get_child(0) as ProfileRow
+			var row: ProfileRow = story.shell.profiles_page.profile_rows.get_child(0) as ProfileRow
 			tests.check(row.transport_badge.accessibility_name == "WSS" and row.transport_badge.texture != null, "The imported WSS profile shows its transport")
 			await story.click(row.edit_button)
 			dialog = story.shell.dialog_manager.current_dialog
@@ -163,7 +163,7 @@ func _run() -> void:
 			await story.click(dialog.get_node("%Import") as Button)
 			if not await story.until(func() -> bool: return not story.shell.dialog_manager.is_open and story.shell.home.profile.get_item_text(0) == "Рабочий профиль", "The renamed profile is confirmed by the service and updates Home"):
 				return
-			row = story.shell.profile_rows.get_child(0) as ProfileRow
+			row = story.shell.profiles_page.profile_rows.get_child(0) as ProfileRow
 			tests.check(row.title_label.text == "Рабочий профиль" and row.endpoint_label.text == "udp://example.invalid:9090" and row.transport_badge.accessibility_name == "UDP", "The list shows the confirmed name, UDP endpoint and transport badge")
 			await story.click(row.delete_button)
 			tests.check(story.fits(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button), "Requesting deletion first shows a confirmation action")
@@ -171,7 +171,7 @@ func _run() -> void:
 			tests.check(story.fits(row.edit_button) and not story.shell.dialog_manager.is_open, "Cancel preserves the profile on screen")
 			await story.click(row.delete_button)
 			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button)
-			await story.until(func() -> bool: return story.shell.profiles_empty.is_visible_in_tree(), "Confirmed deletion restores the empty profile list")
+			await story.until(func() -> bool: return story.shell.profiles_page.profiles_empty.is_visible_in_tree(), "Confirmed deletion restores the empty profile list")
 			await story.click(story.shell.nav_home)
 			tests.check(story.shell.home.power.text == "Добавить профиль" and story.shell.home.profile.disabled, "Deleting the last profile restores the empty Home page")
 		)

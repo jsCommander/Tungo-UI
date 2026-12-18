@@ -28,10 +28,10 @@ func _run() -> void:
 			SB.vpn_stopped.connect(func() -> void: _stopped = true)
 			_started = true
 			VpnControl.start_backend(story.backend_executable(), _directory, true)
-			if not await story.until(func() -> bool: return VpnControl.view.synchronized and story.shell.section_routing.visible, "The isolated native backend advertises the Android routing contract"):
-				return
 			await story.click(story.shell.nav_settings)
-			await story.click(story.shell.section_routing)
+			if not await story.until(func() -> bool: return VpnControl.view.synchronized and story.shell.settings_page.section_routing.visible, "The isolated native backend advertises the Android routing contract"):
+				return
+			await story.click(story.shell.settings_page.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(page.preset_toggle.button_pressed and not page.status.visible, "The real backend supplies an enabled Russian default without a manual apply action")
 			tests.check(page.ip_route_toggle.button_pressed, "The real backend enables the IP route preset by default")
@@ -47,15 +47,15 @@ func _run() -> void:
 			await story.cleanup()
 			await story.open(Vector2i(390, 844), 0, true)
 			await story.click(story.shell.nav_settings)
-			await story.click(story.shell.section_routing)
+			await story.click(story.shell.settings_page.section_routing)
 			page = story.shell.routing_page
 			tests.check(not page.preset_toggle.button_pressed, "Reopening preserves the disabled application preset")
 			tests.check(not page.ip_route_toggle.button_pressed, "Reopening preserves the independently disabled IP route preset")
 			await story.click(page.back)
-			await story.click(story.shell.section_appearance)
-			await story.choose(story.shell.scale_picker, 1)
+			await story.click(story.shell.settings_page.section_appearance)
+			await story.choose(story.shell.appearance_page.scale_picker, 1)
 			await story.click(story.shell.back)
-			await story.click(story.shell.section_routing)
+			await story.click(story.shell.settings_page.section_routing)
 			tests.check(story.fits(page.preset_toggle) and story.fits(page.ip_route_toggle), "Both toggles remain reachable after increasing the display scale")
 			await story.capture("routing-overview-light")
 		)

@@ -7,7 +7,7 @@ const SFX_BUS: StringName = &"Sfx"
 # --- Exports ---
 
 @export var sfx_pool_size: int = 20
-@export var sfx_streams: Dictionary[int, AudioStream]
+@export var sfx_library: SfxLibrary
 @export var crossfade_duration: float = 2.0
 
 # --- State ---
@@ -28,7 +28,8 @@ var _sfx_queue: Array[AudioManagerSfxItem]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_sfx_registry.assign(sfx_streams)
+	if sfx_library != null:
+		_sfx_registry = sfx_library.copy_streams()
 	_create_music_players()
 	_create_sfx_pool()
 	Log.log_debug(name, "AudioManager ready. SFX pool size: %d" % sfx_pool_size)

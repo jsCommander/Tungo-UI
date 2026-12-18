@@ -3,8 +3,6 @@ class_name RoutingPage extends VBoxContainer
 # --- Signals ---
 
 signal back_requested
-signal settings_requested(settings: AppRoutingSettings, reset: bool)
-signal scroll_reset_requested
 
 # --- @onready ---
 
@@ -28,6 +26,7 @@ func _ready() -> void:
 	preset_toggle.toggled.connect(_on_preset_toggled)
 	ip_route_toggle.toggled.connect(_on_ip_route_toggled)
 	reset_button.pressed.connect(_on_reset_routing)
+	SB.routing_saved.connect(_on_routing_saved)
 	_render()
 
 # --- Handlers ---
@@ -49,19 +48,14 @@ func _on_reset_routing() -> void:
 	next.revision = _view.routing.settings.revision
 	_save(next, true)
 
+func _on_routing_saved(_message: String) -> void:
+	_saving = false
+	_render()
+
 # --- Public ---
-
-func open() -> void:
-	scroll_reset_requested.emit()
-
 
 func present(view: VpnView) -> void:
 	_view = view
-	_render()
-
-
-func finish_save(_message: String) -> void:
-	_saving = false
 	_render()
 
 # --- Private ---
@@ -69,7 +63,7 @@ func finish_save(_message: String) -> void:
 func _save(settings: AppRoutingSettings, reset: bool = false) -> void:
 	_saving = true
 	_render()
-	settings_requested.emit(settings, reset)
+	SB.routing_requested.emit(settings, reset)
 
 
 func _render() -> void:

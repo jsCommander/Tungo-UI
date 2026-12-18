@@ -1,0 +1,74 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_external_link.tscn" id="external_link"]
+[ext_resource type="Script" path="res://components/ui/pages/ui_about_page.gd" id="page_script"]
+
+[node name="About" instance=ExtResource("panel")]
+content_padding = Vector4(16, 16, 16, 16)
+script = ExtResource("page_script")
+
+[node name="Scroll" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 20
+
+[node name="AboutVersion" type="Label" parent="Scroll/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Description" type="Label" parent="Scroll/Column"]
+layout_mode = 2
+autowrap_mode = 3
+text = "TunGo — быстрый и лёгкий VPN с открытым исходным кодом (AGPLv3). Он потребляет мало памяти и ресурсов процессора, использует Noise IK и поддерживает UDP, TCP и WebSocket (включая WSS)."
+
+[node name="Sources" type="VBoxContainer" parent="Scroll/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Scroll/Column/Sources"]
+layout_mode = 2
+theme_type_variation = &"KitHeading"
+text = "Исходный код"
+
+[node name="Links" type="HFlowContainer" parent="Scroll/Column/Sources"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="Core" parent="Scroll/Column/Sources/Links" instance=ExtResource("external_link")]
+layout_mode = 2
+text = "Ядро"
+url = "https://github.com/NLipatov/TunGo"
+
+[node name="Interface" parent="Scroll/Column/Sources/Links" instance=ExtResource("external_link")]
+layout_mode = 2
+text = "Интерфейс"
+url = "https://github.com/jsCommander/Tungo-UI"
+
+[node name="Developers" type="VBoxContainer" parent="Scroll/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Scroll/Column/Developers"]
+layout_mode = 2
+theme_type_variation = &"KitHeading"
+text = "Разработчики"
+
+[node name="Links" type="HFlowContainer" parent="Scroll/Column/Developers"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="CoreAuthor" parent="Scroll/Column/Developers/Links" instance=ExtResource("external_link")]
+layout_mode = 2
+text = "NLipatov"
+url = "https://github.com/NLipatov"
+
+[node name="InterfaceAuthor" parent="Scroll/Column/Developers/Links" instance=ExtResource("external_link")]
+layout_mode = 2
+text = "jsCommander"
+url = "https://github.com/jsCommander"

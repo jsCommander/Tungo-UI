@@ -42,9 +42,9 @@ func _run() -> void:
 			story.touch_mode()
 			await story.open(Vector2i(390, 568), 12)
 			await story.tap(story.shell.nav_settings)
-			await story.tap(story.shell.section_profiles)
+			await story.tap(story.shell.settings_page.section_profiles)
 			var scroll: ScrollContainer = story.shell.page_scroll
-			var row: ProfileRow = story.shell.profile_rows.get_child(1) as ProfileRow
+			var row: ProfileRow = story.shell.profiles_page.profile_rows.get_child(1) as ProfileRow
 			await story.swipe(row.edit_button.get_global_rect().get_center())
 			tests.check(scroll.scroll_vertical > 0 and not story.shell.dialog_manager.is_open, "A swipe starting on Edit scrolls without opening the editor")
 			for _attempt: int in 6:
@@ -63,15 +63,15 @@ func _run() -> void:
 				story.journal_entries.append(JournalEntry.from_wire({"time": "00:00", "level": "info", "source": "SERVICE", "message": "Synthetic log entry %d" % index}))
 			story.present_journal()
 			await story.tap(story.shell.nav_settings)
-			await story.tap(story.shell.section_logs)
-			var end_position: int = story.shell.log_scroll.scroll_vertical
-			await story.swipe(story.shell.log_scroll.get_global_rect().get_center(), 180.0)
-			var reading_position: int = story.shell.log_scroll.scroll_vertical
-			tests.check(reading_position < end_position and not story.shell.log_follow.button_pressed, "A finger scroll reaches older records and disables auto-follow (end: %d, reading: %d, follow: %s)" % [end_position, reading_position, story.shell.log_follow.button_pressed])
+			await story.tap(story.shell.settings_page.section_logs)
+			var end_position: int = story.shell.journal_screen.log_scroll.scroll_vertical
+			await story.swipe(story.shell.journal_screen.log_scroll.get_global_rect().get_center(), 180.0)
+			var reading_position: int = story.shell.journal_screen.log_scroll.scroll_vertical
+			tests.check(reading_position < end_position and not story.shell.journal_screen.log_follow.button_pressed, "A finger scroll reaches older records and disables auto-follow (end: %d, reading: %d, follow: %s)" % [end_position, reading_position, story.shell.journal_screen.log_follow.button_pressed])
 			story.journal_entries.append(JournalEntry.from_wire({"time": "00:01", "level": "info", "source": "SERVICE", "message": "Later backend entry"}))
 			story.present_journal()
 			await story.frames()
-			tests.check(story.shell.log_scroll.scroll_vertical == reading_position and story.shell.log_text.get_parsed_text().contains("Later backend entry"), "Incoming records stay live without moving a manually scrolled reader (before: %d, after: %d)" % [reading_position, story.shell.log_scroll.scroll_vertical])
+			tests.check(story.shell.journal_screen.log_scroll.scroll_vertical == reading_position and story.shell.journal_screen.log_text.get_parsed_text().contains("Later backend entry"), "Incoming records stay live without moving a manually scrolled reader (before: %d, after: %d)" % [reading_position, story.shell.journal_screen.log_scroll.scroll_vertical])
 			await story.capture("journal-scrolled")
 		)
 

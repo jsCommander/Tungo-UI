@@ -126,6 +126,7 @@ theme_type_variation = &"KitConnect"
 toggle_mode = true
 text = "Подключить"
 alignment = 1
+emphasize_press_sound = true
 
 [node name="ConnectionSpinner" parent="Grid/Upper/VisualCell/Display/Actions/Power" instance=ExtResource("5")]
 unique_name_in_owner = true

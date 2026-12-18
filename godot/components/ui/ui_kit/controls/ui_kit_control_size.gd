@@ -19,11 +19,24 @@ const HEIGHTS: Array[float] = [36.0, 44.0, 56.0]
 	set(value):
 		square = value
 		_update_minimum_size()
+@export var emphasize_press_sound: bool = false
 
 # --- Lifecycle ---
 
 func _ready() -> void:
 	_update_minimum_size()
+	var control: Control = self
+	var button: BaseButton = control as BaseButton
+	if button != null and not Engine.is_editor_hint():
+		button.pressed.connect(_on_press_sound)
+
+# --- Handlers ---
+
+func _on_press_sound() -> void:
+	if emphasize_press_sound:
+		SB.sfx_play_requested.emit(Constants.Sfx.POWER_BUTTON, 0.02, 0.55)
+	else:
+		SB.sfx_play_requested.emit(Constants.Sfx.BUTTON, 0.03, 0.26)
 
 # --- Public ---
 
