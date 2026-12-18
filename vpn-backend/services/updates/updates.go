@@ -1,9 +1,8 @@
-// Package updates checks and downloads signed GitHub releases.
+// Package updates checks and downloads TunGo GitHub releases.
 package updates
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -23,25 +22,15 @@ import (
 
 const releaseRepository = "https://github.com/jsCommander/Tungo-UI/releases"
 const latestRelease = "https://api.github.com/repos/jsCommander/Tungo-UI/releases/latest"
-const maxManifest = 64 * 1024
 const maxPackage = 1024 * 1024 * 1024
-
-// Set at build time for direct-download packages. Never embed the private key.
-var publicKeyHex string
 
 var versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 
-type Package struct {
-	File        string `json:"file"`
-	Size        int64  `json:"size"`
-	SHA256      string `json:"sha256"`
-	VersionCode int64  `json:"version_code,omitempty"`
-}
-
-type manifest struct {
-	Schema   int                `json:"schema"`
-	Version  string             `json:"version"`
-	Packages map[string]Package `json:"packages"`
+type releaseAsset struct {
+	Name   string `json:"name"`
+	State  string `json:"state"`
+	Size   int64  `json:"size"`
+	Digest string `json:"digest"`
 }
 
 type State struct {
@@ -54,20 +43,17 @@ type State struct {
 
 type Service struct {
 	client *http.Client
-	key    ed25519.PublicKey
 	root   string
 	target string
 
 	mu    sync.Mutex
 	state State
-	pkg   Package
+	pkg   releaseAsset
 }
 
 func New(root string, enabled bool) *Service {
-	key, _ := hex.DecodeString(publicKeyHex)
 	s := &Service{
 		client: &http.Client{Timeout: 45 * time.Minute, CheckRedirect: checkRedirect},
-		key:    key,
 		root:   filepath.Join(root, "updates"),
 		target: runtime.GOOS + "/" + runtime.GOARCH,
 		state:  State{Phase: "idle"},
@@ -84,7 +70,7 @@ func (s *Service) State() State {
 	return s.state
 }
 
-func (s *Service) Check(ctx context.Context, current string, currentCode int64) State {
+func (s *Service) Check(ctx context.Context, current string) State {
 	s.mu.Lock()
 	switch s.state.Phase {
 	case "unavailable", "checking", "downloading":
@@ -98,7 +84,7 @@ func (s *Service) Check(ctx context.Context, current string, currentCode int64) 
 
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	release, pkg, err := s.check(ctx, current, currentCode)
+	release, pkg, err := s.check(ctx, current)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -107,7 +93,7 @@ func (s *Service) Check(ctx context.Context, current string, currentCode int64) 
 		s.state = State{Phase: "check_failed"}
 	case release == "":
 		s.state = State{Phase: "current"}
-	case pkg.File == "":
+	case pkg.Name == "":
 		s.state = State{Phase: "manual", Version: release}
 	case previous.Phase == "ready" && previous.Version == release && s.pkg == pkg:
 		s.state = previous
@@ -149,7 +135,7 @@ func (s *Service) VerifyDownload() State {
 	return state
 }
 
-func verifyFile(path string, pkg Package) error {
+func verifyFile(path string, pkg releaseAsset) error {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() != pkg.Size {
 		return errors.New("invalid cached update file")
@@ -161,68 +147,50 @@ func verifyFile(path string, pkg Package) error {
 	defer file.Close()
 	hash := sha256.New()
 	n, err := io.Copy(hash, io.LimitReader(file, pkg.Size+1))
-	if err != nil || n != pkg.Size || !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), pkg.SHA256) {
+	if err != nil || n != pkg.Size || !strings.EqualFold("sha256:"+hex.EncodeToString(hash.Sum(nil)), pkg.Digest) {
 		return errors.New("cached update failed integrity verification")
 	}
 	return nil
 }
 
-func (s *Service) check(ctx context.Context, current string, currentCode int64) (string, Package, error) {
+func (s *Service) check(ctx context.Context, current string) (string, releaseAsset, error) {
 	installed, err := parseVersion(current)
 	if err != nil {
-		return "", Package{}, err
+		return "", releaseAsset{}, err
 	}
 	var release struct {
-		Tag string `json:"tag_name"`
+		Tag    string         `json:"tag_name"`
+		Assets []releaseAsset `json:"assets"`
 	}
 	raw, err := s.read(ctx, latestRelease, 1024*1024)
 	if err != nil {
-		return "", Package{}, err
+		return "", releaseAsset{}, err
 	}
 	if err := json.Unmarshal(raw, &release); err != nil || !strings.HasPrefix(release.Tag, "v") {
-		return "", Package{}, errors.New("invalid GitHub release")
+		return "", releaseAsset{}, errors.New("invalid GitHub release")
 	}
 	version := strings.TrimPrefix(release.Tag, "v")
 	available, err := parseVersion(version)
 	if err != nil {
-		return "", Package{}, err
+		return "", releaseAsset{}, err
 	}
 	if !newer(available, installed) {
-		return "", Package{}, nil
+		return "", releaseAsset{}, nil
 	}
-	if len(s.key) != ed25519.PublicKeySize {
-		return version, Package{}, nil
-	}
-	prefix := releaseURL(version)
-	payload, err := s.read(ctx, prefix+"update.json", maxManifest)
-	if err != nil {
-		return "", Package{}, err
-	}
-	signature, err := s.read(ctx, prefix+"update.json.sig", ed25519.SignatureSize)
-	if err != nil || !ed25519.Verify(s.key, payload, signature) {
-		return "", Package{}, errors.New("invalid update signature")
-	}
-	var doc manifest
-	if err := json.Unmarshal(payload, &doc); err != nil || doc.Schema != 1 || doc.Version != version {
-		return "", Package{}, errors.New("invalid update manifest")
-	}
-	pkg := doc.Packages[s.target]
-	digest, _ := hex.DecodeString(pkg.SHA256)
-	if pkg.File != packageName(s.target, version) || len(digest) != sha256.Size || pkg.Size <= 0 || pkg.Size > maxPackage {
-		return "", Package{}, errors.New("invalid update package")
-	}
-	if s.target == "android/arm64" {
-		if currentCode <= 0 || pkg.VersionCode <= 0 {
-			return "", Package{}, errors.New("invalid Android version code")
-		}
-		if pkg.VersionCode <= currentCode {
-			return "", Package{}, nil
+	name := packageName(s.target, version)
+	for _, asset := range release.Assets {
+		if asset.Name == name && asset.State == "uploaded" && asset.Size > 0 && asset.Size <= maxPackage {
+			digest, ok := strings.CutPrefix(asset.Digest, "sha256:")
+			decoded, err := hex.DecodeString(digest)
+			if ok && err == nil && len(decoded) == sha256.Size {
+				return version, asset, nil
+			}
 		}
 	}
-	return version, pkg, nil
+	return version, releaseAsset{}, nil
 }
 
-func (s *Service) download(ctx context.Context, version string, pkg Package) {
+func (s *Service) download(ctx context.Context, version string, pkg releaseAsset) {
 	path, err := s.save(ctx, version, pkg)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -234,8 +202,8 @@ func (s *Service) download(ctx context.Context, version string, pkg Package) {
 	s.state.Path = path
 }
 
-func (s *Service) save(ctx context.Context, version string, pkg Package) (path string, err error) {
-	response, err := s.get(ctx, releaseURL(version)+pkg.File)
+func (s *Service) save(ctx context.Context, version string, pkg releaseAsset) (path string, err error) {
+	response, err := s.get(ctx, releaseURL(version)+pkg.Name)
 	if err != nil {
 		return "", err
 	}
@@ -267,13 +235,13 @@ func (s *Service) save(ctx context.Context, version string, pkg Package) (path s
 	if err != nil {
 		return "", err
 	}
-	if n != pkg.Size || !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), pkg.SHA256) {
+	if n != pkg.Size || !strings.EqualFold("sha256:"+hex.EncodeToString(hash.Sum(nil)), pkg.Digest) {
 		return "", errors.New("downloaded update failed integrity verification")
 	}
 	if err := file.Close(); err != nil {
 		return "", err
 	}
-	path = filepath.Join(dir, pkg.File)
+	path = filepath.Join(dir, pkg.Name)
 	return path, os.Rename(staging, path)
 }
 

@@ -146,8 +146,8 @@ func update_status() -> Response:
 	return await _request(HTTPClient.METHOD_GET, "/updates", {}, 5.0, false, true)
 
 
-func check_for_update(current: String, current_code: int) -> Response:
-	var path: String = "/updates/check?current=%s&current_code=%d" % [current.uri_encode(), current_code]
+func check_for_update(current: String) -> Response:
+	var path: String = "/updates/check?current=%s" % current.uri_encode()
 	return await _request(HTTPClient.METHOD_POST, path, {}, 20.0, false, true, true)
 
 

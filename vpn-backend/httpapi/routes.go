@@ -53,9 +53,7 @@ func (s *Server) routes() *http.ServeMux {
 			writeJSON(w, http.StatusOK, s.updates.State())
 		})
 		mux.HandleFunc("POST /updates/check", func(w http.ResponseWriter, r *http.Request) {
-			current := r.URL.Query()
-			currentCode, _ := strconv.ParseInt(current.Get("current_code"), 10, 64)
-			writeJSON(w, http.StatusOK, s.updates.Check(r.Context(), current.Get("current"), currentCode))
+			writeJSON(w, http.StatusOK, s.updates.Check(r.Context(), r.URL.Query().Get("current")))
 		})
 		mux.HandleFunc("POST /updates/download", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, s.updates.StartDownload(s.ctx))

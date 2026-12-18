@@ -28,7 +28,6 @@ var _path: String = ""
 var _reading: bool = false
 var _waiting_for_service: bool = false
 var _store_host: Object
-var _installed_code: int = 0
 
 # --- Lifecycle ---
 
@@ -44,8 +43,6 @@ func _ready() -> void:
 		var platform: Object = Engine.get_singleton("TunGoPlatform")
 		if platform.has_method("has_update_store") and bool(platform.call("has_update_store")):
 			_store_host = platform
-		if platform.has_method("installed_version_code"):
-			_installed_code = int(platform.call("installed_version_code"))
 	_present()
 
 
@@ -101,7 +98,7 @@ func open() -> void:
 		return
 	_available_version = ""
 	_set_phase("checking")
-	_accept(await api.check_for_update(_installed_version(), _installed_code))
+	_accept(await api.check_for_update(_installed_version()))
 
 
 # --- Private ---

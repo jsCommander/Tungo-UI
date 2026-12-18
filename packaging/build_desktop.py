@@ -24,15 +24,6 @@ def require_tool(executable: str, name: str) -> str:
     return os.path.abspath(resolved)
 
 
-def backend_link_flags(use_update_key: bool = True) -> str:
-    key = os.environ.get("TUNGO_UPDATE_PUBLIC_KEY", "") if use_update_key else ""
-    if not key:
-        return "-s -w"
-    if not re.fullmatch(r"[a-fA-F0-9]{64}", key):
-        raise RuntimeError("TUNGO_UPDATE_PUBLIC_KEY must be an Ed25519 public key in hex")
-    return "-s -w -X tungo-app/vpn-backend/services/updates.publicKeyHex=" + key
-
-
 def godot_templates(godot: str) -> Path:
     version = subprocess.check_output([godot, "--version", "--", "--test-profile"], text=True).strip()
     match = re.match(r"^(\d+\.\d+(?:\.\d+)?\.[^.]+)", version)
@@ -84,8 +75,7 @@ def build(go: str, target: str | None = None, *, lipo: str | None = None) -> tup
         for arch in architectures:
             binary = work / f"{arch}-{executable}"
             env = dict(os.environ, GOOS=goos, GOARCH=arch, CGO_ENABLED="0")
-            flags = backend_link_flags() if executable == "tungo-backend" else "-s -w"
-            subprocess.run([go, "build", "-trimpath", f"-ldflags={flags}", "-o", str(binary),
+            subprocess.run([go, "build", "-trimpath", "-ldflags=-s -w", "-o", str(binary),
                             f"./{package}"], cwd=ROOT, env=env, check=True)
             inputs.append(binary)
         destination = output / (executable + (".exe" if target == "windows" else ""))

@@ -32,8 +32,8 @@ def main() -> None:
     if not args.portable:
         if os.name != "nt":
             raise RuntimeError("Run the Windows installer build on Windows")
-        if not (args.publisher_thumbprint and args.timestamp_url and os.environ.get("TUNGO_UPDATE_PUBLIC_KEY")):
-            raise RuntimeError("The signed installer requires a signing certificate, timestamp URL and TUNGO_UPDATE_PUBLIC_KEY")
+        if not (args.publisher_thumbprint and args.timestamp_url):
+            raise RuntimeError("The signed installer requires a signing certificate and timestamp URL")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     version = re.search(r'^config/version="(\d+\.\d+\.\d+)"$', (UI / "project.godot").read_text(), re.M)[1]
@@ -74,7 +74,6 @@ def main() -> None:
     installer = output / f"TunGo-Setup-{version}-windows-x86_64.exe"
     subprocess.run([signtool, *signing, str(installer)], check=True)
     subprocess.run([signtool, "verify", "/pa", str(installer)], check=True)
-    installer.with_suffix(".update-key").write_text(os.environ["TUNGO_UPDATE_PUBLIC_KEY"] + "\n", encoding="ascii")
     print(installer)
 
 

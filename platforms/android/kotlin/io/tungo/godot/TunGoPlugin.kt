@@ -74,10 +74,6 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot fun has_update_store(): Boolean =
         BuildConfig.UPDATE_CHANNEL == "fdroid" || BuildConfig.UPDATE_CHANNEL == "play"
 
-    @Suppress("DEPRECATION")
-    @UsedByGodot fun installed_version_code(): Long =
-        PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
-
     @UsedByGodot fun open_update_store(): Boolean {
         if (!has_update_store() || destroyed) return false
         val activity = activity ?: return false
@@ -100,6 +96,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
+    @Suppress("DEPRECATION")
     @UsedByGodot fun install_update(path: String): Boolean {
         if (BuildConfig.UPDATE_CHANNEL != "github" || destroyed) return false
         val activity = activity ?: return false
@@ -107,7 +104,12 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
             val root = File(context.filesDir, "updates").canonicalFile
             val apk = File(path).canonicalFile
             if (apk.extension != "apk" || !apk.isFile || apk.parentFile?.parentFile != root) return false
-            val intent = if (!context.packageManager.canRequestPackageInstalls()) {
+            val packages = context.packageManager
+            val archive = packages.getPackageArchiveInfo(apk.path, 0) ?: return false
+            if (archive.packageName != context.packageName) return false
+            val installed = packages.getPackageInfo(context.packageName, 0)
+            if (PackageInfoCompat.getLongVersionCode(archive) <= PackageInfoCompat.getLongVersionCode(installed)) return false
+            val intent = if (!packages.canRequestPackageInstalls()) {
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null))
             } else {
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)

@@ -15,7 +15,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_notices import collect
-from build_desktop import backend_link_flags, godot_templates, require_tool
+from build_desktop import godot_templates, require_tool
 from android_signing import signing_certificate, signing_environment
 from prepare_godot_assets import prepare_godot_assets
 
@@ -77,8 +77,7 @@ def main(args: argparse.Namespace) -> None:
     target.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, GOOS="android", GOARCH="arm64", CGO_ENABLED="1", CC=compiler,
                CGO_LDFLAGS="-Wl,-z,max-page-size=16384")
-    flags = backend_link_flags(args.update_channel == "github")
-    subprocess.run([args.go, "build", "-trimpath", "-buildmode=c-shared", f"-ldflags={flags}",
+    subprocess.run([args.go, "build", "-trimpath", "-buildmode=c-shared", "-ldflags=-s -w",
                     "-o", str(target / "libtungo_service.so"), "./platforms/android"],
                    cwd=ROOT, env=env, check=True)
     (target / "libtungo_service.h").unlink(missing_ok=True)
