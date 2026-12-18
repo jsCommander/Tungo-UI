@@ -81,6 +81,31 @@ var publicErrorNumbers = map[string]int{
 	"configuration":      504,
 	"core_tun_setup":     505,
 	"core_busy":          506,
+
+	// 6xx: application updates
+	"update_check_failed":              601,
+	"update_download_failed":           602,
+	"update_verify_failed":             603,
+	"update_version_changed":           604,
+	"update_control_failed":            605,
+	"update_release_open_failed":       606,
+	"update_store_open_failed":         607,
+	"update_install_unavailable":       608,
+	"update_install_invalid_location":  609,
+	"update_install_apk_missing":       610,
+	"update_install_apk_unreadable":    611,
+	"update_install_wrong_package":     612,
+	"update_install_wrong_version":     613,
+	"update_install_not_newer":         614,
+	"update_install_apk_check_failed":  615,
+	"update_install_permission_denied": 616,
+	"update_install_settings_failed":   617,
+	"update_install_uri_failed":        618,
+	"update_install_installer_missing": 619,
+	"update_install_access_denied":     620,
+	"update_install_launch_failed":     621,
+	"update_install_shutdown_failed":   622,
+	"update_install_file_missing":      623,
 }
 
 func PublicErrorCode(key string) ErrorCode {

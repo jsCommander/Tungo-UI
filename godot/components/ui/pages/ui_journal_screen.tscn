@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://components/ui/pages/ui_journal_screen.gd" id="page_script"]
 
 [node name="Logs" instance=ExtResource("panel")]
+theme_type_variation = &"KitBarePanel"
 script = ExtResource("page_script")
 
 [node name="Scroll" type="VBoxContainer" parent="."]

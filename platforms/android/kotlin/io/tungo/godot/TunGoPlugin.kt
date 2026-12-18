@@ -8,15 +8,12 @@ import android.content.ServiceConnection
 import android.net.VpnService
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.provider.Settings
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.util.Log
-import androidx.core.content.FileProvider
-import androidx.core.content.pm.PackageInfoCompat
 import io.tungo.vpn.BuildConfig
 import io.tungo.vpn.TunGoVpnService
 import io.tungo.vpn.VpnNotificationPermission
@@ -24,7 +21,6 @@ import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
 import org.godotengine.godot.plugin.SignalInfo
 import org.godotengine.godot.plugin.UsedByGodot
-import java.io.File
 import java.util.concurrent.Executors
 
 class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
@@ -52,7 +48,8 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun getPluginName() = "TunGoPlatform"
     override fun getPluginSignals() = setOf(
         SignalInfo("vpn_permission", String::class.java, Boolean::class.javaObjectType),
-        SignalInfo("logs_exported", Integer::class.java, Boolean::class.javaObjectType, String::class.java, String::class.java)
+        SignalInfo("logs_exported", Integer::class.java, Boolean::class.javaObjectType, String::class.java, String::class.java),
+        SignalInfo("update_install_result", String::class.java, Integer::class.java)
     )
 
     private fun requestConnection() {
@@ -96,34 +93,22 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
-    @Suppress("DEPRECATION")
-    @UsedByGodot fun install_update(path: String): Boolean {
-        if (BuildConfig.UPDATE_CHANNEL != "github" || destroyed) return false
-        val activity = activity ?: return false
-        try {
-            val root = File(context.filesDir, "updates").canonicalFile
-            val apk = File(path).canonicalFile
-            if (apk.extension != "apk" || !apk.isFile || apk.parentFile?.parentFile != root) return false
-            val packages = context.packageManager
-            val archive = packages.getPackageArchiveInfo(apk.path, 0) ?: return false
-            if (archive.packageName != context.packageName) return false
-            val installed = packages.getPackageInfo(context.packageName, 0)
-            if (PackageInfoCompat.getLongVersionCode(archive) <= PackageInfoCompat.getLongVersionCode(installed)) return false
-            val intent = if (!packages.canRequestPackageInstalls()) {
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null))
+    @UsedByGodot fun install_update(path: String, version: String) {
+        main.post {
+            if (destroyed) return@post
+            val host = activity
+            val result = if (BuildConfig.UPDATE_CHANNEL == "github" && host != null && !host.isFinishing) {
+                openUpdateInstaller(host, path, version)
             } else {
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
-                Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
+                UpdateInstallResult.UNAVAILABLE
             }
-            activity.startActivity(intent)
-            return true
-        } catch (_: Exception) {
-            Log.w("TunGo", "Could not open the system package installer")
-            return false
+            emitUpdateInstallResult(result)
         }
+    }
+
+    private fun emitUpdateInstallResult(result: UpdateInstallResult) {
+        val phase = if (result.code == 0) result.name.lowercase() else ""
+        emitSignal("update_install_result", phase, result.code)
     }
 
     @UsedByGodot fun export_logs(content: String, filename: String) {
@@ -245,6 +230,19 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun onMainActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == 741) finishPermission(resultCode == Activity.RESULT_OK)
         if (requestCode == 742) writeLogDocument(resultCode, data)
+        if (destroyed) return
+        when (requestCode) {
+            UPDATE_PERMISSION_REQUEST -> {
+                // Settings does not reliably return RESULT_OK; read the actual permission.
+                val result = if (activity?.packageManager?.canRequestPackageInstalls() == true) {
+                    UpdateInstallResult.PERMISSION_GRANTED
+                } else {
+                    UpdateInstallResult.PERMISSION_DENIED
+                }
+                emitUpdateInstallResult(result)
+            }
+            UPDATE_INSTALLER_REQUEST -> emitUpdateInstallResult(UpdateInstallResult.INSTALLER_CLOSED)
+        }
     }
 
     @UsedByGodot fun detach_ui() {

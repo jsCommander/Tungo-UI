@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,7 +19,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
+
+	"tungo-app/vpn-backend/models"
 )
 
 const releaseRepository = "https://github.com/jsCommander/Tungo-UI/releases"
@@ -25,6 +30,11 @@ const latestRelease = "https://api.github.com/repos/jsCommander/Tungo-UI/release
 const maxPackage = 1024 * 1024 * 1024
 
 var versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+
+// diagnosticError contains only messages safe to include in a journal export.
+type diagnosticError string
+
+func (e diagnosticError) Error() string { return string(e) }
 
 type releaseAsset struct {
 	Name   string `json:"name"`
@@ -34,28 +44,31 @@ type releaseAsset struct {
 }
 
 type State struct {
-	Phase      string `json:"phase"`
-	Version    string `json:"version,omitempty"`
-	Size       int64  `json:"size,omitempty"`
-	Downloaded int64  `json:"downloaded,omitempty"`
-	Path       string `json:"path,omitempty"`
+	Phase      string            `json:"phase"`
+	Version    string            `json:"version,omitempty"`
+	Size       int64             `json:"size,omitempty"`
+	Downloaded int64             `json:"downloaded,omitempty"`
+	Path       string            `json:"path,omitempty"`
+	Error      *models.ErrorCode `json:"error,omitempty"`
 }
 
 type Service struct {
 	client *http.Client
 	root   string
 	target string
+	report func(string)
 
 	mu    sync.Mutex
 	state State
 	pkg   releaseAsset
 }
 
-func New(root string, enabled bool) *Service {
+func New(root string, enabled bool, report func(string)) *Service {
 	s := &Service{
 		client: &http.Client{Timeout: 45 * time.Minute, CheckRedirect: checkRedirect},
 		root:   filepath.Join(root, "updates"),
 		target: runtime.GOOS + "/" + runtime.GOARCH,
+		report: report,
 		state:  State{Phase: "idle"},
 	}
 	if !enabled || packageName(s.target, "0.0.0") == "" {
@@ -85,12 +98,14 @@ func (s *Service) Check(ctx context.Context, current string) State {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	release, pkg, err := s.check(ctx, current)
+	failure := models.PublicErrorCode("update_check_failed")
+	s.reportFailure(failure, err)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
 	case err != nil:
-		s.state = State{Phase: "check_failed"}
+		s.state = State{Phase: "check_failed", Error: &failure}
 	case release == "":
 		s.state = State{Phase: "current"}
 	case pkg.Name == "":
@@ -104,41 +119,61 @@ func (s *Service) Check(ctx context.Context, current string) State {
 	return s.state
 }
 
-func (s *Service) StartDownload(ctx context.Context) State {
+func (s *Service) StartDownload(ctx context.Context, version string) State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state.Phase != "available" && s.state.Phase != "download_failed" {
-		return s.state
+	state := s.stateForVersion(version)
+	if state.Phase != "available" && state.Phase != "download_failed" {
+		return state
 	}
 	s.state.Phase = "downloading"
 	s.state.Downloaded = 0
+	s.state.Error = nil
 	go s.download(ctx, s.state.Version, s.pkg)
 	return s.state
 }
 
-func (s *Service) VerifyDownload() State {
+func (s *Service) VerifyDownload(version string) State {
 	s.mu.Lock()
-	state, pkg := s.state, s.pkg
+	state, pkg := s.stateForVersion(version), s.pkg
 	s.mu.Unlock()
 	if state.Phase != "ready" {
 		return state
 	}
-	if err := verifyFile(state.Path, pkg); err != nil {
-		s.mu.Lock()
-		if s.state == state {
-			s.state.Phase = "download_failed"
-			s.state.Path = ""
-		}
-		state = s.state
-		s.mu.Unlock()
+	err := verifyFile(state.Path, pkg)
+	failure := models.PublicErrorCode("update_verify_failed")
+	s.reportFailure(failure, err)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != state || s.pkg != pkg {
+		return versionChanged()
 	}
-	return state
+	if err != nil {
+		s.state.Phase = "download_failed"
+		s.state.Path = ""
+		s.state.Error = &failure
+	}
+	return s.state
+}
+
+// stateForVersion requires s.mu. A client without a selected version may use
+// the current state; a stale selection must never expose another installer.
+func (s *Service) stateForVersion(version string) State {
+	if version != "" && s.state.Version != version {
+		return versionChanged()
+	}
+	return s.state
+}
+
+func versionChanged() State {
+	failure := models.PublicErrorCode("update_version_changed")
+	return State{Phase: "version_changed", Error: &failure}
 }
 
 func verifyFile(path string, pkg releaseAsset) error {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() != pkg.Size {
-		return errors.New("invalid cached update file")
+		return diagnosticError("cached update file is missing or has an invalid size")
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -148,7 +183,7 @@ func verifyFile(path string, pkg releaseAsset) error {
 	hash := sha256.New()
 	n, err := io.Copy(hash, io.LimitReader(file, pkg.Size+1))
 	if err != nil || n != pkg.Size || !strings.EqualFold("sha256:"+hex.EncodeToString(hash.Sum(nil)), pkg.Digest) {
-		return errors.New("cached update failed integrity verification")
+		return diagnosticError("cached update failed SHA-256 verification")
 	}
 	return nil
 }
@@ -167,7 +202,7 @@ func (s *Service) check(ctx context.Context, current string) (string, releaseAss
 		return "", releaseAsset{}, err
 	}
 	if err := json.Unmarshal(raw, &release); err != nil || !strings.HasPrefix(release.Tag, "v") {
-		return "", releaseAsset{}, errors.New("invalid GitHub release")
+		return "", releaseAsset{}, diagnosticError("invalid GitHub release metadata")
 	}
 	version := strings.TrimPrefix(release.Tag, "v")
 	available, err := parseVersion(version)
@@ -192,10 +227,13 @@ func (s *Service) check(ctx context.Context, current string) (string, releaseAss
 
 func (s *Service) download(ctx context.Context, version string, pkg releaseAsset) {
 	path, err := s.save(ctx, version, pkg)
+	failure := models.PublicErrorCode("update_download_failed")
+	s.reportFailure(failure, err)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil {
 		s.state.Phase = "download_failed"
+		s.state.Error = &failure
 		return
 	}
 	s.state.Phase = "ready"
@@ -209,7 +247,7 @@ func (s *Service) save(ctx context.Context, version string, pkg releaseAsset) (p
 	}
 	defer response.Body.Close()
 	if response.ContentLength >= 0 && response.ContentLength != pkg.Size {
-		return "", errors.New("unexpected update download size")
+		return "", diagnosticError("unexpected update download size")
 	}
 	if err := os.MkdirAll(s.root, 0700); err != nil {
 		return "", err
@@ -236,7 +274,7 @@ func (s *Service) save(ctx context.Context, version string, pkg releaseAsset) (p
 		return "", err
 	}
 	if n != pkg.Size || !strings.EqualFold("sha256:"+hex.EncodeToString(hash.Sum(nil)), pkg.Digest) {
-		return "", errors.New("downloaded update failed integrity verification")
+		return "", diagnosticError("downloaded update failed size or SHA-256 verification")
 	}
 	if err := file.Close(); err != nil {
 		return "", err
@@ -266,7 +304,7 @@ func (s *Service) read(ctx context.Context, address string, limit int64) ([]byte
 	defer response.Body.Close()
 	payload, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil || int64(len(payload)) > limit {
-		return nil, errors.New("invalid update response size")
+		return nil, diagnosticError("invalid update response size")
 	}
 	return payload, nil
 }
@@ -282,21 +320,51 @@ func (s *Service) get(ctx context.Context, address string) (*http.Response, erro
 	}
 	if response.StatusCode != http.StatusOK {
 		response.Body.Close()
-		return nil, fmt.Errorf("update server returned HTTP %d", response.StatusCode)
+		return nil, diagnosticError(fmt.Sprintf("update server returned HTTP %d", response.StatusCode))
 	}
 	return response, nil
 }
 
 func checkRedirect(request *http.Request, via []*http.Request) error {
 	if len(via) >= 5 || request.URL.Scheme != "https" || request.URL.Port() != "" || request.URL.User != nil {
-		return errors.New("invalid update redirect")
+		return diagnosticError("invalid update redirect")
 	}
 	switch request.URL.Hostname() {
 	case "github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com":
 		return nil
 	default:
-		return errors.New("unexpected update download host")
+		return diagnosticError("unexpected update download host")
 	}
+}
+
+func (s *Service) reportFailure(code models.ErrorCode, err error) {
+	if s.report == nil || err == nil || errors.Is(err, context.Canceled) {
+		return
+	}
+	// Network and filesystem errors can contain signed download URLs or private paths.
+	var known diagnosticError
+	var network *url.Error
+	var timeout net.Error
+	var filesystem *os.PathError
+	var rename *os.LinkError
+	var reason string
+	switch {
+	case errors.As(err, &known):
+		reason = known.Error()
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
+		reason = "request timed out"
+	case errors.Is(err, syscall.ENOSPC):
+		reason = "not enough free storage"
+	case errors.Is(err, os.ErrPermission):
+		reason = "access denied"
+	case errors.As(err, &filesystem), errors.As(err, &rename):
+		reason = "could not read or write the local update file"
+	case errors.As(err, &network):
+		reason = fmt.Sprintf("network request failed (%T)", network.Err)
+	default:
+		reason = fmt.Sprintf("unexpected failure (%T)", err)
+	}
+	s.report(code.String() + ": " + reason)
 }
 
 func releaseURL(version string) string {
@@ -321,7 +389,7 @@ func packageName(target, version string) string {
 func parseVersion(value string) ([3]int, error) {
 	var version [3]int
 	if !versionPattern.MatchString(value) {
-		return version, errors.New("invalid application version")
+		return version, diagnosticError("invalid application version")
 	}
 	for i, part := range strings.Split(value, ".") {
 		version[i], _ = strconv.Atoi(part)

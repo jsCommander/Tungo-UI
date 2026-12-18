@@ -118,6 +118,29 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	}
 }
 
+func TestUpdateFailureExportsItsCodeAndAuditedReason(t *testing.T) {
+	db, err := database.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	logs, err := journal.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := models.ClientEvent{ID: "update-1", Code: "update_install_wrong_version"}
+	if err := logs.RecordClientEvent(event); err != nil {
+		t.Fatal(err)
+	}
+	var report strings.Builder
+	if err := logs.ExportPeriod(t.Context(), "all", &report); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(report.String(), "613_update_install_wrong_version: The APK version name does not match the selected release") {
+		t.Fatal("the exported journal omitted the update code or its cause")
+	}
+}
+
 func TestJournalStorageFailureKeepsBoundedLiveDiagnosticsAndReportsFailure(t *testing.T) {
 	db, err := database.Open(t.TempDir())
 	if err != nil {

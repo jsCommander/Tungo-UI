@@ -6,14 +6,14 @@ const RELEASES: String = "https://github.com/jsCommander/Tungo-UI/releases/lates
 
 # --- Signals ---
 
-signal install_requested(path: String)
+signal install_requested(path: String, version: String)
 
 # --- @onready ---
 
 @onready var version_label: Label = %Version
 @onready var status: Label = %Status
-@onready var detail: Label = %Detail
-@onready var progress: ProgressBar = %Progress
+@onready var install_hint: Label = %InstallHint
+@onready var progress: KitProgressBar = %Progress
 @onready var check: Button = %Check
 @onready var install: Button = %Install
 @onready var poll: Timer = %Poll
@@ -24,8 +24,8 @@ var _phase: String = "idle"
 var _available_version: String = ""
 var _size: float = 0.0
 var _downloaded: float = 0.0
-var _path: String = ""
 var _reading: bool = false
+var _target_version: String = ""
 var _waiting_for_service: bool = false
 var _store_host: Object
 
@@ -36,7 +36,7 @@ func _ready() -> void:
 	check.pressed.connect(_on_check_pressed)
 	install.pressed.connect(_on_install_pressed)
 	poll.timeout.connect(_refresh)
-	SB.app_update_install_failed.connect(_on_install_failed)
+	SB.app_update_install_finished.connect(_on_install_finished)
 	SB.vpn_state_changed.connect(_on_vpn_state_changed)
 	SD.language_changed.connect(_present)
 	if OS.has_feature("android") and Engine.has_singleton("TunGoPlatform"):
@@ -52,49 +52,62 @@ func _on_check_pressed() -> void:
 	if _store_host != null:
 		if not bool(_store_host.call("open_update_store")):
 			_set_phase("store_failed")
+			VpnControl.report_update_error(Constants.ErrorCode.UPDATE_STORE_OPEN_FAILED)
 		return
-	open()
+	open(true)
 
 
 func _on_vpn_state_changed(view: VpnView) -> void:
+	_present_install_hint(view)
 	if _waiting_for_service and view.synchronized and is_visible_in_tree() and VpnControl.release_update_api() != null:
 		open()
 
 
 func _on_install_pressed() -> void:
+	if _busy():
+		return
 	if _phase in ["manual", "unavailable"]:
-		OS.shell_open(RELEASES)
+		if OS.shell_open(RELEASES) != OK:
+			VpnControl.report_update_error(Constants.ErrorCode.UPDATE_RELEASE_OPEN_FAILED)
+		return
+	if _available_version.is_empty():
 		return
 	var api: VpnApiClient = VpnControl.release_update_api()
 	if api == null:
-		_set_phase("connection_failed")
+		_show_connection_error()
 		return
+	_target_version = _available_version
 	if _phase in ["ready", "install_failed"]:
-		_set_phase("installing")
-		_accept(await api.verify_update())
-		if _phase == "ready":
-			_set_phase("installing")
-			install_requested.emit(_path)
-			if OS.has_feature("android") and _phase == "installing":
-				_set_phase("ready")
+		_verify_and_install()
 		return
+	_downloaded = 0.0
 	_set_phase("starting_download")
-	_accept(await api.download_update())
+	_accept(await api.download_update(_target_version))
 
 
-func _on_install_failed() -> void:
-	_set_phase("install_failed")
+func _on_install_finished(phase: String) -> void:
+	if _phase not in ["installing", "permission_required", "installer_opened"]:
+		return
+	if phase == "permission_granted":
+		_verify_and_install()
+	else:
+		if phase not in ["permission_required", "installer_opened"]:
+			_target_version = ""
+		_set_phase(phase)
 
 
 # --- Public ---
 
-func open() -> void:
+func open(user_requested: bool = false) -> void:
 	if _store_host != null or _busy():
 		return
 	var api: VpnApiClient = VpnControl.release_update_api()
 	_waiting_for_service = api == null
 	if _waiting_for_service:
-		_set_phase("connection_failed")
+		if user_requested:
+			_show_connection_error()
+		else:
+			_set_phase("connection_failed")
 		return
 	_available_version = ""
 	_set_phase("checking")
@@ -104,13 +117,17 @@ func open() -> void:
 # --- Private ---
 
 func _busy() -> bool:
-	return _phase in ["checking", "starting_download", "downloading", "installing"]
+	return _phase == "checking" or _update_in_progress()
+
+
+func _update_in_progress() -> bool:
+	return _phase in ["starting_download", "downloading", "verifying", "installing", "permission_required", "installer_opened"]
 
 
 func _refresh() -> void:
 	var api: VpnApiClient = VpnControl.release_update_api()
 	if api == null:
-		_set_phase("connection_failed")
+		_show_connection_error()
 		return
 	if _reading:
 		return
@@ -122,16 +139,52 @@ func _refresh() -> void:
 		_accept(response)
 
 
-func _accept(response: VpnApiClient.Response) -> void:
+func _verify_and_install() -> void:
+	var api: VpnApiClient = VpnControl.release_update_api()
+	if api == null:
+		_show_connection_error()
+		return
+	_set_phase("verifying")
+	_accept(await api.verify_update(_target_version), true)
+
+
+func _accept(response: VpnApiClient.Response, verified_for_install: bool = false) -> void:
 	if response.outcome != VpnApiClient.Outcome.OK or not response.body is Dictionary:
-		_set_phase("connection_failed")
+		_show_connection_error()
 		return
 	var state: Dictionary = response.body
-	_available_version = String(state.get("version", ""))
+	var phase: String = String(state.get("phase", "connection_failed"))
+	var version: String = String(state.get("version", ""))
+	if phase == "version_changed" or (not _target_version.is_empty() and version != _target_version):
+		_target_version = ""
+		_available_version = ""
+		_set_phase("version_changed")
+		VpnControl.report_update_error(Constants.ErrorCode.UPDATE_VERSION_CHANGED, true, Constants.AlertKind.WARNING)
+		return
+	_available_version = version
 	_size = float(state.get("size", 0))
 	_downloaded = float(state.get("downloaded", 0))
-	_path = String(state.get("path", ""))
-	_set_phase(String(state.get("phase", "connection_failed")))
+	if phase == "ready" and not _target_version.is_empty():
+		if verified_for_install:
+			var path: String = String(state.get("path", ""))
+			_set_phase("installing")
+			install_requested.emit(path, version)
+		else:
+			_verify_and_install()
+		return
+	if phase != "downloading":
+		_target_version = ""
+	_set_phase(phase)
+	if phase in ["check_failed", "download_failed"]:
+		var error_code: int = Constants.ErrorCode.UPDATE_DOWNLOAD_FAILED
+		if phase == "check_failed":
+			error_code = Constants.ErrorCode.UPDATE_CHECK_FAILED
+		elif verified_for_install:
+			error_code = Constants.ErrorCode.UPDATE_VERIFY_FAILED
+		var failure: Variant = state.get("error")
+		if failure is Dictionary:
+			error_code = VpnError.read_code(failure.get("code"), error_code)
+		VpnControl.report_update_error(error_code, false)
 
 
 func _set_phase(phase: String) -> void:
@@ -144,18 +197,25 @@ func _set_phase(phase: String) -> void:
 	_present()
 
 
+func _show_connection_error() -> void:
+	_target_version = ""
+	_set_phase("connection_failed")
+	VpnControl.report_update_error(Constants.ErrorCode.UPDATE_CONTROL_FAILED)
+
+
 func _present() -> void:
 	version_label.text = tr("Текущая версия %s") % _installed_version()
+	var updating: bool = _update_in_progress()
 	check.text = tr("Проверить") if _store_host == null else tr("Открыть магазин")
+	check.visible = not updating
 	check.disabled = _busy()
-	install.visible = _phase in ["available", "ready", "download_failed", "install_failed", "manual", "unavailable"]
-	install.text = tr("Установить")
-	if _phase == "ready":
-		install.text = tr("Продолжить")
-	elif _phase in ["manual", "unavailable"]:
-		install.text = tr("Открыть GitHub")
-	progress.visible = _phase == "downloading"
-	progress.value = 100.0 * _downloaded / _size if _size > 0 else 0.0
+	var manual: bool = _phase in ["manual", "unavailable"]
+	install.visible = manual or (not _available_version.is_empty() and _phase in ["available", "ready", "download_failed", "install_failed"])
+	install.text = tr("Открыть GitHub") if manual else tr("Установить %s") % _available_version
+	_present_install_hint(VpnControl.view)
+	progress.visible = updating
+	if updating:
+		_present_progress()
 	var message: String = _status_text()
 	var value: String = message if _available_version.is_empty() else _available_version
 	status.text = tr("Доступная версия: %s") % ("—" if value.is_empty() else value)
@@ -165,8 +225,24 @@ func _present() -> void:
 	elif not _available_version.is_empty():
 		status_color = status.get_theme_color("log_core", "AppDarkJournal")
 	status.add_theme_color_override("font_color", status_color)
-	detail.text = message
-	detail.visible = not _available_version.is_empty() and not message.is_empty()
+
+
+func _present_install_hint(view: VpnView) -> void:
+	install_hint.text = tr("При установке VPN отключится")
+	install_hint.visible = install.visible and _phase not in ["manual", "unavailable"] and view.synchronized and view.snapshot.is_active()
+
+
+func _present_progress() -> void:
+	match _phase:
+		"starting_download", "downloading":
+			var percent: float = clampf(100.0 * _downloaded / _size, 0.0, 100.0) if _size > 0.0 else 0.0
+			progress.present(percent, tr("Скачиваем файл · осталось %d%%") % (100 - floori(percent)))
+		"verifying":
+			progress.present(100.0, tr("Проверяем файл…"))
+		"installing":
+			progress.present(100.0, tr("Запускаем установщик…"))
+		"permission_required", "installer_opened":
+			progress.present(100.0, tr("Установка обновления…"))
 
 
 func _status_text() -> String:
@@ -177,18 +253,10 @@ func _status_text() -> String:
 			return tr("проверяем…")
 		"current":
 			return tr("отсутствует")
-		"starting_download", "downloading":
-			return tr("Скачиваем…")
-		"ready":
-			return tr("При установке VPN отключится")
-		"installing":
-			return tr("Запускаем установщик…")
-		"download_failed":
-			return tr("Не удалось загрузить обновление")
-		"install_failed":
-			return tr("Не удалось начать установку")
 		"check_failed":
 			return tr("не удалось проверить")
+		"version_changed":
+			return tr("проверьте заново")
 		"connection_failed":
 			return tr("нет связи")
 		"unavailable":

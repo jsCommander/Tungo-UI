@@ -14,6 +14,7 @@ theme_override_constants/separation = 20
 
 [node name="Appearance" parent="Column" instance=ExtResource("panel")]
 layout_mode = 2
+theme_type_variation = &"KitBarePanel"
 
 [node name="Column" type="VBoxContainer" parent="Column/Appearance"]
 layout_mode = 2

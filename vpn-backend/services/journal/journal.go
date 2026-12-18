@@ -156,6 +156,9 @@ func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 		return models.NewError("journal_event", "unknown UI event or invalid event ID")
 	}
 	entry := NewEntry(item.level, item.message)
+	if item.component == "UPDATE" && item.level == "warn" {
+		entry.Message = models.PublicErrorCode(event.Code).String() + ": " + entry.Message
+	}
 	if event.Detail != "" {
 		if !strings.HasPrefix(event.Code, "journal_export_") || len(event.Detail) > 4096 ||
 			strings.ContainsAny(event.Detail, "\r\n\x00") {
@@ -191,6 +194,28 @@ var clientEvents = map[string]clientEventText{
 	"events_connected":         {"UI", "info", "WEBSOCKET", "VPN event subscription opened via WebSocket /events"},
 	"events_unavailable":       {"UI", "warn", "WEBSOCKET", "WebSocket /events unavailable; polling VPN state via GET /state"},
 	"command_failed":           {"UI", "warn", "COMMAND", "UI command failed or its outcome is unknown"},
+
+	"update_control_failed":               {"UI", "warn", "UPDATE", "The local VPN service did not answer the update request"},
+	"update_release_open_failed":          {"UI", "warn", "UPDATE", "Could not open GitHub Releases"},
+	"update_store_open_failed":            {"UI", "warn", "UPDATE", "Could not open the update store"},
+	"update_version_changed":              {"UI", "warn", "UPDATE", "The update no longer matches the selected version"},
+	"update_install_permission_requested": {"UI", "info", "UPDATE", "Opened Android settings to allow installation"},
+	"update_install_permission_denied":    {"UI", "warn", "UPDATE", "The Android update installation permission was not granted"},
+	"update_install_unavailable":          {"UI", "warn", "UPDATE", "The platform update installer is unavailable"},
+	"update_install_invalid_location":     {"UI", "warn", "UPDATE", "The APK is outside the private update directory"},
+	"update_install_apk_missing":          {"UI", "warn", "UPDATE", "The downloaded update file is missing or unreadable"},
+	"update_install_file_missing":         {"UI", "warn", "UPDATE", "The downloaded update file is missing"},
+	"update_install_apk_unreadable":       {"UI", "warn", "UPDATE", "Android could not read the APK metadata"},
+	"update_install_wrong_package":        {"UI", "warn", "UPDATE", "The APK package name does not match the installed app"},
+	"update_install_wrong_version":        {"UI", "warn", "UPDATE", "The APK version name does not match the selected release"},
+	"update_install_not_newer":            {"UI", "warn", "UPDATE", "The APK version code is not newer than the installed version"},
+	"update_install_apk_check_failed":     {"UI", "warn", "UPDATE", "Android could not check the downloaded APK"},
+	"update_install_settings_failed":      {"UI", "warn", "UPDATE", "Android could not open the unknown-app installation settings"},
+	"update_install_uri_failed":           {"UI", "warn", "UPDATE", "Android could not share the APK with the system installer"},
+	"update_install_installer_missing":    {"UI", "warn", "UPDATE", "Android has no activity that can open the APK"},
+	"update_install_access_denied":        {"UI", "warn", "UPDATE", "Android denied access during update installation"},
+	"update_install_launch_failed":        {"UI", "warn", "UPDATE", "Could not launch the system update installer"},
+	"update_install_shutdown_failed":      {"UI", "warn", "UPDATE", "Could not stop the VPN service before launching the installer"},
 
 	"journal_export_unavailable":        {"UI", "warn", "JOURNAL", "VPN service unavailable for journal export"},
 	"journal_export_read_failed":        {"UI", "warn", "JOURNAL", "Could not read the journal export from the VPN service"},

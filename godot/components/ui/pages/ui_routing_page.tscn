@@ -47,6 +47,7 @@ text = "Сбросить правила"
 [node name="AppRules" parent="." instance=ExtResource("panel")]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"KitBarePanel"
 content_padding = Vector4(12, 12, 12, 12)
 
 [node name="Row" type="HBoxContainer" parent="AppRules"]
@@ -79,6 +80,7 @@ autowrap_mode = 3
 
 [node name="IPRoutes" parent="." instance=ExtResource("panel")]
 layout_mode = 2
+theme_type_variation = &"KitBarePanel"
 content_padding = Vector4(12, 12, 12, 12)
 
 [node name="Row" type="HBoxContainer" parent="IPRoutes"]

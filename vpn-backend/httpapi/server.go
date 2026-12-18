@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/updates"
 	"tungo-app/vpn-backend/utils"
 )
@@ -34,7 +35,12 @@ type Server struct {
 
 // ConfigureUpdates is called before the local server starts serving requests.
 func (s *Server) ConfigureUpdates(root string, enabled bool) {
-	s.updates = updates.New(root, enabled)
+	s.updates = updates.New(root, enabled, func(message string) {
+		entry := journal.NewEntry("warn", message)
+		entry.Component = "UPDATE"
+		s.app.journal.Append(entry)
+		s.app.notify()
+	})
 }
 
 func New(app *Application) (*Server, error) {

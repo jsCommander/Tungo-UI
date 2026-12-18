@@ -112,9 +112,16 @@ func _run() -> void:
 			tests.check(shell.update_page.version_label.text == "Текущая версия " + Constants.VERSION, "The installed version stays visible")
 			tests.check(shell.update_page.status.text == "Доступная версия: нет связи", "The automatic check keeps the available-version label visible when the service is unreachable")
 			tests.check(not shell.update_page.install.visible, "An unavailable backend does not offer installation")
+			tests.check(not shell.notice_overlay.alert.visible, "Entering while the local service is starting does not show a premature toast")
 			await story.capture("updates-phone")
 			await story.click(shell.update_page.check)
 			tests.check(shell.update_page.status.text == "Доступная версия: нет связи" and not shell.update_page.install.visible, "The check can be retried manually")
+			tests.check(shell.notice_overlay.alert.visible and shell.notice_overlay.alert.message_label.text == "Служба TunGo не ответила. Подождите и нажмите «Проверить» снова.", "An explicit failed check explains how to retry")
+			tests.check(not shell.notice_overlay.alert.code_label.visible, "The update toast keeps diagnostic codes out of the guidance")
+			tests.check(story.fits(shell.notice_overlay.alert), "The update error toast fits the phone layout")
+			await story.capture("updates-error-phone")
+			await story.click(shell.notice_overlay.alert.dismiss)
+			tests.check(not shell.notice_overlay.alert.visible and not shell.update_page.check.disabled, "Dismissing the toast leaves the retry action available")
 		)
 
 		await tests.it("changes theme and display scale without reconnecting or losing the selected profile", func() -> void:

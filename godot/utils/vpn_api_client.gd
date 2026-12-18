@@ -151,12 +151,14 @@ func check_for_update(current: String) -> Response:
 	return await _request(HTTPClient.METHOD_POST, path, {}, 20.0, false, true, true)
 
 
-func download_update() -> Response:
-	return await _request(HTTPClient.METHOD_POST, "/updates/download", {}, 5.0, false, true, true)
+func download_update(version: String) -> Response:
+	var path: String = "/updates/download?version=" + version.uri_encode()
+	return await _request(HTTPClient.METHOD_POST, path, {}, 5.0, false, true, true)
 
 
-func verify_update() -> Response:
-	return await _request(HTTPClient.METHOD_POST, "/updates/verify", {}, 20.0, false, true, true)
+func verify_update(version: String) -> Response:
+	var path: String = "/updates/verify?version=" + version.uri_encode()
+	return await _request(HTTPClient.METHOD_POST, path, {}, 20.0, false, true, true)
 
 
 func close() -> void:

@@ -79,12 +79,45 @@ func TestModifiedCachedInstallerIsNotOffered(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := sha256.Sum256([]byte("original"))
+	var diagnostic string
 	s := Service{
-		state: State{Phase: "ready", Path: path},
-		pkg:   releaseAsset{Size: int64(len("original")), Digest: "sha256:" + hex.EncodeToString(expected[:])},
+		state:  State{Phase: "ready", Path: path, Version: "0.3.35"},
+		pkg:    releaseAsset{Size: int64(len("original")), Digest: "sha256:" + hex.EncodeToString(expected[:])},
+		report: func(message string) { diagnostic = message },
 	}
-	if state := s.VerifyDownload(); state.Phase != "download_failed" || state.Path != "" {
+	if state := s.VerifyDownload("0.3.35"); state.Phase != "download_failed" || state.Path != "" || state.Error == nil || state.Error.Code != 603 {
 		t.Fatalf("modified cached installer was offered: %+v", state)
+	}
+	if diagnostic != "603_update_verify_failed: cached update failed SHA-256 verification" {
+		t.Fatalf("verification failure was not explained safely: %q", diagnostic)
+	}
+}
+
+func TestUpdateActionsDoNotSwitchToAnotherVersion(t *testing.T) {
+	s := Service{state: State{Phase: "available", Version: "0.3.36"}}
+	if state := s.StartDownload(t.Context(), "0.3.35"); state.Phase != "version_changed" {
+		t.Fatalf("download silently switched versions: %+v", state)
+	}
+	if state := s.State(); state.Phase != "available" || state.Version != "0.3.36" {
+		t.Fatalf("a stale request changed the available update: %+v", state)
+	}
+	s.state = State{Phase: "ready", Version: "0.3.36", Path: "fixture.pkg"}
+	if state := s.VerifyDownload("0.3.35"); state.Phase != "version_changed" || state.Path != "" {
+		t.Fatalf("verification exposed a different installer: %+v", state)
+	}
+}
+
+func TestFailedUpdateCheckReportsHTTPStatus(t *testing.T) {
+	var diagnostic string
+	s := Service{
+		client: &http.Client{Transport: releaseTransport{}},
+		report: func(message string) { diagnostic = message },
+	}
+	if state := s.Check(t.Context(), "0.3.32"); state.Phase != "check_failed" || state.Error == nil || state.Error.Code != 601 {
+		t.Fatalf("failed check state: %+v", state)
+	}
+	if diagnostic != "601_update_check_failed: update server returned HTTP 404" {
+		t.Fatalf("HTTP status was lost: %q", diagnostic)
 	}
 }
 
@@ -113,7 +146,7 @@ func TestReleaseWithoutVerifiableInstallerCanOnlyBeOpenedManually(t *testing.T) 
 			if state := s.Check(context.Background(), "0.3.30"); state.Phase != "manual" || state.Version != "0.3.31" {
 				t.Fatalf("new release was not offered for manual installation: %+v", state)
 			}
-			if state := s.StartDownload(context.Background()); state.Phase != "manual" || state.Path != "" {
+			if state := s.StartDownload(context.Background(), ""); state.Phase != "manual" || state.Path != "" {
 				t.Fatalf("manual release could be downloaded by the updater: %+v", state)
 			}
 		})

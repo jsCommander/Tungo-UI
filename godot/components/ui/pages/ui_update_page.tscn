@@ -1,11 +1,13 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="section"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_progress_bar.tscn" id="progress"]
 [ext_resource type="Script" path="res://components/ui/pages/ui_update_page.gd" id="script"]
 
 [node name="UpdatePage" instance=ExtResource("section")]
-content_padding = Vector4(16, 16, 16, 16)
+theme_type_variation = &"KitBarePanel"
+content_padding = Vector4(12, 12, 12, 4)
 script = ExtResource("script")
 
 [node name="Column" type="VBoxContainer" parent="."]
@@ -23,8 +25,7 @@ theme_override_constants/separation = 6
 [node name="Version" type="Label" parent="Column/Versions/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"KitStatusValue"
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"KitStatusCaption"
 autowrap_mode = 3
 
 [node name="Status" type="Label" parent="Column/Versions/Rows"]
@@ -33,33 +34,43 @@ layout_mode = 2
 theme_type_variation = &"KitStatusValue"
 autowrap_mode = 3
 
-[node name="Detail" type="Label" parent="Column"]
-unique_name_in_owner = true
-visible = false
+[node name="Actions" type="VBoxContainer" parent="Column"]
 layout_mode = 2
-theme_type_variation = &"KitMuted"
-autowrap_mode = 3
+theme_override_constants/separation = 6
 
-[node name="Progress" type="ProgressBar" parent="Column"]
-unique_name_in_owner = true
-visible = false
+[node name="Row" type="HBoxContainer" parent="Column/Actions"]
 layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
 
-[node name="Actions" type="HFlowContainer" parent="Column"]
-layout_mode = 2
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 8
-
-[node name="Check" parent="Column/Actions" instance=ExtResource("button")]
+[node name="Check" parent="Column/Actions/Row" instance=ExtResource("button")]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"KitLabeledIconButton"
 text = "Проверить"
 
-[node name="Install" parent="Column/Actions" instance=ExtResource("button")]
+[node name="Install" parent="Column/Actions/Row" instance=ExtResource("button")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitLabeledIconButton"
 text = "Установить"
+text_overrun_behavior = 3
+
+[node name="Progress" parent="Column/Actions/Row" instance=ExtResource("progress")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="InstallHint" type="Label" parent="Column/Actions"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"KitWarningText"
+autowrap_mode = 3
 
 [node name="Poll" type="Timer" parent="."]
 unique_name_in_owner = true

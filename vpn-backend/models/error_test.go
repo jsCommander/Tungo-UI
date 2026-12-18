@@ -8,7 +8,7 @@ import (
 func TestPublicErrorNumbers(t *testing.T) {
 	keys := make(map[int]string, len(publicErrorNumbers))
 	for key, code := range publicErrorNumbers {
-		if level := code / 100; level != 2 && level != 4 && level != 5 {
+		if level := code / 100; level != 2 && level != 4 && level != 5 && level != 6 {
 			t.Errorf("%s: code %d is outside the backend ranges", key, code)
 		}
 		if previous, exists := keys[code]; exists {

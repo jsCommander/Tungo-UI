@@ -750,8 +750,8 @@ msgstr "Check"
 msgid "Установить"
 msgstr "Install"
 
-msgid "Продолжить"
-msgstr "Continue"
+msgid "Установить %s"
+msgstr "Install %s"
 
 msgid "Открыть магазин"
 msgstr "Open store"
@@ -768,8 +768,11 @@ msgstr "checking…"
 msgid "отсутствует"
 msgstr "none"
 
-msgid "Скачиваем…"
-msgstr "Downloading…"
+msgid "Скачиваем файл · осталось %d%%"
+msgstr "Downloading file · %d%% left"
+
+msgid "Проверяем файл…"
+msgstr "Verifying file…"
 
 msgid "При установке VPN отключится"
 msgstr "Installing will disconnect the VPN"
@@ -777,11 +780,77 @@ msgstr "Installing will disconnect the VPN"
 msgid "Запускаем установщик…"
 msgstr "Opening the installer…"
 
-msgid "Не удалось загрузить обновление"
-msgstr "Could not download the update"
+msgid "Не удалось проверить обновления. Проверьте интернет и нажмите «Проверить»."
+msgstr "Could not check for updates. Check your internet connection and tap Check."
 
-msgid "Не удалось начать установку"
-msgstr "Could not start installation"
+msgid "Не удалось скачать обновление. Проверьте интернет и свободное место, затем нажмите «Установить»."
+msgstr "Could not download the update. Check your connection and free storage, then tap Install."
+
+msgid "Файл обновления не прошёл проверку. Нажмите «Установить», чтобы скачать его заново."
+msgstr "The update file could not be verified. Tap Install to download it again."
+
+msgid "Служба TunGo не ответила. Подождите и нажмите «Проверить» снова."
+msgstr "The TunGo service did not respond. Wait a moment, then tap Check again."
+
+msgid "Не удалось открыть магазин. Откройте его вручную и найдите TunGo."
+msgstr "Could not open the store. Open it manually and search for TunGo."
+
+msgid "Не удалось открыть GitHub. Откройте страницу релизов TunGo в браузере."
+msgstr "Could not open GitHub. Open the TunGo releases page in your browser."
+
+msgid "Установка обновления…"
+msgstr "Installing update…"
+
+msgid "Версия обновления изменилась. Нажмите «Проверить»."
+msgstr "The update version changed. Check for updates again."
+
+msgid "проверьте заново"
+msgstr "check again"
+
+msgid "Android не разрешил установку. Нажмите «Установить» и выдайте разрешение в настройках."
+msgstr "Android did not allow installation. Tap Install and grant the permission in Settings."
+
+msgid "Не удалось открыть установщик. Нажмите «Установить» ещё раз."
+msgstr "Could not open the installer. Tap Install again."
+
+msgid "Не удалось открыть загруженный APK. Скачайте TunGo с GitHub."
+msgstr "Could not open the downloaded APK. Download TunGo from GitHub."
+
+msgid "Не удалось открыть загруженный APK. Проверьте обновления и скачайте его заново."
+msgstr "Could not open the downloaded APK. Check for updates and download it again."
+
+msgid "Файл обновления не найден. Проверьте обновления и скачайте его заново."
+msgstr "The update file was not found. Check for updates and download it again."
+
+msgid "Android не смог прочитать APK. Скачайте TunGo с GitHub."
+msgstr "Android could not read the APK. Download TunGo from GitHub."
+
+msgid "APK предназначен для другого приложения. Скачайте TunGo с GitHub."
+msgstr "The APK is for a different app. Download TunGo from GitHub."
+
+msgid "Версия в APK не совпадает с выбранной. Скачайте TunGo с GitHub."
+msgstr "The APK does not match the selected version. Download TunGo from GitHub."
+
+msgid "Скачанная версия не новее установленной. Нажмите «Проверить» ещё раз."
+msgstr "The installed version is at least as recent as the download. Check for updates again."
+
+msgid "Android не смог проверить APK. Скачайте TunGo с GitHub."
+msgstr "Android could not check the APK. Download TunGo from GitHub."
+
+msgid "Разрешите TunGo установку неизвестных приложений в настройках Android и повторите попытку."
+msgstr "Allow TunGo to install unknown apps in Android settings, then try again."
+
+msgid "Не удалось передать APK установщику. Скачайте TunGo с GitHub."
+msgstr "Could not pass the APK to the installer. Download TunGo from GitHub."
+
+msgid "Android не нашёл установщик. Скачайте APK через «Открыть GitHub» и откройте его из «Загрузок»."
+msgstr "Android could not find an installer. Use Open GitHub to download the APK, then open it from Downloads."
+
+msgid "Android запретил запуск установки. Проверьте разрешение на установку неизвестных приложений."
+msgstr "Android blocked installation. Check the permission to install unknown apps."
+
+msgid "Не удалось остановить VPN перед установкой. Отключите VPN и повторите попытку."
+msgstr "Could not stop the VPN before installing. Disconnect the VPN and try again."
 
 msgid "не удалось проверить"
 msgstr "could not check"

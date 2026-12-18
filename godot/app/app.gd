@@ -16,6 +16,7 @@ var _in_tray: bool = false
 var _last_state: Constants.ConnectionState = Constants.ConnectionState.DISCONNECTED
 var _last_sync_message: String = ""
 var _update_installer: String = ""
+var _android_update_host: Object
 
 # --- Lifecycle ---
 
@@ -35,6 +36,11 @@ func _ready() -> void:
 	SB.vpn_shutdown_failed.connect(_on_shutdown_failed)
 	SB.app_close_requested.connect(_on_close_requested)
 	SB.app_update_install_requested.connect(_on_update_install_requested)
+	if OS.has_feature("android") and Engine.has_singleton("TunGoPlatform"):
+		var host: Object = Engine.get_singleton("TunGoPlatform")
+		if host.has_method("install_update") and host.has_signal("update_install_result"):
+			_android_update_host = host
+			host.connect("update_install_result", _on_android_update_install_result)
 	_old_auto_quit = get_tree().auto_accept_quit
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(_on_close_requested)
@@ -113,7 +119,7 @@ func _on_stopped() -> void:
 		if started:
 			get_tree().quit()
 		else:
-			SB.app_update_install_failed.emit()
+			_report_update_install_failure(Constants.ErrorCode.UPDATE_INSTALL_LAUNCH_FAILED)
 		return
 	if _quitting:
 		get_tree().quit()
@@ -121,27 +127,48 @@ func _on_stopped() -> void:
 func _on_shutdown_failed() -> void:
 	if not _update_installer.is_empty():
 		_update_installer = ""
-		SB.app_update_install_failed.emit()
+		_report_update_install_failure(Constants.ErrorCode.UPDATE_INSTALL_SHUTDOWN_FAILED)
 		return
 	_on_stopped()
 
 
-func _on_update_install_requested(path: String) -> void:
-	if OS.get_cmdline_user_args().has("--test-profile") or not FileAccess.file_exists(path):
-		SB.app_update_install_failed.emit()
+func _on_update_install_requested(path: String, version: String) -> void:
+	if OS.get_cmdline_user_args().has("--test-profile"):
+		_report_update_install_failure(Constants.ErrorCode.UPDATE_INSTALL_UNAVAILABLE)
 		return
 	if OS.has_feature("android"):
-		if Engine.has_singleton("TunGoPlatform"):
-			var host: Object = Engine.get_singleton("TunGoPlatform")
-			if host.has_method("install_update") and bool(host.call("install_update", path)):
-				return
-		SB.app_update_install_failed.emit()
+		if _android_update_host != null:
+			_android_update_host.call("install_update", path, version)
+		else:
+			_report_update_install_failure(Constants.ErrorCode.UPDATE_INSTALL_UNAVAILABLE)
+		return
+	if not FileAccess.file_exists(path):
+		_report_update_install_failure(Constants.ErrorCode.UPDATE_INSTALL_FILE_MISSING)
 		return
 	if _quitting or not _update_installer.is_empty() or not VpnControl.view.synchronized:
-		SB.app_update_install_failed.emit()
+		_report_update_install_failure(Constants.ErrorCode.UPDATE_INSTALL_UNAVAILABLE)
 		return
 	_update_installer = path
 	SB.vpn_shutdown_requested.emit()
+
+
+func _on_android_update_install_result(result: String, error_code: int) -> void:
+	if error_code != Constants.ErrorCode.NONE:
+		_report_update_install_failure(error_code)
+		return
+	match result:
+		"started":
+			SB.app_update_install_finished.emit("installer_opened")
+		"installer_closed":
+			SB.app_update_install_finished.emit("ready")
+		"permission_requested":
+			SB.journal_ui_event.emit("update_install_permission_requested", "UPDATE", "Opened Android settings to allow installation")
+			SB.app_update_install_finished.emit("permission_required")
+		"permission_granted":
+			SB.app_update_install_finished.emit("permission_granted")
+		_:
+			_report_update_install_failure(Constants.ErrorCode.UPDATE_INSTALL_UNAVAILABLE)
+
 # --- Public ---
 
 func quit_application() -> void:
@@ -153,6 +180,17 @@ func quit_application() -> void:
 	SB.vpn_shutdown_requested.emit()
 
 # --- Private ---
+
+func _report_update_install_failure(error_code: int) -> void:
+	var manual: bool = error_code in [
+		Constants.ErrorCode.UPDATE_INSTALL_INVALID_LOCATION, Constants.ErrorCode.UPDATE_INSTALL_APK_UNREADABLE,
+		Constants.ErrorCode.UPDATE_INSTALL_WRONG_PACKAGE, Constants.ErrorCode.UPDATE_INSTALL_WRONG_VERSION,
+		Constants.ErrorCode.UPDATE_INSTALL_APK_CHECK_FAILED, Constants.ErrorCode.UPDATE_INSTALL_URI_FAILED,
+		Constants.ErrorCode.UPDATE_INSTALLER_MISSING,
+	]
+	SB.app_update_install_finished.emit("manual" if manual else "install_failed")
+	VpnControl.report_update_error(error_code)
+
 
 func _show_window() -> void:
 	_in_tray = false
