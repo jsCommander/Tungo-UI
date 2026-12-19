@@ -43,7 +43,9 @@ func _configure_application() -> void:
 	page_insets.content_margin_right = 8.0
 	set_type_variation(&"KitDesktopPage", &"ScrollContainer")
 	set_stylebox("panel", "KitDesktopPage", page_insets)
-	set_stylebox("panel", "KitDialog", _flat(Color("dfe6e9"), Color("768188"), Vector4(12, 12, 12, 12)))
+	var dialog: StyleBoxFlat = _flat(Color("dfe6e9"), INK, Vector4(12, 12, 12, 12))
+	dialog.set_border_width_all(2)
+	set_stylebox("panel", "KitDialog", dialog)
 	set_color("log_ui", "App", Color("9bcdff"))
 	set_color("log_core", "App", LIGHT_BLUE)
 	set_color("log_service", "App", Color("d2bff8"))
