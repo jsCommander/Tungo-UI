@@ -51,6 +51,7 @@ enum ErrorCode {
 	UPDATE_INSTALL_REJECTED = 624,
 }
 enum Transport { WSS, UDP, TCP, UNKNOWN }
+enum PowerIntent { NONE, CONNECT, DISCONNECT }
 enum JournalSource { UI, CORE, SERVICE, IPC }
 enum JournalExportPeriod { RUN, TODAY, WEEK, ALL }
 enum AlertKind { INFO, SUCCESS, WARNING, ERROR }
@@ -60,7 +61,7 @@ enum Sfx { MASCOT = 0, BUTTON = 1, POWER_BUTTON = 2, SWITCH_ON = 3, SWITCH_OFF =
 
 # --- Constants ---
 
-const VERSION: String = "0.3.37"
+const VERSION: String = "0.3.38"
 const UI_SCALES: Array[float] = [1.0, 1.25, 1.5]
 const PHONE_WIDTH: float = 600.0
 const MASCOT_MAX_HEIGHT: float = 260.0

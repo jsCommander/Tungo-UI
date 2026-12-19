@@ -181,6 +181,9 @@ func (s *Server) command(command string, body bool) http.HandlerFunc {
 
 func (s *Server) execute(w http.ResponseWriter, command string, args Arguments) {
 	result := s.app.Execute(command, args)
+	if result.Status != "failed" && (command == "connect" || command == "disconnect" || command == "set_routing") {
+		result.Value = s.publish()
+	}
 	switch result.Status {
 	case "failed":
 		failure := result.Value.(*models.AppError)
@@ -197,9 +200,6 @@ func (s *Server) execute(w http.ResponseWriter, command string, args Arguments) 
 	case "accepted":
 		writeJSON(w, http.StatusAccepted, result.Value)
 	default:
-		if command == "set_routing" {
-			result.Value = s.publish()
-		}
 		writeJSON(w, http.StatusOK, result.Value)
 		if result.Shutdown {
 			// Graceful HTTP shutdown waits for this handler to send the response.

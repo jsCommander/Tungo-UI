@@ -2,7 +2,7 @@ class_name VpnPlatformHost extends RefCounted
 
 # --- Signals ---
 
-signal permission_result(profile_id: String, granted: bool)
+signal permission_result(request_id: int, granted: bool)
 signal journal_save_finished(message: String, kind: Constants.AlertKind, diagnostic: String, detail: String)
 
 # --- State ---
@@ -70,10 +70,15 @@ func ensure_started() -> bool:
 	return _pid > 0
 
 
-func prepare_connect(profile_id: String) -> bool:
+func prepare_connect(request_id: int) -> bool:
 	if _android == null:
 		return true
-	return bool(_android.call("prepare_connect", profile_id))
+	return bool(_android.call("prepare_connect", request_id))
+
+
+func cancel_connect_permission(request_id: int) -> void:
+	if _android != null:
+		_android.call("cancel_connect_permission", request_id)
 
 
 func display_scale() -> float:
@@ -111,5 +116,5 @@ func _on_logs_exported(code: int, success: bool, diagnostic: String, detail: Str
 	journal_save_finished.emit(message, Constants.AlertKind.SUCCESS if success else Constants.AlertKind.ERROR, diagnostic, detail)
 
 
-func _on_permission_result(profile_id: String, granted: bool) -> void:
-	permission_result.emit(profile_id, granted)
+func _on_permission_result(request_id: int, granted: bool) -> void:
+	permission_result.emit(request_id, granted)

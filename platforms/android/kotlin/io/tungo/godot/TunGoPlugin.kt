@@ -26,7 +26,8 @@ import java.util.concurrent.Executors
 class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     @Volatile private var connectionData = ""
     private var bound = false
-    private var pendingProfile = ""
+    private var pendingConnect = 0
+    private var waitingForVpnPermission = false
     private var service: Messenger? = null
     private val main = Handler(Looper.getMainLooper())
     private val documentWriter = Executors.newSingleThreadExecutor()
@@ -47,7 +48,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
 
     override fun getPluginName() = "TunGoPlatform"
     override fun getPluginSignals() = setOf(
-        SignalInfo("vpn_permission", String::class.java, Boolean::class.javaObjectType),
+        SignalInfo("vpn_permission", Int::class.javaObjectType, Boolean::class.javaObjectType),
         SignalInfo("logs_exported", Integer::class.java, Boolean::class.javaObjectType, String::class.java, String::class.java),
         SignalInfo("update_install_result", String::class.java, Int::class.javaObjectType, String::class.java)
     )
@@ -197,18 +198,31 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
-    @UsedByGodot fun prepare_connect(profileId: String): Boolean {
+    @UsedByGodot fun prepare_connect(requestId: Int): Boolean {
         main.post {
-            if (destroyed || pendingProfile.isNotEmpty()) return@post
-            pendingProfile = profileId
+            if (destroyed) return@post
+            pendingConnect = requestId
+            // Permission is app-wide. A new attempt can use the open dialog.
+            if (waitingForVpnPermission) return@post
+            waitingForVpnPermission = true
             val host = activity
             if (host == null || !VpnNotificationPermission.requestIfNeeded(host)) prepareVpnPermission()
         }
         return false
     }
 
+    @UsedByGodot fun cancel_connect_permission(requestId: Int) {
+        main.post {
+            if (pendingConnect == requestId) pendingConnect = 0
+        }
+    }
+
     private fun prepareVpnPermission() {
-        if (destroyed || pendingProfile.isEmpty()) return
+        if (destroyed || !waitingForVpnPermission) return
+        if (pendingConnect == 0) {
+            waitingForVpnPermission = false
+            return
+        }
         val intent = VpnService.prepare(context)
         if (intent == null) finishPermission(true)
         else activity?.startActivityForResult(intent, 741) ?: finishPermission(false)
@@ -220,11 +234,13 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     private fun finishPermission(granted: Boolean) {
-        if (destroyed || pendingProfile.isEmpty()) return
-        val profile = pendingProfile
-        pendingProfile = ""
+        if (destroyed || !waitingForVpnPermission) return
+        waitingForVpnPermission = false
+        val requestId = pendingConnect
+        pendingConnect = 0
+        if (requestId == 0) return
         if (granted) context.startForegroundService(Intent(context, TunGoVpnService::class.java))
-        emitSignal("vpn_permission", profile, granted)
+        emitSignal("vpn_permission", requestId, granted)
     }
 
     override fun onMainActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -256,7 +272,8 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     }
     override fun onMainDestroy() {
         destroyed = true
-        pendingProfile = ""
+        pendingConnect = 0
+        waitingForVpnPermission = false
         // Let an accepted document write close and verify, even if the UI exits.
         pendingLogExport = null
         documentWriter.shutdown()

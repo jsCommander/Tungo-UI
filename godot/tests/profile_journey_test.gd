@@ -84,9 +84,19 @@ func _run() -> void:
 			await story.cleanup()
 			await story.open(Vector2i(1280, 800), 0, true)
 			tests.check(story.shell.home.profile.get_item_text(0) == "Тестовый профиль" and story.shell.home.connection_status.text == "Не подключено" and story.connections == 0, "Reopening the UI reuses the service's known profiles and state without Connect")
+			var pending_button: Array[bool] = []
+			var on_intent: Callable = func() -> void:
+				if VpnControl.power_intent == Constants.PowerIntent.CONNECT:
+					var home: HomePage = story.shell.home
+					pending_button.append(home.power.text == "Отключить" and home.power.icon == KitHome.DISCONNECT_ICON
+						and home.hero_status.text == "Подключение" and home.status_spinner.is_visible_in_tree()
+						and VpnControl.view.snapshot.state == Constants.ConnectionState.DISCONNECTED)
+			SB.vpn_power_intent_changed.connect(on_intent)
 			previous = _operations
 			await story.click(story.shell.home.power)
 			await story.until(func() -> bool: return _operations > previous, "Connect receives the native test-profile refusal")
+			SB.vpn_power_intent_changed.disconnect(on_intent)
+			tests.check(pending_button == [true] and story.shell.home.power.text == "Подключить", "The button switches immediately before the service replies and returns to Connect when the attempt is refused")
 			tests.check(not _message.is_empty() and story.shell.notice_overlay.alert.message_label.text == _message and story.shell.home.connection_status.text == "Не подключено" and not story.shell.home.power.button_pressed, "A rejected request shows its reason without falsely claiming VPN is connected")
 			tests.check(_operation_code == 249 and story.shell.home.hero_status.text == "249_test_profile" and not story.shell.notice_overlay.alert.code_label.visible, "A rejected connection request shows its code and name above Connect and the toast only shows guidance")
 			await story.click(story.shell.nav_logs)

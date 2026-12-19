@@ -361,7 +361,6 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	set_type_variation(&"KitDisconnect", &"DisconnectButton")
 	_set_action_tone(&"KitSuccessAction", get_color("log_core", "App"), Color("245f48"))
 	_set_action_tone(&"KitWarningAction", get_color("log_warn", "App"))
-	_set_button_insets(&"KitPendingConnectAction", &"KitWarningAction", Vector4(12, 6, 36, 6))
 	_set_action_tone(&"KitErrorAction", get_color("log_error", "App"), Color("892d3a"))
 	set_type_variation(&"KitStripValue", &"Label")
 	set_color("font_color", "KitStripValue", text)

@@ -20,6 +20,9 @@ const JOURNAL_SAVE_DIAGNOSTICS: Dictionary[String, String] = {
 var view: VpnView:
 	get:
 		return _view
+var power_intent: Constants.PowerIntent:
+	get:
+		return _power_intent
 var local_journal_entries: Array[JournalEntry] = []
 
 var _view: VpnView = VpnView.new()
@@ -29,7 +32,10 @@ var _connection: Dictionary = {}
 var _connected: bool = false
 var _started: bool = false
 var _stopping: bool = false
-var _permission_requests: Array[String] = []
+var _power_intent: Constants.PowerIntent = Constants.PowerIntent.NONE
+var _permission_request: int = 0
+var _permission_profile: String = ""
+var _stop_after_sync: String = ""
 var _probe_inflight: bool = false
 var _force_probe: bool = false
 var _probe_at: int = 0
@@ -117,23 +123,39 @@ func _exit_tree() -> void:
 # --- Handlers ---
 
 func _on_connection_requested(profile_id: String) -> void:
+	if _power_intent != Constants.PowerIntent.NONE or _view.snapshot.is_active():
+		return
 	_on_journal_ui_event("connect_requested", "CONNECTION", "User requested a connection")
 	if not _can_request(true):
 		return
-	if _host.prepare_connect(profile_id):
-		var response: VpnApiClient.Response = await _api.connect_profile(profile_id)
-		_complete_operation(response, true)
-	elif not _permission_requests.has(profile_id):
-		_permission_requests.append(profile_id)
+	_set_power_intent(Constants.PowerIntent.CONNECT)
+	_permission_request += 1
+	if _host.prepare_connect(_permission_request):
+		await _connect_profile(profile_id)
 	else:
-		_report_operation(VpnPresentation.error_message(Constants.ErrorCode.PERMISSION_PENDING), Constants.ErrorCode.PERMISSION_PENDING, true)
+		_permission_profile = profile_id
 
 
 func _on_disconnection_requested() -> void:
+	if _power_intent == Constants.PowerIntent.DISCONNECT or _view.snapshot.state == Constants.ConnectionState.DISCONNECTING:
+		return
 	_on_journal_ui_event("disconnect_requested", "CONNECTION", "User requested disconnection")
-	if _can_request(true):
-		var response: VpnApiClient.Response = await _api.disconnect_profile()
-		_complete_operation(response, true)
+	var cancelled: bool = _cancel_permission_request() or (_api != null and _api.cancel_queued_connect())
+	if cancelled and not _view.snapshot.is_active():
+		_set_power_intent(Constants.PowerIntent.NONE)
+		return
+	if not _can_request(true):
+		return
+	_set_power_intent(Constants.PowerIntent.DISCONNECT)
+	var instance: String = _instance
+	var response: VpnApiClient.Response = await _api.disconnect_profile()
+	if response.outcome == VpnApiClient.Outcome.NOT_SENT and not instance.is_empty():
+		# A lost connect reply blocks queued writes. Confirm the same service
+		# before honoring the user's outstanding stop request.
+		_stop_after_sync = instance
+		_refresh()
+		return
+	_finish_power_command(response)
 
 
 func _on_availability_check_requested(request_id: String) -> void:
@@ -307,15 +329,18 @@ func _on_journal_export_requested(period: Constants.JournalExportPeriod) -> void
 			_refresh_on_unknown(response)
 
 
-func _on_permission_result(profile_id: String, granted: bool) -> void:
-	if not _permission_requests.has(profile_id):
+func _on_permission_result(request_id: int, granted: bool) -> void:
+	if request_id != _permission_request or _permission_profile.is_empty():
 		return
-	_permission_requests.erase(profile_id)
+	var profile_id: String = _permission_profile
+	_permission_profile = ""
 	if not granted:
+		_set_power_intent(Constants.PowerIntent.NONE)
 		_report_operation(VpnPresentation.error_message(Constants.ErrorCode.VPN_PERMISSION), Constants.ErrorCode.VPN_PERMISSION, true)
 	elif _can_request(true):
-		var response: VpnApiClient.Response = await _api.connect_profile(profile_id)
-		_complete_operation(response, true)
+		await _connect_profile(profile_id)
+	else:
+		_set_power_intent(Constants.PowerIntent.NONE)
 
 # --- Public ---
 
@@ -359,6 +384,49 @@ func set_fixture_view(next: VpnView) -> void:
 		SB.vpn_state_changed.emit(_view)
 
 # --- Private ---
+
+func _set_power_intent(intent: Constants.PowerIntent) -> void:
+	if _power_intent != intent:
+		_power_intent = intent
+		SB.vpn_power_intent_changed.emit()
+
+
+func _cancel_permission_request() -> bool:
+	if _permission_profile.is_empty():
+		return false
+	_permission_profile = ""
+	_host.cancel_connect_permission(_permission_request)
+	return true
+
+
+func _connect_profile(profile_id: String) -> void:
+	var response: VpnApiClient.Response = await _api.connect_profile(profile_id)
+	if _power_intent == Constants.PowerIntent.CONNECT:
+		_finish_power_command(response)
+	elif response.outcome == VpnApiClient.Outcome.OK and _is_snapshot(response.body):
+		_apply_view(response.body)
+
+
+func _finish_power_command(response: VpnApiClient.Response) -> void:
+	if response.outcome == VpnApiClient.Outcome.OK:
+		if _is_snapshot(response.body):
+			_apply_view(response.body)
+		else:
+			_refresh()
+	_set_power_intent(Constants.PowerIntent.NONE)
+	_complete_operation(response, true)
+
+
+func _stop_on_recovered_service() -> void:
+	if _stop_after_sync.is_empty():
+		return
+	var instance: String = _stop_after_sync
+	_stop_after_sync = ""
+	if instance != _instance or not _view.snapshot.is_active() or _view.snapshot.state == Constants.ConnectionState.DISCONNECTING:
+		_set_power_intent(Constants.PowerIntent.NONE)
+		return
+	_finish_power_command(await _api.disconnect_profile())
+
 
 func _record_diagnostic(code: String, level: String, component: String, message: String, detail: String = "") -> void:
 	# Keep one line per entry, with space for UTF-8 multibyte characters.
@@ -484,8 +552,11 @@ func _close_transport() -> void:
 	_started = false
 	_connected = false
 	_recovery_deadline = 0
+	_stop_after_sync = ""
+	_set_power_intent(Constants.PowerIntent.NONE)
 	_close_subscription()
 	if _api != null:
+		_cancel_permission_request()
 		_api.close()
 		_host.close()
 
@@ -525,6 +596,7 @@ func _probe() -> void:
 	if recovered or new_connection:
 		_record_diagnostic("control_ready", "INFO", "HTTP", "VPN state received via GET /state")
 	_apply_view(response.body, recovered or force)
+	_stop_on_recovered_service()
 
 
 func _subscribe() -> void:
@@ -629,7 +701,8 @@ func _unavailable() -> void:
 	_api.set_synchronized(false)
 	_close_subscription()
 	_probe_at = Time.get_ticks_msec() + 1000
-	_permission_requests.clear()
+	if _cancel_permission_request():
+		_set_power_intent(Constants.PowerIntent.NONE)
 	_begin_recovery()
 
 

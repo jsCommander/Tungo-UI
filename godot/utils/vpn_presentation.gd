@@ -243,12 +243,10 @@ static func error_identifier(code: int) -> String:
 	return "%d_%s" % [code, error_name] if not error_name.is_empty() else str(code)
 
 
-static func action_text(snapshot: ConnectionSnapshot, has_profiles: bool) -> String:
-	if not has_profiles:
-		return "Добавить профиль"
-	if snapshot.state == Constants.ConnectionState.CONNECTED:
+static func action_text(disconnect: bool, has_profiles: bool) -> String:
+	if disconnect:
 		return "Отключить"
-	return "Отменить" if snapshot.is_active() else "Подключить"
+	return "Подключить" if has_profiles else "Добавить профиль"
 
 
 static func download_result(probe: VpnAvailability.Download) -> String:

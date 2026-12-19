@@ -20,6 +20,7 @@ func _ready() -> void:
 	profile_selected.connect(_on_profile_selected)
 	mascot_petted.connect(SB.sfx_play_requested.emit.bind(Constants.Sfx.MASCOT, 0.04, 0.38))
 	SB.operation_finished.connect(_on_operation_finished)
+	SB.vpn_power_intent_changed.connect(refresh_appearance)
 	SD.language_changed.connect(refresh_appearance)
 
 # --- Handlers ---
@@ -37,12 +38,12 @@ func _on_connection_check_requested() -> void:
 
 
 func _on_power_requested() -> void:
-	present(_view, _command_error)
-	if _view.snapshot.is_active():
+	if VpnControl.power_intent == Constants.PowerIntent.CONNECT or _view.snapshot.is_active():
 		SB.disconnection_requested.emit()
 	elif _view.profiles.is_empty():
 		import_requested.emit()
 	else:
+		_command_error = Constants.ErrorCode.NONE
 		SB.app_notice_requested.emit("", Constants.AlertKind.ERROR)
 		SB.connection_requested.emit(SD.selected_profile_id)
 
@@ -55,7 +56,7 @@ func _on_profile_selected(index: int) -> void:
 func _on_operation_finished(_message: String, error_code: int, connection_command: bool) -> void:
 	if connection_command:
 		_command_error = error_code
-		present(_view, _command_error)
+		refresh_appearance()
 
 # --- Public ---
 
@@ -73,8 +74,8 @@ func present_view(next: VpnView) -> void:
 				selected = index
 				break
 		present_profiles(next.profiles, selected)
-	present(next, _command_error)
+	refresh_appearance()
 
 
 func refresh_appearance() -> void:
-	present(_view, _command_error)
+	present(_view, _command_error, VpnControl.power_intent)

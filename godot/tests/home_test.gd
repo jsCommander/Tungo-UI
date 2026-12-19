@@ -35,16 +35,21 @@ func _run() -> void:
 			tests.check(story.connections == 1, "Connect still works after a grow-shrink round trip")
 		)
 
-		await tests.it("cancels a pending connection without claiming cleanup has finished", func() -> void:
+		await tests.it("uses Disconnect to stop a pending connection", func() -> void:
 			await story.open()
 			# Prepare a pending backend state; this case proves cancellation input,
 			# not a real VPN connection or its successful completion.
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTING
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.power.text == "Подключение…" and story.shell.home.connection_spinner.is_visible_in_tree() and story.shell.home.power.tooltip_text == "Отменить подключение", "Connecting shows progress and still offers cancellation")
-			await story.click(story.shell.home.power)
-			tests.check(story.disconnections == 1 and story.shell.home.connection_status.text == "Подключение…", "Cancel requests a stop but does not claim that cleanup has finished")
+			var home: HomePage = story.shell.home
+			tests.check(home.power.text == "Отключить" and not home.power.disabled and home.power.theme_type_variation == &"KitErrorAction" and home.power.icon == KitHome.DISCONNECT_ICON, "While connecting, the standard red Disconnect action and icon are available")
+			var spinner: Rect2 = home.status_spinner.get_global_rect()
+			var status: Rect2 = home.hero_status.get_global_rect()
+			tests.check(home.hero_status.text == "Подключение" and home.hero_status.get_visible_line_count() == 1 and home.status_spinner.is_visible_in_tree() and spinner.end.x <= status.position.x and absf(spinner.get_center().y - status.get_center().y) <= 1.0 and status.end.y <= home.power.global_position.y, "Connecting shows progress next to the status above the button")
+			await story.capture("connecting")
+			await story.click(home.power)
+			tests.check(story.disconnections == 1 and home.connection_status.text == "Подключение…", "Disconnect requests a stop but does not claim that cleanup has finished")
 		)
 
 		await tests.it("reads session traffic and disconnects without hiding a still-active connection", func() -> void:
@@ -67,7 +72,7 @@ func _run() -> void:
 			story.shell.present(story.view)
 			await story.frames()
 			tests.check(story.shell.home.power.text == "Отключить" and story.shell.home.connection_status.text == "Подключено", "A confirmed session offers Disconnect")
-			tests.check(not story.shell.home.connection_spinner.is_visible_in_tree() and story.shell.home.power.theme_type_variation == &"KitErrorAction" and story.shell.home.power.icon != null, "The spinner stops and the disconnect action uses the error button style")
+			tests.check(not story.shell.home.status_spinner.is_visible_in_tree() and story.shell.home.power.theme_type_variation == &"KitErrorAction" and story.shell.home.power.icon == KitHome.DISCONNECT_ICON, "The spinner stops and the Disconnect action keeps its red style and icon")
 			tests.check(story.shell.home.power.get_theme_color("font_color") == Color.WHITE, "Disconnect keeps white text")
 			tests.check(story.fits(story.shell.home.status_block) and story.shell.home.rx.text == "4.0 КиБ/с" and story.shell.home.tx.text == "2.0 КиБ/с", "Home shows traffic rates independently of diagnostic results")
 			tests.check(story.shell.home.hero_status.text == "Подключено" and story.shell.home.hero_status.get_global_rect().end.y <= story.shell.home.power.get_global_rect().position.y, "The confirmed connection status is prominent above the action")
@@ -158,6 +163,7 @@ func _run() -> void:
 			story.shell.present(story.view)
 			await story.frames()
 			tests.check(home.session_interruptions.text == "3" and home.rx.text == "—", "The counter remains readable while VPN reconnects")
+			tests.check(home.hero_status.text == "Восстанавливаем связь…" and home.status_spinner.is_visible_in_tree() and home.power.icon == KitHome.DISCONNECT_ICON, "Reconnection shows its own status and keeps the Disconnect icon")
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.shell.present(story.view)
 			await story.frames()
@@ -231,8 +237,8 @@ func _run() -> void:
 		await tests.it("shows startup progress and disables Connect until the service responds", func() -> void:
 			await story.open(Vector2i(390, 844), 0, true)
 			var home: KitHome = story.shell.home
-			tests.check(home.hero_status.text == "Читаем настройки…" and home.hero_status.get_visible_line_count() == 1 and home.startup_spinner.is_visible_in_tree() and not story.shell.notice_overlay.alert.visible, "Home explains that settings are loading and shows progress")
-			tests.check(home.startup_spinner.get_global_rect().end.x <= home.hero_status.global_position.x and absf(home.startup_spinner.get_global_rect().get_center().y - home.hero_status.get_global_rect().get_center().y) <= 1.0, "The spinner sits to the left of the status on the same line")
+			tests.check(home.hero_status.text == "Читаем настройки…" and home.hero_status.get_visible_line_count() == 1 and home.status_spinner.is_visible_in_tree() and not story.shell.notice_overlay.alert.visible, "Home explains that settings are loading and shows progress")
+			tests.check(home.status_spinner.get_global_rect().end.x <= home.hero_status.global_position.x and absf(home.status_spinner.get_global_rect().get_center().y - home.hero_status.get_global_rect().get_center().y) <= 1.0, "The spinner sits to the left of the status on the same line")
 			tests.check(home.power.disabled and home.profile.disabled and home.power.text == "Подключить", "Connect stays visible but disabled until the backend responds")
 			await story.click(home.power)
 			tests.check(story.connections == 0, "Tapping disabled Connect does not start the VPN")
@@ -246,7 +252,7 @@ func _run() -> void:
 			VpnControl.set_fixture_view(confirmed)
 			await story.frames()
 			tests.check(home.power.visible and home.power.text == "Добавить профиль" and not home.power.disabled and home.power.size.x > connect_width, "The available profile action fits its longer text")
-			tests.check(not home.startup_spinner.is_visible_in_tree(), "The startup spinner disappears after the first response")
+			tests.check(not home.status_spinner.is_visible_in_tree(), "The startup spinner disappears after the first response")
 		)
 
 		await tests.it("warns about the service only after a failed state check and clears the warning on recovery", func() -> void:

@@ -43,7 +43,6 @@ class VpnNotificationTest {
             assertEquals(Notification.CATEGORY_SERVICE, notification.category)
             assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
             assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-            assertEquals(android.R.drawable.ic_lock_lock, notification.smallIcon.resId)
             assertEquals(VpnNotification.CHANNEL, notification.channelId)
         }
     }
@@ -63,7 +62,7 @@ class VpnNotificationTest {
         }
     }
 
-    @Test fun mascotReflectsBackendStateWithoutAnActivity() {
+    @Test fun usesMascotOnlyAsSmallIconWithoutAnActivity() {
         val expected = mapOf(
             "preparing" to R.drawable.frog_sleep,
             "connecting" to R.drawable.frog_chill,
@@ -77,10 +76,11 @@ class VpnNotificationTest {
         for ((state, drawable) in expected) {
             manager.notify(VpnNotification.ID, notifications.build(state))
             val notification = shadowOf(manager).getNotification(VpnNotification.ID)
-            val icon = notification.getLargeIcon()
+            val icon = notification.smallIcon
             assertNotNull("Missing mascot for $state", icon)
             assertEquals("Wrong mascot for $state", drawable, icon.resId)
             assertNotNull(icon.loadDrawable(context))
+            assertNull("Unexpected large icon for $state", notification.getLargeIcon())
             assertEquals(1, shadowOf(manager).allNotifications.size)
         }
     }

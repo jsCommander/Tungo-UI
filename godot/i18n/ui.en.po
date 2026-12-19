@@ -384,14 +384,8 @@ msgstr "No events yet"
 msgid "Нет профилей"
 msgstr "No profiles"
 
-msgid "Отменить подключение"
-msgstr "Cancel connection"
-
 msgid "Станет доступно после загрузки настроек"
 msgstr "Available after settings finish loading"
-
-msgid "Подключение… Нажмите, чтобы отменить"
-msgstr "Connecting… Press to cancel"
 
 msgid "%s/с"
 msgstr "%s/s"
@@ -533,6 +527,9 @@ msgstr "No reply was received. The result is unknown and the request will not be
 
 msgid "Не подключено"
 msgstr "Disconnected"
+
+msgid "Подключение"
+msgstr "Connecting"
 
 msgid "Подключение…"
 msgstr "Connecting…"

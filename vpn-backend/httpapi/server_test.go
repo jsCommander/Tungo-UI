@@ -23,6 +23,7 @@ import (
 	"tungo-app/vpn-backend/httpapi"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/utils"
+	"tungo/vpn"
 )
 
 type apiClient struct {
@@ -37,21 +38,24 @@ func startAPI(t *testing.T, dir string, wrappers ...func(net.Listener) net.Liste
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { db.Close() })
 	controller, err := httpapi.NewApplication(db, nil, true)
 	if err != nil {
-		db.Close()
 		t.Fatal(err)
 	}
+	return serveAPI(t, controller, wrappers...)
+}
+
+func serveAPI(t *testing.T, controller *httpapi.Application, wrappers ...func(net.Listener) net.Listener) *apiClient {
+	t.Helper()
 	server, err := httpapi.New(controller)
 	if err != nil {
 		controller.Close()
-		db.Close()
 		t.Fatal(err)
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		server.Close()
-		db.Close()
 		t.Fatal(err)
 	}
 	if len(wrappers) > 0 {
@@ -68,11 +72,78 @@ func startAPI(t *testing.T, dir string, wrappers ...func(net.Listener) net.Liste
 			if err := <-done; err != nil {
 				t.Error(err)
 			}
-			db.Close()
 		})
 	}
 	t.Cleanup(stop)
 	return &apiClient{ctx: ctx, connection: connection, stop: stop}
+}
+
+type powerTestRunner struct {
+	allowConnect chan struct{}
+	connected    chan struct{}
+	stopped      chan struct{}
+	allowCleanup chan struct{}
+}
+
+func (r powerTestRunner) Run(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+	select {
+	case <-ctx.Done():
+	case <-r.allowConnect:
+		update(models.VPNConnectionSnapshot{State: models.Connected})
+		close(r.connected)
+		<-ctx.Done()
+	}
+	close(r.stopped)
+	<-r.allowCleanup
+	return nil
+}
+
+func TestPowerRepliesReportStateAndDisconnectStopsTheCurrentAttempt(t *testing.T) {
+	for _, phase := range []models.VPNConnectionState{models.Connecting, models.Connected} {
+		t.Run(string(phase), func(t *testing.T) {
+			runner := powerTestRunner{
+				allowConnect: make(chan struct{}),
+				connected:    make(chan struct{}),
+				stopped:      make(chan struct{}),
+				allowCleanup: make(chan struct{}),
+			}
+			app := newApplication(t, runner, false)
+			if app.Execute("import_profile", httpapi.Arguments{Name: "Fixture", Content: fixture(t)}).Status != "ok" {
+				t.Fatal("import failed")
+			}
+			client := serveAPI(t, app)
+			t.Cleanup(func() { close(runner.allowCleanup) })
+			profile := app.View().Profiles[0].ID
+
+			reply := client.request(t, "POST", "/connect", map[string]any{"profile_id": profile})
+			var started httpapi.Snapshot
+			if err := json.Unmarshal(reply.Body, &started); err != nil || reply.Status != http.StatusAccepted ||
+				started.View.Snapshot.State != models.Connecting || started.InstanceID == "" {
+				t.Fatalf("connect did not return the pending snapshot: status=%d, state=%s, error=%v", reply.Status, started.View.Snapshot.State, err)
+			}
+			if phase == models.Connected {
+				close(runner.allowConnect)
+				select {
+				case <-runner.connected:
+				case <-client.ctx.Done():
+					t.Fatal("fixture did not connect")
+				}
+			}
+
+			reply = client.request(t, "POST", "/disconnect", nil)
+			var stopped httpapi.Snapshot
+			if err := json.Unmarshal(reply.Body, &stopped); err != nil || reply.Status != http.StatusAccepted ||
+				stopped.View.Snapshot.State != models.Disconnecting || stopped.InstanceID != started.InstanceID ||
+				stopped.Revision <= started.Revision || stopped.View.Snapshot.SessionID != started.View.Snapshot.SessionID {
+				t.Fatalf("disconnect did not report cleanup of the same session: status=%d, state=%s, error=%v", reply.Status, stopped.View.Snapshot.State, err)
+			}
+			select {
+			case <-runner.stopped:
+			case <-client.ctx.Done():
+				t.Fatal("disconnect did not stop the tunnel runner")
+			}
+		})
+	}
 }
 
 func TestAPIProfilesPreferencesAndJournalSurviveBackendRestart(t *testing.T) {

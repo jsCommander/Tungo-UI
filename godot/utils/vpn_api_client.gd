@@ -93,6 +93,16 @@ func connect_profile(profile_id: String) -> Response:
 	return await _request(HTTPClient.METHOD_POST, "/connect", {"profile_id": profile_id})
 
 
+func cancel_queued_connect() -> bool:
+	for index: int in _writes.size():
+		var exchange: Exchange = _writes[index]
+		if exchange.path == "/connect":
+			_writes.remove_at(index)
+			exchange.finished.emit(Response.new(Outcome.CANCELLED))
+			return true
+	return false
+
+
 func disconnect_profile() -> Response:
 	return await _request(HTTPClient.METHOD_POST, "/disconnect")
 

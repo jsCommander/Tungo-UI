@@ -11,6 +11,8 @@ signal availability_check_rejected(request_id: String, message: String)
 # Состояние VPN: VpnControl уведомляет интерфейс.
 ## Снимок или статус синхронизации изменился. Текущее значение доступно в VpnControl.view.
 signal vpn_state_changed(view: VpnView)
+## Действие пользователя ещё выполняется; состояние туннеля остаётся в снимке.
+signal vpn_power_intent_changed
 
 # Жизненный цикл службы и интерфейса.
 ## Завершить службу и сетевой сеанс.
