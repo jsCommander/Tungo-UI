@@ -24,7 +24,7 @@ signal statistics_layout_changed
 
 # --- @onready ---
 
-@onready var profile: OptionButton = %Profile
+@onready var profile: KitSelect = %Profile
 @onready var home_header: HFlowContainer = %HomeHeader
 @onready var header_actions: HBoxContainer = %HeaderActions
 @onready var home_version: Label = %HomeVersion
@@ -118,12 +118,11 @@ func present_profiles(profiles: Array[ProfileInfo], selected: int) -> void:
 		profile.add_item("Нет профилей")
 		profile.select(0)
 		return
-	var options: PopupMenu = profile.get_popup()
 	for index: int in profiles.size():
 		var item: ProfileInfo = profiles[index]
 		profile.add_item(item.name)
 		profile.set_item_icon(index, VpnPresentation.TRANSPORT_BADGES.get(item.transport))
-		options.set_item_tooltip(index, VpnPresentation.transport_name(item.transport))
+		profile.choices.set_item_tooltip(index, VpnPresentation.transport_name(item.transport))
 	profile.select(selected)
 	if selected >= 0:
 		profile.accessibility_description = VpnPresentation.transport_name(profiles[selected].transport)

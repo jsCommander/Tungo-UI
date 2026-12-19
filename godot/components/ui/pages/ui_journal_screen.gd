@@ -361,8 +361,8 @@ func _collect_logs() -> void:
 	for entry: JournalEntry in _displayed_logs:
 		if not entry.client_id.is_empty():
 			persisted[entry.client_id] = true
-	if _journal_entries.size() >= log_filters.recent_count.get_selected_id():
-		return
+	var latest_page_full: bool = _journal_entries.size() >= log_filters.recent_count.get_selected_id()
 	for entry: JournalEntry in _local_journal_entries:
-		if not entry.submitted and not persisted.has(entry.client_id):
+		var update_failure: bool = entry.component == "UPDATE" and entry.level == "WARN"
+		if not persisted.has(entry.client_id) and (update_failure or (not latest_page_full and not entry.submitted)):
 			_displayed_logs.append(entry)

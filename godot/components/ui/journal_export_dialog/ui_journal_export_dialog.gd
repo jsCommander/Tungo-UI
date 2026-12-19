@@ -10,7 +10,7 @@ extends BaseDialog
 # --- Lifecycle ---
 
 func _ready() -> void:
-	var period: OptionButton = period_field.select
+	var period: KitSelect = period_field.select
 	period.add_item("Этот запуск", Constants.JournalExportPeriod.RUN)
 	period.add_item("Сегодня", Constants.JournalExportPeriod.TODAY)
 	period.add_item("Последние 7 дней", Constants.JournalExportPeriod.WEEK)

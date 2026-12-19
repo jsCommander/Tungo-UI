@@ -132,12 +132,25 @@ func TestUpdateFailureExportsItsCodeAndAuditedReason(t *testing.T) {
 	if err := logs.RecordClientEvent(event); err != nil {
 		t.Fatal(err)
 	}
+	rejected := models.ClientEvent{ID: "update-2", Code: "update_install_rejected",
+		Detail: "Android activity result 1, package installer status -7"}
+	if err := logs.RecordClientEvent(rejected); err != nil {
+		t.Fatal(err)
+	}
+	rejected.ID = "update-3"
+	rejected.Detail = "Private path: /private/update.apk"
+	if err := logs.RecordClientEvent(rejected); err == nil {
+		t.Fatal("an update event accepted arbitrary diagnostic text")
+	}
 	var report strings.Builder
 	if err := logs.ExportPeriod(t.Context(), "all", &report); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(report.String(), "613_update_install_wrong_version: The APK version name does not match the selected release") {
 		t.Fatal("the exported journal omitted the update code or its cause")
+	}
+	if !strings.Contains(report.String(), "624_update_install_rejected: Android rejected the update installation: Android activity result 1, package installer status -7") {
+		t.Fatal("the exported journal omitted the Android installer result")
 	}
 }
 

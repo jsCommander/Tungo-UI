@@ -136,6 +136,7 @@ func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
 }
 
 var clientID = regexp.MustCompile(`^[a-zA-Z0-9._:-]{1,128}$`)
+var updateInstallDetail = regexp.MustCompile(`^Android (exception at (apk_check_failed|settings_failed|uri_failed|launch_failed): [a-zA-Z0-9_$]{1,64}|activity result -?[0-9]{1,10}(, package installer status -?[0-9]{1,10})?)$`)
 
 func (j *Journal) RecordClientEvents(events []models.ClientEvent) error {
 	if len(events) > 32 {
@@ -149,7 +150,7 @@ func (j *Journal) RecordClientEvents(events []models.ClientEvent) error {
 	return nil
 }
 
-// Only known journal export failures may carry errors from the client.
+// Only known journal export and update install failures may carry client diagnostics.
 func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 	item, ok := clientEvents[event.Code]
 	if !ok || !clientID.MatchString(event.ID) {
@@ -160,8 +161,11 @@ func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 		entry.Message = models.PublicErrorCode(event.Code).String() + ": " + entry.Message
 	}
 	if event.Detail != "" {
-		if !strings.HasPrefix(event.Code, "journal_export_") || len(event.Detail) > 4096 ||
-			strings.ContainsAny(event.Detail, "\r\n\x00") {
+		exportDetail := strings.HasPrefix(event.Code, "journal_export_") && len(event.Detail) <= 4096 &&
+			!strings.ContainsAny(event.Detail, "\r\n\x00")
+		installDetail := strings.HasPrefix(event.Code, "update_install_") && item.level == "warn" &&
+			updateInstallDetail.MatchString(event.Detail)
+		if !exportDetail && !installDetail {
 			return models.NewError("journal_event", "invalid UI diagnostic detail")
 		}
 		entry.Message += ": " + event.Detail
@@ -199,6 +203,8 @@ var clientEvents = map[string]clientEventText{
 	"update_release_open_failed":          {"UI", "warn", "UPDATE", "Could not open GitHub Releases"},
 	"update_store_open_failed":            {"UI", "warn", "UPDATE", "Could not open the update store"},
 	"update_version_changed":              {"UI", "warn", "UPDATE", "The update no longer matches the selected version"},
+	"update_install_started":              {"UI", "info", "UPDATE", "Opened the Android package installer"},
+	"update_install_closed":               {"UI", "info", "UPDATE", "Android package installer closed"},
 	"update_install_permission_requested": {"UI", "info", "UPDATE", "Opened Android settings to allow installation"},
 	"update_install_permission_denied":    {"UI", "warn", "UPDATE", "The Android update installation permission was not granted"},
 	"update_install_unavailable":          {"UI", "warn", "UPDATE", "The platform update installer is unavailable"},
@@ -216,6 +222,7 @@ var clientEvents = map[string]clientEventText{
 	"update_install_access_denied":        {"UI", "warn", "UPDATE", "Android denied access during update installation"},
 	"update_install_launch_failed":        {"UI", "warn", "UPDATE", "Could not launch the system update installer"},
 	"update_install_shutdown_failed":      {"UI", "warn", "UPDATE", "Could not stop the VPN service before launching the installer"},
+	"update_install_rejected":             {"UI", "warn", "UPDATE", "Android rejected the update installation"},
 
 	"journal_export_unavailable":        {"UI", "warn", "JOURNAL", "VPN service unavailable for journal export"},
 	"journal_export_read_failed":        {"UI", "warn", "JOURNAL", "Could not read the journal export from the VPN service"},

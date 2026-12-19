@@ -3,6 +3,7 @@ class_name UpdatePage extends KitSection
 # --- Constants ---
 
 const RELEASES: String = "https://github.com/jsCommander/Tungo-UI/releases/latest"
+const BYTES_PER_MB: float = 1_000_000.0
 
 # --- Signals ---
 
@@ -41,7 +42,7 @@ func _ready() -> void:
 	SD.language_changed.connect(_present)
 	if OS.has_feature("android") and Engine.has_singleton("TunGoPlatform"):
 		var platform: Object = Engine.get_singleton("TunGoPlatform")
-		if platform.has_method("has_update_store") and bool(platform.call("has_update_store")):
+		if bool(platform.call("has_java_method", "has_update_store")) and bool(platform.call("has_update_store")):
 			_store_host = platform
 	_present()
 
@@ -235,8 +236,13 @@ func _present_install_hint(view: VpnView) -> void:
 func _present_progress() -> void:
 	match _phase:
 		"starting_download", "downloading":
-			var percent: float = clampf(100.0 * _downloaded / _size, 0.0, 100.0) if _size > 0.0 else 0.0
-			progress.present(percent, tr("Скачиваем файл · осталось %d%%") % (100 - floori(percent)))
+			if _size <= 0.0:
+				progress.present(0.0, tr("Скачиваем файл…"))
+				return
+			var downloaded: float = clampf(_downloaded, 0.0, _size)
+			var total_mb: int = ceili(_size / BYTES_PER_MB)
+			var downloaded_mb: int = total_mb if downloaded == _size else floori(downloaded / BYTES_PER_MB)
+			progress.present(100.0 * downloaded / _size, tr("%d/%d МБ") % [downloaded_mb, total_mb])
 		"verifying":
 			progress.present(100.0, tr("Проверяем файл…"))
 		"installing":

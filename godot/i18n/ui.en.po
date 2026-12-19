@@ -768,8 +768,11 @@ msgstr "checking…"
 msgid "отсутствует"
 msgstr "none"
 
-msgid "Скачиваем файл · осталось %d%%"
-msgstr "Downloading file · %d%% left"
+msgid "Скачиваем файл…"
+msgstr "Downloading file…"
+
+msgid "%d/%d МБ"
+msgstr "%d/%d MB"
 
 msgid "Проверяем файл…"
 msgstr "Verifying file…"
@@ -810,8 +813,14 @@ msgstr "check again"
 msgid "Android не разрешил установку. Нажмите «Установить» и выдайте разрешение в настройках."
 msgstr "Android did not allow installation. Tap Install and grant the permission in Settings."
 
-msgid "Не удалось открыть установщик. Нажмите «Установить» ещё раз."
-msgstr "Could not open the installer. Tap Install again."
+msgid "Встроенная установка недоступна. Скачайте обновление через «Открыть GitHub»."
+msgstr "In-app installation is unavailable. Use Open GitHub to download the update."
+
+msgid "Не удалось запустить установщик. Скачайте обновление через «Открыть GitHub»."
+msgstr "Could not launch the installer. Use Open GitHub to download the update."
+
+msgid "Android отклонил установку. Причина записана в разделе «Логи»."
+msgstr "Android rejected the installation. See Logs for the reason."
 
 msgid "Не удалось открыть загруженный APK. Скачайте TunGo с GitHub."
 msgstr "Could not open the downloaded APK. Download TunGo from GitHub."

@@ -5,9 +5,9 @@ class_name AppearancePage extends MarginContainer
 @onready var scale_field: KitSelectField = %ScaleField
 @onready var theme_field: KitSelectField = %ThemeField
 @onready var language_field: KitSelectField = %LanguageField
-@onready var scale_picker: OptionButton = scale_field.select
-@onready var theme_picker: OptionButton = theme_field.select
-@onready var language_picker: OptionButton = language_field.select
+@onready var scale_picker: KitSelect = scale_field.select
+@onready var theme_picker: KitSelect = theme_field.select
+@onready var language_picker: KitSelect = language_field.select
 
 # --- Lifecycle ---
 

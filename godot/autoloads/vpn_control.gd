@@ -345,11 +345,11 @@ func record_journal_save_error(code: String, detail: String) -> void:
 		_record_diagnostic(code, "WARN", "JOURNAL", JOURNAL_SAVE_DIAGNOSTICS[code], detail)
 
 
-func report_update_error(error_code: int, record: bool = true, kind: Constants.AlertKind = Constants.AlertKind.ERROR) -> void:
+func report_update_error(error_code: int, record: bool = true, kind: Constants.AlertKind = Constants.AlertKind.ERROR, detail: String = "") -> void:
 	if record:
 		var event_name: String = VpnPresentation.ERROR_NAMES.get(error_code, "")
 		if not event_name.is_empty():
-			_record_diagnostic(event_name, "WARN", "UPDATE", VpnPresentation.error_identifier(error_code))
+			_record_diagnostic(event_name, "WARN", "UPDATE", VpnPresentation.error_identifier(error_code), detail)
 	SB.app_notice_requested.emit(VpnPresentation.error_message(error_code), kind)
 
 

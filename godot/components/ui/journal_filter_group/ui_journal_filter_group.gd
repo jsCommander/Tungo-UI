@@ -21,7 +21,7 @@ signal changed
 @onready var recent_field: KitSelectField = %Recent
 @onready var source: MenuButton = source_field.menu
 @onready var level: MenuButton = level_field.menu
-@onready var recent_count: OptionButton = recent_field.select
+@onready var recent_count: KitSelect = recent_field.select
 
 # --- Lifecycle ---
 

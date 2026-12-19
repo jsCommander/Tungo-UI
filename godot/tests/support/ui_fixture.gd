@@ -230,9 +230,40 @@ func key(code: Key, target: Viewport = null, command: bool = false) -> void:
 	await frames()
 
 
-func choose(option: OptionButton, index: int) -> void:
+func choose(option: KitSelect, index: int) -> void:
+	var popup: PopupPanel = option.choices_popup
+	if DisplayServer.get_name() != "headless":
+		get_window().grab_focus()
+		if not await until(get_window().has_focus, "The fixture window has desktop focus"):
+			return
+	if not get_window().gui_embed_subwindows:
+		popup.mouse_passthrough = true
 	await click(option)
-	await _choose_item(option.get_popup(), index)
+	if not tests.check(popup.visible, "The requested selector is open"):
+		return
+	var focused: int = maxi(0, option.selected)
+	for _step: int in absi(focused - index):
+		await key(KEY_DOWN if focused < index else KEY_UP, popup)
+	await key(KEY_ENTER, popup)
+	tests.check(option.selected == index, "The requested option is keyboard-reachable")
+
+
+func click_select_option(option: KitSelect, index: int) -> void:
+	var list: ItemList = option.choices
+	var point: Vector2 = list.get_global_transform() * list.get_item_rect(index).get_center()
+	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	option.choices_popup.push_input(motion, true)
+	for down: bool in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		event.pressed = down
+		option.choices_popup.push_input(event, true)
+	await frames()
 
 
 func menu_item(menu: MenuButton, index: int) -> bool:

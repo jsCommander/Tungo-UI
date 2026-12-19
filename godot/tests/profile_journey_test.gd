@@ -111,7 +111,7 @@ func _run() -> void:
 			await story.click(story.shell.journal_screen.log_export)
 			dialog = story.shell.dialog_manager.current_dialog
 			var period_field: KitSelectField = dialog.get_node("%Period") as KitSelectField
-			var period: OptionButton = period_field.select
+			var period: KitSelect = period_field.select
 			tests.check(period.item_count == 4 and period.get_selected_id() == Constants.JournalExportPeriod.RUN, "The export offers all four periods and defaults to this run")
 			tests.check((dialog.get_node("%Download") as Button).icon != null and (dialog.get_node("%Copy") as Button).icon != null, "Export actions have their own icons")
 			await story.click(dialog.get_node("%Close") as Button)

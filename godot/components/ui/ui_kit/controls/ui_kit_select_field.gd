@@ -22,7 +22,7 @@ class_name KitSelectField extends VBoxContainer
 # --- @onready ---
 
 @onready var label: Label = %Label
-@onready var select: OptionButton = %Select
+@onready var select: KitSelect = %Select
 
 # --- Lifecycle ---
 

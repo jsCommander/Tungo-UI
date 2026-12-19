@@ -103,6 +103,7 @@ const ERROR_NAMES: Dictionary[int, String] = {
 	Constants.ErrorCode.UPDATE_INSTALL_LAUNCH_FAILED: "update_install_launch_failed",
 	Constants.ErrorCode.UPDATE_INSTALL_SHUTDOWN_FAILED: "update_install_shutdown_failed",
 	Constants.ErrorCode.UPDATE_INSTALL_FILE_MISSING: "update_install_file_missing",
+	Constants.ErrorCode.UPDATE_INSTALL_REJECTED: "update_install_rejected",
 }
 
 const ERROR_MESSAGES: Dictionary[int, String] = {
@@ -181,7 +182,7 @@ const ERROR_MESSAGES: Dictionary[int, String] = {
 	Constants.ErrorCode.UPDATE_CONTROL_FAILED: "Служба TunGo не ответила. Подождите и нажмите «Проверить» снова.",
 	Constants.ErrorCode.UPDATE_RELEASE_OPEN_FAILED: "Не удалось открыть GitHub. Откройте страницу релизов TunGo в браузере.",
 	Constants.ErrorCode.UPDATE_STORE_OPEN_FAILED: "Не удалось открыть магазин. Откройте его вручную и найдите TunGo.",
-	Constants.ErrorCode.UPDATE_INSTALL_UNAVAILABLE: "Не удалось открыть установщик. Нажмите «Установить» ещё раз.",
+	Constants.ErrorCode.UPDATE_INSTALL_UNAVAILABLE: "Встроенная установка недоступна. Скачайте обновление через «Открыть GitHub».",
 	Constants.ErrorCode.UPDATE_INSTALL_INVALID_LOCATION: "Не удалось открыть загруженный APK. Скачайте TunGo с GitHub.",
 	Constants.ErrorCode.UPDATE_INSTALL_APK_MISSING: "Не удалось открыть загруженный APK. Проверьте обновления и скачайте его заново.",
 	Constants.ErrorCode.UPDATE_INSTALL_APK_UNREADABLE: "Android не смог прочитать APK. Скачайте TunGo с GitHub.",
@@ -194,9 +195,10 @@ const ERROR_MESSAGES: Dictionary[int, String] = {
 	Constants.ErrorCode.UPDATE_INSTALL_URI_FAILED: "Не удалось передать APK установщику. Скачайте TunGo с GitHub.",
 	Constants.ErrorCode.UPDATE_INSTALLER_MISSING: "Android не нашёл установщик. Скачайте APK через «Открыть GitHub» и откройте его из «Загрузок».",
 	Constants.ErrorCode.UPDATE_INSTALL_ACCESS_DENIED: "Android запретил запуск установки. Проверьте разрешение на установку неизвестных приложений.",
-	Constants.ErrorCode.UPDATE_INSTALL_LAUNCH_FAILED: "Не удалось открыть установщик. Нажмите «Установить» ещё раз.",
+	Constants.ErrorCode.UPDATE_INSTALL_LAUNCH_FAILED: "Не удалось запустить установщик. Скачайте обновление через «Открыть GitHub».",
 	Constants.ErrorCode.UPDATE_INSTALL_SHUTDOWN_FAILED: "Не удалось остановить VPN перед установкой. Отключите VPN и повторите попытку.",
 	Constants.ErrorCode.UPDATE_INSTALL_FILE_MISSING: "Файл обновления не найден. Проверьте обновления и скачайте его заново.",
+	Constants.ErrorCode.UPDATE_INSTALL_REJECTED: "Android отклонил установку. Причина записана в разделе «Логи».",
 }
 
 # --- Public ---

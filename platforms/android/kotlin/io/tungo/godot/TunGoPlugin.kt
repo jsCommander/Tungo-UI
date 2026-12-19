@@ -49,7 +49,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     override fun getPluginSignals() = setOf(
         SignalInfo("vpn_permission", String::class.java, Boolean::class.javaObjectType),
         SignalInfo("logs_exported", Integer::class.java, Boolean::class.javaObjectType, String::class.java, String::class.java),
-        SignalInfo("update_install_result", String::class.java, Integer::class.java)
+        SignalInfo("update_install_result", String::class.java, Int::class.javaObjectType, String::class.java)
     )
 
     private fun requestConnection() {
@@ -100,15 +100,15 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
             val result = if (BuildConfig.UPDATE_CHANNEL == "github" && host != null && !host.isFinishing) {
                 openUpdateInstaller(host, path, version)
             } else {
-                UpdateInstallResult.UNAVAILABLE
+                UpdateInstallOutcome(UpdateInstallResult.UNAVAILABLE)
             }
-            emitUpdateInstallResult(result)
+            emitUpdateInstallResult(result.result, result.detail)
         }
     }
 
-    private fun emitUpdateInstallResult(result: UpdateInstallResult) {
+    private fun emitUpdateInstallResult(result: UpdateInstallResult, detail: String = "") {
         val phase = if (result.code == 0) result.name.lowercase() else ""
-        emitSignal("update_install_result", phase, result.code)
+        emitSignal("update_install_result", phase, result.code, detail)
     }
 
     @UsedByGodot fun export_logs(content: String, filename: String) {
@@ -241,7 +241,10 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                 }
                 emitUpdateInstallResult(result)
             }
-            UPDATE_INSTALLER_REQUEST -> emitUpdateInstallResult(UpdateInstallResult.INSTALLER_CLOSED)
+            UPDATE_INSTALLER_REQUEST -> {
+                val outcome = updateInstallerOutcome(resultCode, data)
+                emitUpdateInstallResult(outcome.result, outcome.detail)
+            }
         }
     }
 

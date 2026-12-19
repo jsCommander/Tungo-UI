@@ -23,7 +23,7 @@ class UpdateInstallerTest {
         Robolectric.buildActivity(Activity::class.java).setup().use { host ->
             val activity = host.get()
             val apk = File(activity.filesDir, "updates/download-fixture/update.apk")
-            assertEquals(UpdateInstallResult.APK_MISSING, openUpdateInstaller(activity, apk.path, "0.3.35"))
+            assertEquals(UpdateInstallResult.APK_MISSING, openUpdateInstaller(activity, apk.path, "0.3.35").result)
             assertNull(shadowOf(activity).nextStartedActivity)
         }
     }
@@ -44,9 +44,9 @@ class UpdateInstallerTest {
             })
 
             shadowOf(packages).setCanRequestPackageInstalls(false)
-            assertEquals(UpdateInstallResult.WRONG_VERSION, openUpdateInstaller(activity, apk.path, "0.3.36"))
+            assertEquals(UpdateInstallResult.WRONG_VERSION, openUpdateInstaller(activity, apk.path, "0.3.36").result)
             assertNull(shadowOf(activity).nextStartedActivityForResult)
-            assertEquals(UpdateInstallResult.PERMISSION_REQUESTED, openUpdateInstaller(activity, apk.path, "0.3.35"))
+            assertEquals(UpdateInstallResult.PERMISSION_REQUESTED, openUpdateInstaller(activity, apk.path, "0.3.35").result)
             val settingsRequest = shadowOf(activity).nextStartedActivityForResult
             assertEquals(UPDATE_PERMISSION_REQUEST, settingsRequest.requestCode)
             val settings = settingsRequest.intent
@@ -54,7 +54,7 @@ class UpdateInstallerTest {
             assertEquals(activity.packageName, settings.data?.schemeSpecificPart)
 
             shadowOf(packages).setCanRequestPackageInstalls(true)
-            assertEquals(UpdateInstallResult.STARTED, openUpdateInstaller(activity, apk.path, "0.3.35"))
+            assertEquals(UpdateInstallResult.STARTED, openUpdateInstaller(activity, apk.path, "0.3.35").result)
             val installRequest = shadowOf(activity).nextStartedActivityForResult
             assertEquals(UPDATE_INSTALLER_REQUEST, installRequest.requestCode)
             val installer = installRequest.intent
@@ -65,5 +65,14 @@ class UpdateInstallerTest {
             assertNotEquals(0, installer.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
             assertTrue(installer.getBooleanExtra(Intent.EXTRA_RETURN_RESULT, false))
         }
+    }
+
+    @Test
+    fun keepsTheAndroidRejectionCodeAndTreatsCancellationAsNormal() {
+        val result = Intent().putExtra(EXTRA_PACKAGE_INSTALL_RESULT, -7)
+        val rejected = updateInstallerOutcome(Activity.RESULT_FIRST_USER, result)
+        assertEquals(UpdateInstallResult.REJECTED, rejected.result)
+        assertEquals("Android activity result 1, package installer status -7", rejected.detail)
+        assertEquals(UpdateInstallResult.INSTALLER_CLOSED, updateInstallerOutcome(Activity.RESULT_CANCELED, null).result)
     }
 }

@@ -27,7 +27,7 @@ func _run() -> void:
 				}))
 			story.present_journal()
 			await story.frames()
-			var recent_count: OptionButton = story.shell.journal_screen.log_filters.recent_count
+			var recent_count: KitSelect = story.shell.journal_screen.log_filters.recent_count
 			var text: String = story.shell.journal_screen.log_text.get_parsed_text()
 			tests.check(text.contains("Запись журнала 505") and text.contains("Запись журнала 006") and not text.contains("Запись журнала 005") and recent_count.get_selected_id() == 500, "The list defaults to 500 records")
 			await story.choose(recent_count, 0)

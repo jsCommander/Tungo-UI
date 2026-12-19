@@ -142,6 +142,30 @@ func _configure_glass() -> void:
 	set_color("font_disabled_color", "OptionButton", Color("8baab9"))
 	set_icon("arrow", "OptionButton", _chevron())
 	set_constant("arrow_margin", "OptionButton", 9)
+	set_type_variation(&"KitSelect", &"Button")
+	var select_glass: StyleBox = glass.duplicate() as StyleBox
+	select_glass.content_margin_right = 30
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		set_stylebox(state, "KitSelect", select_glass)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		set_color(state, "KitSelect", LIGHT_BLUE)
+	set_color("font_disabled_color", "KitSelect", Color("8baab9"))
+	set_stylebox("focus", "KitSelect", _focus())
+	set_type_variation(&"KitSelectPopup", &"PopupPanel")
+	set_stylebox("panel", "KitSelectPopup", StyleBoxEmpty.new())
+	set_type_variation(&"KitSelectOptions", &"ItemList")
+	set_stylebox("panel", "KitSelectOptions", glass)
+	var plain_option: StyleBoxEmpty = StyleBoxEmpty.new()
+	for state: String in ["hovered", "hovered_selected", "hovered_selected_focus", "selected", "selected_focus", "focus"]:
+		set_stylebox(state, "KitSelectOptions", plain_option)
+	set_stylebox("cursor", "KitSelectOptions", _focus())
+	set_color("font_color", "KitSelectOptions", LIGHT_BLUE)
+	set_color("font_hovered_color", "KitSelectOptions", LIGHT_BLUE)
+	set_color("font_selected_color", "KitSelectOptions", LIGHT_BLUE)
+	set_color("font_hovered_selected_color", "KitSelectOptions", LIGHT_BLUE)
+	set_color("choice_color", "KitSelectOptions", Color("f1cb50"))
+	set_constant("h_separation", "KitSelectOptions", 8)
+	set_constant("v_separation", "KitSelectOptions", 14)
 	set_stylebox("panel", "PopupMenu", glass)
 	set_stylebox("hover", "PopupMenu", selection)
 	set_color("font_color", "PopupMenu", LIGHT_BLUE)

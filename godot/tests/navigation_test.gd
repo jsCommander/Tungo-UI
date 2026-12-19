@@ -39,15 +39,24 @@ func _run() -> void:
 			shell.present(story.view)
 			tests.check(shell.nav_home.icon == preload("res://assets/ui/icons/lucide/house.svg") and shell.nav_settings.icon == preload("res://assets/ui/icons/lucide/settings.svg"), "Both mobile navigation buttons show their section icons")
 			await story.capture("home-phone")
-			var selector: OptionButton = shell.home.profile
-			var popup: PopupMenu = selector.get_popup()
-			tests.check(selector.icon == popup.get_item_icon(0) and selector.accessibility_description == "WSS", "Home shows the selected WSS profile badge")
+			var selector: KitSelect = shell.home.profile
+			var popup: PopupPanel = selector.choices_popup
+			var choices: ItemList = selector.choices
+			tests.check(selector.icon == choices.get_item_icon(0) and selector.accessibility_description == "WSS", "Home shows the selected WSS profile badge")
 			await story.choose(selector, 1)
-			tests.check(selector.icon == popup.get_item_icon(1) and selector.accessibility_description == "UDP", "Changing the selected profile updates the Home badge")
+			tests.check(selector.icon == choices.get_item_icon(1) and selector.accessibility_description == "UDP", "Changing the selected profile updates the Home badge")
 			await story.click(selector)
-			tests.check(popup.visible and popup.get_item_icon(0) != null and popup.get_item_icon(1) != null and popup.get_item_icon(2) != null, "The profile menu shows badges for each transport")
+			tests.check(popup.visible and choices.get_item_icon(0) != null and choices.get_item_icon(1) != null and choices.get_item_icon(2) != null, "The profile menu shows badges for each transport")
+			var selector_screen: Transform2D = selector.get_screen_transform()
+			var selector_bottom: float = selector_screen.origin.y + selector.size.y * selector_screen.get_scale().y
+			tests.check(float(popup.position.y) - selector_bottom >= 5.0 * selector_screen.get_scale().y, "The dropdown is visibly separated from the selector")
+			tests.check(choices.get_item_custom_fg_color(1) == choices.get_theme_color("choice_color") and choices.get_item_custom_fg_color(0) == Color(), "Only the selected profile uses the accent text color")
 			await story.capture("profile-selector-phone")
-			popup.hide()
+			if DisplayServer.get_name() != "headless":
+				await story.click_select_option(selector, 2)
+				tests.check(not popup.visible and selector.accessibility_description == "TCP", "Clicking an option commits the selection and closes the dropdown")
+			else:
+				popup.hide()
 			await story.click(shell.nav_settings)
 			tests.check(not shell.home.home_header.is_visible_in_tree(), "The TunGo header only appears on Home")
 			tests.check(shell.settings_page.settings_sections.is_visible_in_tree() and shell.page_title.text == "Настройки", "Settings show the section links")
@@ -76,7 +85,7 @@ func _run() -> void:
 					var row: ProfileRow = shell.profiles_page.profile_rows.get_child(0) as ProfileRow
 					for profile_index: int in transports.size():
 						var profile_row: ProfileRow = shell.profiles_page.profile_rows.get_child(profile_index) as ProfileRow
-						tests.check(story.fits(profile_row.transport_badge) and profile_row.transport_badge.accessibility_name == transports[profile_index].to_upper() and profile_row.transport_badge.texture == popup.get_item_icon(profile_index), "Profiles and the selector show the same readable transport badge")
+						tests.check(story.fits(profile_row.transport_badge) and profile_row.transport_badge.accessibility_name == transports[profile_index].to_upper() and profile_row.transport_badge.texture == choices.get_item_icon(profile_index), "Profiles and the selector show the same readable transport badge")
 					tests.check(story.fits(shell.back) and story.fits(row.edit_button) and story.fits(row.delete_button) and shell.profiles_import.position.x > shell.page_title.position.x, "Profiles show a reachable back arrow, header add button and row actions")
 					tests.check(shell.profiles_import.icon == shell.home.add_profile.icon and shell.profiles_import.icon != null and shell.profiles_import.size == shell.home.add_profile.size, "The Profiles plus has the same appearance and dimensions as on Home")
 					await story.capture("profiles-phone")

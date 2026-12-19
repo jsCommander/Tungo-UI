@@ -12,6 +12,8 @@ import java.io.File
 
 internal const val UPDATE_PERMISSION_REQUEST = 743
 internal const val UPDATE_INSTALLER_REQUEST = 744
+// PackageInstaller returns this legacy status with the activity result.
+internal const val EXTRA_PACKAGE_INSTALL_RESULT = "android.intent.extra.INSTALL_RESULT"
 
 // Error numbers match Constants.ErrorCode in Godot and the public Go codes.
 internal enum class UpdateInstallResult(val code: Int = 0) {
@@ -30,26 +32,29 @@ internal enum class UpdateInstallResult(val code: Int = 0) {
     INSTALLER_MISSING(619),
     ACCESS_DENIED(620),
     LAUNCH_FAILED(621),
+    REJECTED(624),
 }
 
+internal data class UpdateInstallOutcome(val result: UpdateInstallResult, val detail: String = "")
+
 @Suppress("DEPRECATION")
-internal fun openUpdateInstaller(activity: Activity, path: String, version: String): UpdateInstallResult {
+internal fun openUpdateInstaller(activity: Activity, path: String, version: String): UpdateInstallOutcome {
     var failure = UpdateInstallResult.APK_CHECK_FAILED
     try {
         val root = File(activity.filesDir, "updates").canonicalFile
         val apk = File(path).canonicalFile
         if (apk.extension != "apk" || apk.parentFile?.parentFile != root) {
-            return UpdateInstallResult.INVALID_LOCATION
+            return UpdateInstallOutcome(UpdateInstallResult.INVALID_LOCATION)
         }
-        if (!apk.isFile || !apk.canRead()) return UpdateInstallResult.APK_MISSING
+        if (!apk.isFile || !apk.canRead()) return UpdateInstallOutcome(UpdateInstallResult.APK_MISSING)
 
         val packages = activity.packageManager
-        val archive = packages.getPackageArchiveInfo(apk.path, 0) ?: return UpdateInstallResult.APK_UNREADABLE
-        if (archive.packageName != activity.packageName) return UpdateInstallResult.WRONG_PACKAGE
-        if (archive.versionName != version) return UpdateInstallResult.WRONG_VERSION
+        val archive = packages.getPackageArchiveInfo(apk.path, 0) ?: return UpdateInstallOutcome(UpdateInstallResult.APK_UNREADABLE)
+        if (archive.packageName != activity.packageName) return UpdateInstallOutcome(UpdateInstallResult.WRONG_PACKAGE)
+        if (archive.versionName != version) return UpdateInstallOutcome(UpdateInstallResult.WRONG_VERSION)
         val installed = packages.getPackageInfo(activity.packageName, 0)
         if (PackageInfoCompat.getLongVersionCode(archive) <= PackageInfoCompat.getLongVersionCode(installed)) {
-            return UpdateInstallResult.NOT_NEWER
+            return UpdateInstallOutcome(UpdateInstallResult.NOT_NEWER)
         }
 
         if (!packages.canRequestPackageInstalls()) {
@@ -59,7 +64,7 @@ internal fun openUpdateInstaller(activity: Activity, path: String, version: Stri
                 Uri.fromParts("package", activity.packageName, null)
             )
             activity.startActivityForResult(settings, UPDATE_PERMISSION_REQUEST)
-            return UpdateInstallResult.PERMISSION_REQUESTED
+            return UpdateInstallOutcome(UpdateInstallResult.PERMISSION_REQUESTED)
         }
 
         failure = UpdateInstallResult.URI_FAILED
@@ -71,7 +76,7 @@ internal fun openUpdateInstaller(activity: Activity, path: String, version: Stri
         }
         failure = UpdateInstallResult.LAUNCH_FAILED
         activity.startActivityForResult(intent, UPDATE_INSTALLER_REQUEST)
-        return UpdateInstallResult.STARTED
+        return UpdateInstallOutcome(UpdateInstallResult.STARTED)
     } catch (error: Exception) {
         // Android exceptions can contain private paths and document URIs.
         val result = when {
@@ -80,7 +85,20 @@ internal fun openUpdateInstaller(activity: Activity, path: String, version: Stri
             error is SecurityException -> UpdateInstallResult.ACCESS_DENIED
             else -> failure
         }
-        Log.w("TunGoPlatform", "Android update ${result.code} at ${failure.name.lowercase()}: ${error.javaClass.simpleName}")
-        return result
+        val exception = error.javaClass.simpleName.take(64).ifEmpty { "Exception" }
+        val detail = "Android exception at ${failure.name.lowercase()}: $exception"
+        Log.w("TunGoPlatform", "Android update ${result.code}: $detail")
+        return UpdateInstallOutcome(result, detail)
     }
+}
+
+internal fun updateInstallerOutcome(activityResult: Int, data: Intent?): UpdateInstallOutcome {
+    val packageStatus = data?.takeIf { it.hasExtra(EXTRA_PACKAGE_INSTALL_RESULT) }
+        ?.getIntExtra(EXTRA_PACKAGE_INSTALL_RESULT, 0)
+    if (activityResult == Activity.RESULT_OK || (activityResult == Activity.RESULT_CANCELED && packageStatus == null)) {
+        return UpdateInstallOutcome(UpdateInstallResult.INSTALLER_CLOSED)
+    }
+    val detail = "Android activity result $activityResult" +
+        if (packageStatus == null) "" else ", package installer status $packageStatus"
+    return UpdateInstallOutcome(UpdateInstallResult.REJECTED, detail)
 }

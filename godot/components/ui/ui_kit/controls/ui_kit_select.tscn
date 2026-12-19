@@ -1,10 +1,21 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_control_size.gd" id="size"]
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_select.gd" id="select"]
 
-[node name="KitSelect" type="OptionButton"]
+[node name="KitSelect" type="Button"]
 size_flags_vertical = 4
 theme_type_variation = &"KitSelect"
-fit_to_longest_item = false
+alignment = 0
 text_overrun_behavior = 3
-script = ExtResource("size")
+script = ExtResource("select")
+
+[node name="ChoicesPopup" type="PopupPanel" parent="."]
+unique_name_in_owner = true
+theme_type_variation = &"KitSelectPopup"
+
+[node name="Choices" type="ItemList" parent="ChoicesPopup"]
+unique_name_in_owner = true
+theme_type_variation = &"KitSelectOptions"
+max_text_lines = 1
+fixed_icon_size = Vector2i(38, 20)
+icon_mode = 1

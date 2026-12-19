@@ -7,7 +7,7 @@ extends Control
 @onready var navigation: GridContainer = %Navigation
 @onready var power: Button = %Power
 @onready var action: Button = %Action
-@onready var profiles: OptionButton = %Profiles
+@onready var profiles: KitSelect = %Profiles
 @onready var result: Label = %Result
 @onready var _nav: Array[KitNavButton] = [%HomeNav, %ProfilesNav, %LogsNav, %SettingsNav]
 

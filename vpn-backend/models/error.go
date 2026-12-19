@@ -106,6 +106,7 @@ var publicErrorNumbers = map[string]int{
 	"update_install_launch_failed":     621,
 	"update_install_shutdown_failed":   622,
 	"update_install_file_missing":      623,
+	"update_install_rejected":          624,
 }
 
 func PublicErrorCode(key string) ErrorCode {
