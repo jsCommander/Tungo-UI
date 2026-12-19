@@ -106,7 +106,10 @@ func (d *Database) WalkJournal(ctx context.Context, query models.JournalQuery, v
 	if err != nil {
 		return err
 	}
-	rows, err := selectEntries.Order("julianday(time), id").Rows()
+	// Filtering on a source can otherwise prompt SQLite to choose a different
+	// index and materialize an on-disk sort for the entire export.
+	rows, err := selectEntries.Table("journal_entries INDEXED BY journal_entries_export_order").
+		Order("julianday(time), id").Rows()
 	if err != nil {
 		return fmt.Errorf("open SQLite journal query: %w", err)
 	}

@@ -38,7 +38,7 @@ func schemaTestDB(t *testing.T) *gorm.DB {
 
 func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 	db := schemaTestDB(t)
-	migrator := schemaMigrator(db, schemaMigrations())
+	migrator := schemaMigrator(db, schemaMigrations(false))
 	if err := migrator.MigrateTo("20261209000000"); err != nil {
 		t.Fatal("migrate to previous schema", err)
 	}
@@ -54,7 +54,7 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 		t.Fatal("migrate", err)
 	}
 	var count int64
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 3 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 4 {
 		t.Fatal("migration status was not recorded exactly once", err)
 	}
 	if db.Migrator().HasTable("log_entries") ||
@@ -74,11 +74,17 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 	if err := migrator.Migrate(); err != nil {
 		t.Fatal("applied schema ran again", err)
 	}
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 3 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 4 {
 		t.Fatal("reopening duplicated migration status", err)
 	}
 	if err := migrator.RollbackLast(); err != nil {
-		t.Fatal("rollback", err)
+		t.Fatal("rollback journal export index", err)
+	}
+	if db.Migrator().HasIndex(&journalRow{}, "journal_entries_export_order") {
+		t.Fatal("rollback left the journal export index behind")
+	}
+	if err := migrator.RollbackLast(); err != nil {
+		t.Fatal("rollback journal context", err)
 	}
 	if db.Migrator().HasColumn(&journalRow{}, "backend_run_id") {
 		t.Fatal("rollback left backend run metadata behind")
@@ -137,7 +143,7 @@ func TestFailedSchemaMigrationRollsBackAndCanBeRetried(t *testing.T) {
 
 func TestSchemaAndAppliedMarkerShareOneTransaction(t *testing.T) {
 	db := schemaTestDB(t)
-	migrator := schemaMigrator(db, schemaMigrations())
+	migrator := schemaMigrator(db, schemaMigrations(false))
 	if err := db.Exec("CREATE TABLE schema_migrations(id TEXT PRIMARY KEY)").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +324,7 @@ func TestGORMAdoptsExistingSQLiteWithoutRewritingData(t *testing.T) {
 		t.Fatal("existing profile order changed", err)
 	}
 	var count int
-	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 3 {
+	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 4 {
 		t.Fatal("existing SQLite schema was not adopted and upgraded", err)
 	}
 }

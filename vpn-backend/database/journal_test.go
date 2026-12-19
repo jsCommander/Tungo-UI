@@ -2,9 +2,11 @@ package database
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
+	"modernc.org/sqlite"
 	"tungo-app/vpn-backend/models"
 )
 
@@ -37,5 +39,71 @@ func TestJournalKeepsHistoryBeyondTenThousandEntries(t *testing.T) {
 	var oldest int64
 	if err := db.db.WithContext(ctx).Table("journal_entries").Select("MIN(id)").Scan(&oldest).Error; err != nil || oldest != 1 {
 		t.Fatal("append removed the oldest journal entry", err)
+	}
+}
+
+func TestLargeFilteredJournalWalkPreservesChronologyWithoutDiskSort(t *testing.T) {
+	directory := t.TempDir()
+	db, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := schemaMigrator(db.db.WithContext(ctx), schemaMigrations(false)).RollbackLast(); err != nil {
+		t.Fatal(err)
+	}
+
+	const entries = 5000
+	if _, err := db.sql.ExecContext(ctx, `WITH RECURSIVE seq(id) AS (
+		SELECT 1 UNION ALL SELECT id + 1 FROM seq WHERE id < ?
+	) INSERT INTO journal_entries (time, level, source, component, message, search_text, profile_name, session_id)
+		SELECT CASE WHEN id % 2 = 0 THEN '2026-12-19T15:11:00Z' ELSE '2026-12-19T15:11:00.1Z' END,
+			'info', 'SERVICE', '', hex(zeroblob(512)), '', '', '' FROM seq`, entries); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	var tempStore int
+	if err := reopened.sql.QueryRowContext(ctx, "PRAGMA temp_store").Scan(&tempStore); err != nil || tempStore != 0 {
+		t.Fatalf("migration left temporary storage mode at %d, want default; error: %v", tempStore, err)
+	}
+
+	count := 0
+	if err := reopened.WalkJournal(ctx, models.JournalQuery{Source: "SERVICE"}, func(entry models.JournalEntry) error {
+		wantID := 2 * (count + 1)
+		if count >= entries/2 {
+			wantID = 2*(count-entries/2) + 1
+		}
+		if entry.ID != int64(wantID) {
+			return fmt.Errorf("entry %d has ID %d, want %d", count, entry.ID, wantID)
+		}
+		count++
+		return nil
+	}); err != nil || count != entries {
+		t.Fatalf("walked %d of %d journal entries: %v", count, entries, err)
+	}
+
+	conn, err := reopened.sql.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	var spilled int
+	if err := conn.Raw(func(driverConn any) error {
+		var err error
+		spilled, _, err = driverConn.(sqlite.DBStatus).Status(sqlite.DBStatusTempbufSpill, false)
+		return err
+	}); err != nil || spilled != 0 {
+		t.Fatalf("migration or journal query spilled %d bytes to a temporary file, status error: %v", spilled, err)
 	}
 }

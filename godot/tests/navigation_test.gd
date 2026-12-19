@@ -111,6 +111,9 @@ func _run() -> void:
 			tests.check(shell.page_title.text == "Обновление" and story.fits(shell.update_page.check), "Settings opens the update check")
 			tests.check(shell.update_page.version_label.text == "Текущая версия " + Constants.VERSION, "The installed version stays visible")
 			tests.check(shell.update_page.status.text == "Доступная версия: нет связи", "The automatic check keeps the available-version label visible when the service is unreachable")
+			var version_label: Label = shell.update_page.version_label
+			tests.check(version_label.get_theme_font_size("font_size") == shell.update_page.status.get_theme_font_size("font_size"), "Both version rows use the same text size")
+			tests.check(version_label.get_theme_color("font_color") == version_label.get_theme_color("font_color", "KitStatusValue"), "The installed version uses the normal status text color")
 			tests.check(not shell.update_page.install.visible, "An unavailable backend does not offer installation")
 			tests.check(not shell.notice_overlay.alert.visible, "Entering while the local service is starting does not show a premature toast")
 			await story.capture("updates-phone")

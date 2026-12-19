@@ -1,7 +1,9 @@
 package database
 
 import (
+	"context"
 	_ "embed"
+	"errors"
 	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
@@ -30,11 +32,17 @@ var journalContextRollback string
 //go:embed migrations/20261210000002_frontend_preferences.up.sql
 var previewFrontendPreferences string
 
+//go:embed migrations/20261219000000_journal_export_order.up.sql
+var journalExportOrder string
+
+//go:embed migrations/20261219000000_journal_export_order.down.sql
+var journalExportOrderRollback string
+
 const schemaMigrationsTable = "schema_migrations"
 const previewFrontendPreferencesID = "20261210000002"
 
-func schemaMigrations() []*gormigrate.Migration {
-	return []*gormigrate.Migration{{
+func schemaMigrations(includePreview bool) []*gormigrate.Migration {
+	migrations := []*gormigrate.Migration{{
 		ID:       "20261209000000",
 		Migrate:  func(tx *gorm.DB) error { return tx.Exec(initialSchema).Error },
 		Rollback: func(tx *gorm.DB) error { return tx.Exec(initialSchemaRollback).Error },
@@ -47,6 +55,20 @@ func schemaMigrations() []*gormigrate.Migration {
 		Migrate:  func(tx *gorm.DB) error { return tx.Exec(journalContext).Error },
 		Rollback: func(tx *gorm.DB) error { return tx.Exec(journalContextRollback).Error },
 	}}
+	// Accept the preview's existing marker without applying its migration to
+	// databases that still use these preferences.
+	if includePreview {
+		migrations = append(migrations, &gormigrate.Migration{
+			ID:       previewFrontendPreferencesID,
+			Migrate:  func(tx *gorm.DB) error { return tx.Exec(previewFrontendPreferences).Error },
+			Rollback: func(_ *gorm.DB) error { return nil },
+		})
+	}
+	return append(migrations, &gormigrate.Migration{
+		ID:       "20261219000000",
+		Migrate:  func(tx *gorm.DB) error { return tx.Exec(journalExportOrder).Error },
+		Rollback: func(tx *gorm.DB) error { return tx.Exec(journalExportOrderRollback).Error },
+	})
 }
 
 func schemaMigrator(db *gorm.DB, migrations []*gormigrate.Migration) *gormigrate.Gormigrate {
@@ -57,31 +79,33 @@ func schemaMigrator(db *gorm.DB, migrations []*gormigrate.Migration) *gormigrate
 	}, migrations)
 }
 
+func migrateSchema(db *gorm.DB, migrations []*gormigrate.Migration) error {
+	return db.Connection(func(conn *gorm.DB) error {
+		// Building an index over an existing journal can require a sort.
+		// SQLite must be configured on this connection before the transaction.
+		if err := conn.Exec("PRAGMA temp_store = MEMORY").Error; err != nil {
+			return err
+		}
+		err := schemaMigrator(conn, migrations).Migrate()
+		return errors.Join(err, conn.Exec("PRAGMA temp_store = DEFAULT").Error)
+	})
+}
+
 func (d *Database) initialize() error {
-	ctx, cancel := operation()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	db := d.db.WithContext(ctx)
 	var version int
 	if err := db.Raw("PRAGMA user_version").Scan(&version).Error; err != nil || version > 1 {
 		return storageError()
 	}
-	migrations := schemaMigrations()
+	var appliedPreview int64
 	if db.Migrator().HasTable(schemaMigrationsTable) {
-		var applied int64
-		if err := db.Table(schemaMigrationsTable).Where("id = ?", previewFrontendPreferencesID).Count(&applied).Error; err != nil {
+		if err := db.Table(schemaMigrationsTable).Where("id = ?", previewFrontendPreferencesID).Count(&appliedPreview).Error; err != nil {
 			return storageError()
 		}
-		// A preview moved these preferences out of SQLite. Accept its existing
-		// marker without applying that migration to databases that still use them.
-		if applied > 0 {
-			migrations = append(migrations, &gormigrate.Migration{
-				ID:       previewFrontendPreferencesID,
-				Migrate:  func(tx *gorm.DB) error { return tx.Exec(previewFrontendPreferences).Error },
-				Rollback: func(_ *gorm.DB) error { return nil },
-			})
-		}
 	}
-	if err := schemaMigrator(db, migrations).Migrate(); err != nil {
+	if err := migrateSchema(db, schemaMigrations(appliedPreview > 0)); err != nil {
 		return storageError()
 	}
 	// DELETE journaling keeps private data in one database plus a short-lived
