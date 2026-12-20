@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/utils"
 )
 
 // ExportPeriod exports a complete diagnostic interval, independently of the viewer.
@@ -18,12 +19,18 @@ func (j *Journal) ExportPeriod(ctx context.Context, period string, output io.Wri
 	switch period {
 	case "run":
 		query.BackendRunID = j.runID
+	case "hour":
+		query.From = utils.UTCTimestamp(now.Add(-time.Hour))
+	case "six_hours":
+		query.From = utils.UTCTimestamp(now.Add(-6 * time.Hour))
 	case "today":
 		midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 		query.From = midnight.Format(time.RFC3339)
 		query.Until = midnight.AddDate(0, 0, 1).Format(time.RFC3339)
+	case "three_days":
+		query.From = utils.UTCTimestamp(now.Add(-3 * 24 * time.Hour))
 	case "week":
-		query.From = now.Add(-7 * 24 * time.Hour).Format(time.RFC3339)
+		query.From = utils.UTCTimestamp(now.Add(-7 * 24 * time.Hour))
 	case "all":
 	default:
 		return models.NewError("journal_query", "unknown journal export period")

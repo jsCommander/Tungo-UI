@@ -22,6 +22,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 
 [node name="Panel" type="PanelContainer" parent="Center"]
+unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("sizing")
 preferred_width = 400.0
@@ -71,10 +72,16 @@ layout_mode = 2
 caption = "Период"
 
 [node name="Note" type="Label" parent="Center/Panel/ScrollLane/Content/Column"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"KitMuted"
 text = "Все записи за период, независимо от поиска и фильтров."
 autowrap_mode = 3
+
+[node name="InlineChoices" type="PanelContainer" parent="Center/Panel/ScrollLane/Content/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
 
 [node name="Actions" type="HBoxContainer" parent="Center/Panel/ScrollLane/Content/Column"]
 layout_mode = 2

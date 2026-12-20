@@ -25,6 +25,31 @@ func _run() -> void:
 			tests.check(not story.shell.dialog_manager.is_open and story.shell.home.power.text == "Добавить профиль" and story.connections == 0, "Cancel returns to the unchanged empty Home page")
 		)
 
+		await tests.it("uses the available space above the phone navigation for a long profile list", func() -> void:
+			var previous_embedding: bool = get_window().gui_embed_subwindows
+			get_window().gui_embed_subwindows = true
+			await story.open(Vector2i(320, 480), 12)
+			var shell: AppView = story.shell
+			var selector: KitSelect = shell.home.profile
+			var graphical: bool = DisplayServer.get_name() != "headless"
+			if graphical:
+				get_window().grab_focus()
+				await story.until(get_window().has_focus, "The fixture window has desktop focus")
+			await story.click(selector)
+			var popup: PopupPanel = selector.choices_popup
+			tests.check(popup.visible, "The profile list is open")
+			var navigation_top: float = minf(shell.nav_home.get_screen_transform().origin.y, shell.nav_settings.get_screen_transform().origin.y)
+			tests.check(popup.position.y < navigation_top, "The list opens above Home and Settings")
+			if graphical:
+				# The headless display clamps popup dimensions to their minimum.
+				var popup_bottom: float = popup.position.y + popup.size.y
+				var power_top: float = shell.home.power.get_screen_transform().origin.y
+				tests.check(power_top < popup_bottom and popup_bottom < navigation_top, "The list uses the space past Connect and ends before Home and Settings")
+				tests.check(selector.choices.get_v_scroll_bar().visible, "Profiles that do not fit remain accessible by scrolling")
+			await story.key(KEY_ESCAPE, popup)
+			get_window().gui_embed_subwindows = previous_embedding
+		)
+
 		await tests.it("opens every phone section from Settings and returns Home", func() -> void:
 			await story.open(Vector2i(390, 844), 3)
 			var shell: AppView = story.shell

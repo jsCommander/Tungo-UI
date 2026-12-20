@@ -115,8 +115,14 @@ func _on_import_requested() -> void:
 
 func _on_viewport_resized() -> void:
 	var window_width: float = get_viewport().get_visible_rect().size.x
-	_density = Constants.density_for_width(window_width)
-	var compact: bool = _density == Constants.UiDensity.COMPACT
+	var density: Constants.UiDensity = Constants.density_for_width(window_width)
+	var compact: bool = density == Constants.UiDensity.COMPACT
+	if density != _density:
+		if compact:
+			navigation_panel.add_to_group(KitSelect.POPUP_BOTTOM_BAR_GROUP)
+		else:
+			navigation_panel.remove_from_group(KitSelect.POPUP_BOTTOM_BAR_GROUP)
+		_density = density
 	_frame.content_margin_left = 6.0 if compact else 0.0
 	_frame.content_margin_right = _frame.content_margin_left
 	_frame.content_margin_top = 6.0 if compact else 0.0

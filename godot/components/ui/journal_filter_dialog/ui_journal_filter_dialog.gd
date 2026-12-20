@@ -9,6 +9,7 @@ extends BaseDialog
 # --- Lifecycle ---
 
 func _ready() -> void:
+	filters.recent_count.popup_bottom_limit = apply
 	cancel.pressed.connect(_on_cancel)
 	apply.pressed.connect(_on_apply)
 

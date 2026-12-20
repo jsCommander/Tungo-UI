@@ -53,7 +53,7 @@ enum ErrorCode {
 enum Transport { WSS, UDP, TCP, UNKNOWN }
 enum PowerIntent { NONE, CONNECT, DISCONNECT }
 enum JournalSource { UI, CORE, SERVICE, IPC }
-enum JournalExportPeriod { RUN, TODAY, WEEK, ALL }
+enum JournalExportPeriod { RUN, TODAY, WEEK, ALL, HOUR, SIX_HOURS, THREE_DAYS }
 enum AlertKind { INFO, SUCCESS, WARNING, ERROR }
 enum UiDensity { REGULAR, COMPACT }
 # IDs are serialized in res://game_data/audio/app_sfx.tres.
@@ -61,7 +61,7 @@ enum Sfx { MASCOT = 0, BUTTON = 1, POWER_BUTTON = 2, SWITCH_ON = 3, SWITCH_OFF =
 
 # --- Constants ---
 
-const VERSION: String = "0.3.39"
+const VERSION: String = "0.3.40"
 const UI_SCALES: Array[float] = [1.0, 1.25, 1.5]
 const PHONE_WIDTH: float = 600.0
 const MASCOT_MAX_HEIGHT: float = 260.0
@@ -73,7 +73,16 @@ const FROG_GRUMBLE_FLIGHT_SECONDS: float = 1.55
 const THEME_MODES: Array[String] = ["system", "light", "dark"]
 const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error"]
 const JOURNAL_SOURCES: Array[String] = ["UI", "CORE", "SERVICE", "IPC"]
-const JOURNAL_EXPORT_PERIODS: Array[String] = ["run", "today", "week", "all"]
+const JOURNAL_EXPORT_PERIODS: Array[String] = ["run", "today", "week", "all", "hour", "six_hours", "three_days"]
+const JOURNAL_EXPORT_LABELS: Dictionary[JournalExportPeriod, String] = {
+	JournalExportPeriod.HOUR: "За последний час",
+	JournalExportPeriod.RUN: "За эту сессию",
+	JournalExportPeriod.SIX_HOURS: "За последние 6 часов",
+	JournalExportPeriod.TODAY: "За этот день",
+	JournalExportPeriod.THREE_DAYS: "За 3 дня",
+	JournalExportPeriod.WEEK: "За неделю",
+	JournalExportPeriod.ALL: "Весь журнал",
+}
 const PAGE_NAMES: Array[String] = ["Главная", "Профили", "Настройки", "Логи", "О программе", "Внешний вид", "Маршрутизация", "Звук", "Обновление"]
 
 # --- Public ---

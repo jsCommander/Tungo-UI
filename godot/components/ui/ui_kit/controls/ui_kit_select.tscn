@@ -15,6 +15,7 @@ theme_type_variation = &"KitSelectPopup"
 
 [node name="Choices" type="ItemList" parent="ChoicesPopup"]
 unique_name_in_owner = true
+clip_contents = true
 theme_type_variation = &"KitSelectOptions"
 max_text_lines = 1
 fixed_icon_size = Vector2i(38, 20)

@@ -122,7 +122,11 @@ func _run() -> void:
 			dialog = story.shell.dialog_manager.current_dialog
 			var period_field: KitSelectField = dialog.get_node("%Period") as KitSelectField
 			var period: KitSelect = period_field.select
-			tests.check(period.item_count == 4 and period.get_selected_id() == Constants.JournalExportPeriod.RUN, "The export offers all four periods and defaults to this run")
+			var periods: Array[String] = []
+			for index: int in period.item_count:
+				periods.append(period.get_item_text(index))
+			tests.check(periods == ["За последний час", "За эту сессию", "За последние 6 часов", "За этот день", "За 3 дня", "За неделю", "Весь журнал"], "The export offers all seven periods in order")
+			tests.check(period.text == "За эту сессию", "The export defaults to this session")
 			tests.check((dialog.get_node("%Download") as Button).icon != null and (dialog.get_node("%Copy") as Button).icon != null, "Export actions have their own icons")
 			await story.click(dialog.get_node("%Close") as Button)
 			tests.check(not story.shell.dialog_manager.is_open and not story.shell.journal_screen.export_dialog.visible, "Closing the modal does not start an export")
@@ -131,9 +135,26 @@ func _run() -> void:
 			story.resize(Vector2i(390, 844))
 			await story.frames()
 			await story.capture("logs-export-phone")
+			story.resize(Vector2i(320, 480))
+			await story.frames()
+			period_field = dialog.get_node("%Period") as KitSelectField
+			period = period_field.select
+			var download: Button = dialog.get_node("%Download") as Button
+			var copy: Button = dialog.get_node("%Copy") as Button
+			await story.click(period)
+			var choices: ItemList = period.choices
+			tests.check(story.fits(choices) and choices.get_v_scroll_bar().visible, "At 320×480 the inline list scrolls within the dialog")
+			tests.check(story.fits(download) and story.fits(copy) and choices.get_global_rect().end.y <= download.get_global_rect().position.y, "The visible list leaves both export actions below it")
+			await story.capture("logs-export-periods-inline")
+			await story.key(KEY_ESCAPE)
+			tests.check(not choices.is_visible_in_tree() and period.text == "За эту сессию" and story.shell.dialog_manager.is_open, "Escape collapses the list without changing the selected period")
+			await story.click(period)
+			await story.key(KEY_DOWN)
+			await story.key(KEY_ENTER)
+			tests.check(not choices.is_visible_in_tree() and period.text == "За последние 6 часов", "Selecting six hours collapses the inline list")
 			story.resize(Vector2i(1280, 800))
 			await story.frames()
-			await story.click(dialog.get_node("%Download") as Button)
+			await story.click(download)
 			if not await story.until(func() -> bool: return story.shell.journal_screen.export_dialog.visible, "The journal export is loaded from the backend"):
 				return
 			_export_filename = "tungo-%s-%s.log" % [Constants.VERSION, Time.get_date_string_from_system()]
@@ -141,12 +162,14 @@ func _run() -> void:
 			var export_path: String = _directory.path_join(_export_filename)
 			await story.key(KEY_ENTER, story.shell.journal_screen.export_dialog)
 			var exported: String = FileAccess.get_file_as_string(export_path)
-			tests.check(exported.contains("[DEBUG] [HTTP ·") and exported.contains("Тестовый профиль") and story.shell.notice_overlay.alert.message_label.text == "Логи сохранены.", "Download includes the full run independently of search and confirms the save")
+			tests.check(exported.contains("[DEBUG] [HTTP ·") and exported.contains("Тестовый профиль") and story.shell.notice_overlay.alert.message_label.text == "Логи сохранены.", "Download saves logs for the chosen period independently of search")
 			await story.click(story.shell.notice_overlay.alert.dismiss)
 			if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 				var clipboard: String = DisplayServer.clipboard_get()
 				await story.click(story.shell.journal_screen.log_export)
 				dialog = story.shell.dialog_manager.current_dialog
+				period_field = dialog.get_node("%Period") as KitSelectField
+				tests.check(period_field.select.text == "За эту сессию", "Reopening export defaults to this session again")
 				await story.click(dialog.get_node("%Copy") as Button)
 				await story.until(func() -> bool: return story.shell.notice_overlay.alert.message_label.text == "Логи скопированы.", "Clipboard export confirms copying the selected run")
 				tests.check(DisplayServer.clipboard_get().contains("Тестовый профиль"), "Clipboard contains full diagnostics, even with no matches on screen")

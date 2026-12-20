@@ -3,6 +3,7 @@ package journal_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -18,14 +19,30 @@ func TestExportPeriods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer db.Close()
 	previousRun, err := journal.New(db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	previousRun.Append(journal.NewEntry("info", "previous run today"))
-	previousRun.Append(models.JournalEntry{Time: utils.UTCTimestamp(now.Add(-48 * time.Hour)), Source: "UI", Level: "warn", Message: "earlier this week"})
-	previousRun.Append(models.JournalEntry{Time: utils.UTCTimestamp(now.Add(-8 * 24 * time.Hour)), Source: "CORE", Level: "debug", Message: "older than a week"})
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	ages := []time.Duration{
+		0, 59 * time.Minute, 61 * time.Minute,
+		6*time.Hour - time.Minute, 6*time.Hour + time.Minute,
+		3*24*time.Hour - time.Minute, 3*24*time.Hour + time.Minute,
+		7*24*time.Hour - time.Minute, 7*24*time.Hour + time.Minute,
+	}
+	previousMessages := make([]string, 0, len(ages))
+	previousToday := 0
+	for _, age := range ages {
+		timestamp := now.Add(-age)
+		message := fmt.Sprintf("previous run, age %s", age)
+		previousRun.Append(models.JournalEntry{Time: utils.UTCTimestamp(timestamp), Source: "UI", Level: "info", Message: message})
+		previousMessages = append(previousMessages, message)
+		if !timestamp.Before(midnight) {
+			previousToday++
+		}
+	}
 	currentRun, err := journal.New(db)
 	if err != nil {
 		t.Fatal(err)
@@ -33,13 +50,16 @@ func TestExportPeriods(t *testing.T) {
 	currentRun.Append(journal.NewEntry("error", "current run today"))
 
 	cases := []struct {
-		period string
-		lines  int
+		period        string
+		previousCount int
 	}{
-		{"run", 1},
-		{"today", 2},
-		{"week", 3},
-		{"all", 4},
+		{"hour", 2},
+		{"run", 0},
+		{"six_hours", 4},
+		{"today", previousToday},
+		{"three_days", 6},
+		{"week", 8},
+		{"all", len(previousMessages)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.period, func(t *testing.T) {
@@ -47,8 +67,14 @@ func TestExportPeriods(t *testing.T) {
 			if err := currentRun.ExportPeriod(context.Background(), tc.period, &output); err != nil {
 				t.Fatal(err)
 			}
-			if text := output.String(); strings.Count(text, "\n") != tc.lines || !strings.Contains(text, "current run today") {
+			text := output.String()
+			if strings.Count(text, "\n") != tc.previousCount+1 || !strings.Contains(text, "] current run today\n") {
 				t.Fatalf("unexpected %s export: %q", tc.period, text)
+			}
+			for _, message := range previousMessages[:tc.previousCount] {
+				if !strings.Contains(text, "] "+message+"\n") {
+					t.Errorf("%s export is missing %q", tc.period, message)
+				}
 			}
 		})
 	}

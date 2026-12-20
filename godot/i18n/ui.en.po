@@ -234,13 +234,22 @@ msgstr "Download"
 msgid "В буфер"
 msgstr "Copy"
 
-msgid "Этот запуск"
-msgstr "This run"
+msgid "За последний час"
+msgstr "Last hour"
 
-msgid "Сегодня"
+msgid "За эту сессию"
+msgstr "This session"
+
+msgid "За последние 6 часов"
+msgstr "Last 6 hours"
+
+msgid "За этот день"
 msgstr "Today"
 
-msgid "Последние 7 дней"
+msgid "За 3 дня"
+msgstr "Last 3 days"
+
+msgid "За неделю"
 msgstr "Last 7 days"
 
 msgid "Весь журнал"

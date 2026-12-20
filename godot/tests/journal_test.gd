@@ -164,6 +164,12 @@ func _run() -> void:
 			await story.click(story.shell.journal_screen.log_filters_button)
 			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
 			tests.check(dialog != null and story.fits(dialog.get_node("%Apply") as Button), "Apply stays visible at 320×480")
+			var filters: JournalFilterGroup = dialog.get_node("%Filters") as JournalFilterGroup
+			var selector: KitSelect = filters.recent_count
+			await story.click(selector)
+			var popup: PopupPanel = selector.choices_popup
+			tests.check(popup.visible and popup.position.y >= 0 and popup.position.y + popup.size.y < selector.get_screen_transform().origin.y, "The recent count menu opens above the selector and clear of Apply")
+			await story.key(KEY_ESCAPE, popup)
 			await story.click(dialog.get_node("%Cancel") as Button)
 		)
 
