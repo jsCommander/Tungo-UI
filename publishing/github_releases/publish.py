@@ -52,7 +52,10 @@ def build_release(options: argparse.Namespace, version: str, output: Path) -> li
         if path:
             linux_args.extend((flag, path))
     macos_args = ["--rcodesign", options.rcodesign]
-    for flag, value in (("--lipo", options.lipo), ("--sign", options.macos_sign)):
+    for flag, value in (("--lipo", options.lipo), ("--sign", options.macos_sign),
+                        ("--network-extension-app-profile", options.macos_app_profile),
+                        ("--network-extension-tunnel-profile", options.macos_tunnel_profile),
+                        ("--notary-profile", options.macos_notary_profile)):
         if value:
             macos_args.extend((flag, value))
     run(sys.executable, "packaging/linux/build_linux.py", *common, "--output", str(linux), *linux_args)
@@ -93,6 +96,9 @@ def main() -> None:
     parser.add_argument("--container", help="Docker or Podman executable for the Linux installer runtime")
     parser.add_argument("--lipo", help="Universal Mach-O packager; defaults to lipo or llvm-lipo")
     parser.add_argument("--macos-sign", help="Optional Keychain signing identity on macOS")
+    parser.add_argument("--macos-app-profile", help="Developer ID provisioning profile for TunGo on macOS")
+    parser.add_argument("--macos-tunnel-profile", help="Developer ID provisioning profile for the macOS packet tunnel")
+    parser.add_argument("--macos-notary-profile", help="notarytool keychain profile for the macOS Network Extension build")
     parser.add_argument("--windows-portable", type=Path, help="Windows ZIP produced by packaging/windows/build_windows.py --portable")
     parser.add_argument("--rcodesign", default="rcodesign", help="macOS bundle signer on Linux")
     parser.add_argument("--output", type=Path, help="Fresh directory; defaults to releases/v<version>")

@@ -31,10 +31,11 @@ func TestGitHubReleaseDownload(t *testing.T) {
 	ctx := context.Background()
 	const version = "0.3.30"
 	const target = "linux/amd64"
+	const installer = "TunGo-Setup-0.3.30-linux-x86_64.run"
 	const body = "fixture installer"
 	sum := sha256.Sum256([]byte(body))
 	pkg := releaseAsset{
-		Name: packageName(target, version), State: "uploaded",
+		Name: installer, State: "uploaded",
 		Size: int64(len(body)), Digest: "sha256:" + hex.EncodeToString(sum[:]),
 	}
 	assets, err := json.Marshal([]releaseAsset{pkg})

@@ -1,4 +1,4 @@
-"""Install and remove a real .run only inside disposable, unprivileged containers.
+"""Install, upgrade, restore and remove a real .run inside disposable containers.
 
 Run from the repository root: LINUX_SETUP=/absolute/path/TunGo-Setup.run python3 packaging/linux/build_linux_setup_integration_test.py
 No host system directories, real profiles, display sockets or devices are mounted.
@@ -22,6 +22,19 @@ export LANG=C.UTF-8
 printf 'isolated profile fixture\n' > /home/fixture/.config/TunGo/profiles/keep.txt
 . /etc/os-release
 if [ "$ID" = arch ]; then pacman -Syu --noconfirm; fi
+mkdir -p /tmp/unsafe-install
+printf 'unrelated directory fixture\n' > /tmp/unsafe-install/keep
+ln -s /tmp/unsafe-install /opt/TunGo
+if /bin/sh /input/setup.run --accept-licenses --default-answer --confirm-command install > /tmp/unsafe.log 2>&1; then
+    echo "ERROR: installer must refuse a symbolic link as its target directory"
+    exit 1
+fi
+grep -q 'Unsafe directory is a symbolic link: /opt/TunGo' /tmp/unsafe.log
+test "$(ls -A /tmp/unsafe-install)" = keep
+grep -q '^unrelated directory fixture$' /tmp/unsafe-install/keep
+test ! -e /usr/local/lib/tungo/tungo-tunnel
+rm /opt/TunGo
+echo "PASS unsafe installation path left untouched"
 if [ "$ID" = debian ]; then
     QT_QPA_PLATFORM=minimal timeout 90 /bin/sh /input/setup.run --script /input/automation.qs
     test -s /tmp/tungo-visible-installation.log
@@ -41,6 +54,38 @@ command -v ip
 command -v iptables
 command -v pkexec
 test -x /opt/TunGo/TunGoMaintenance
+test ! -e /opt/TunGo.previous
+if [ "$ID" = debian ]; then
+    # Distinguish the old files from the same package being installed on top.
+    printf 'previous-helper-fixture\n' > /usr/local/lib/tungo/tungo-tunnel
+    printf 'previous-version-fixture\n' > /opt/TunGo/previous-marker
+    old_state() {
+        find /opt/TunGo -type f ! -name InstallationLog.txt -exec sha256sum '{}' + | sort -k 2
+        sha256sum /usr/local/lib/tungo/tungo-tunnel \
+            /usr/share/polkit-1/actions/io.github.jscommander.tungo.policy \
+            /usr/local/share/applications/io.github.jscommander.tungo.desktop \
+            /usr/local/share/applications/io.github.jscommander.tungo.maintenance.desktop
+    }
+    old_state > /tmp/before
+    status=0
+    QT_QPA_PLATFORM=minimal timeout 90 /bin/sh /input/setup.run \
+        --script /input/fail.qs >/tmp/failed-update.log 2>&1 || status=$?
+    test "$status" -ne 124 || { tail -70 /tmp/failed-update.log; exit 1; }
+    test -f /tmp/tungo-failed-after-copy || { tail -70 /tmp/failed-update.log; exit 1; }
+    grep -Fq 'PASS GUI reports restored version' /tmp/failed-update.log \
+        || { tail -70 /tmp/failed-update.log; exit 1; }
+    old_state > /tmp/after
+    cmp /tmp/before /tmp/after
+    test ! -e /opt/TunGo.previous
+    printf '%s\n' "PASS failed update restores previous application and system files"
+
+    /bin/sh /input/setup.run --accept-licenses --default-answer --confirm-command install \
+        >/tmp/update.log 2>&1 || { tail -70 /tmp/update.log; exit 1; }
+    cmp /opt/TunGo/tungo-tunnel /usr/local/lib/tungo/tungo-tunnel
+    test ! -e /opt/TunGo/previous-marker
+    test ! -e /opt/TunGo.previous
+    printf '%s\n' "PASS successful update replaces the previous version and removes the backup"
+fi
 mkdir /tmp/ui-fixture-home
 chown nobody /tmp/ui-fixture-home
 if [ "$ID" = fedora ]; then dnf install -y --setopt=install_weak_deps=False util-linux; fi
@@ -75,7 +120,7 @@ kill "$backend"
 wait "$backend"
 trap - EXIT
 /opt/TunGo/TunGoMaintenance --default-answer --confirm-command purge
-test ! -e /opt/TunGo/TunGo
+test ! -e /opt/TunGo
 test ! -e /usr/local/lib/tungo/tungo-tunnel
 test ! -e /usr/share/polkit-1/actions/io.github.jscommander.tungo.policy
 test ! -e /usr/local/share/applications/io.github.jscommander.tungo.desktop
@@ -102,8 +147,8 @@ class LinuxSetupTest(unittest.TestCase):
 var showIntroduction = Controller.prototype.IntroductionPageCallback;
 Controller.prototype.IntroductionPageCallback = function() {
     showIntroduction.call(this);
-    if (gui.currentPageWidget().MessageLabel.text.indexOf("обновит") < 0)
-        throw new Error("Missing user-facing introduction");
+    if (gui.currentPageWidget().MessageLabel.text.indexOf("восстановит предыдущую версию") < 0)
+        throw new Error("Missing update recovery explanation");
     gui.clickButton(buttons.NextButton);
 };
 var showReady = Controller.prototype.ReadyForInstallationPageCallback;
@@ -156,6 +201,38 @@ Controller.prototype.FinishedPageCallback = function() {
     gui.clickButton(buttons.FinishButton);
 };
 ''')
+        failure = logs / "fail.qs"
+        failure.write_text(controller + r'''
+var prepare = prepareInstallation;
+prepareInstallation = function() {
+    prepare();
+    if (installer.value("TunGoSystemPrepared") === "true") {
+        var app = installer.componentByName("io.github.jscommander.tungo");
+        app.createOperations();
+        app.addElevatedOperation("Execute", "/bin/sh", "-c",
+            "cmp /opt/TunGo/tungo-tunnel /usr/local/lib/tungo/tungo-tunnel && touch /tmp/tungo-failed-after-copy; exit 1");
+    }
+};
+var showIntroduction = Controller.prototype.IntroductionPageCallback;
+Controller.prototype.IntroductionPageCallback = function() {
+    showIntroduction.call(this);
+    gui.clickButton(buttons.NextButton);
+};
+var showReady = Controller.prototype.ReadyForInstallationPageCallback;
+Controller.prototype.ReadyForInstallationPageCallback = function() {
+    showReady.call(this);
+    gui.clickButton(buttons.CommitButton);
+};
+var showFinished = Controller.prototype.FinishedPageCallback;
+Controller.prototype.FinishedPageCallback = function() {
+    showFinished.call(this);
+    if (installer.status === QInstaller.Success
+            || gui.currentPageWidget().MessageLabel.text.indexOf("Предыдущая версия TunGo восстановлена.") < 0)
+        throw new Error("Missing failed-update recovery message");
+    console.log("PASS GUI reports restored version");
+    gui.clickButton(buttons.FinishButton);
+};
+''')
         for image in ("debian:12-slim", "ubuntu:24.04", "fedora:43", "archlinux:base"):
             with self.subTest(distribution=image):
                 log = logs / (image.replace(":", "-") + ".log")
@@ -164,6 +241,7 @@ Controller.prototype.FinishedPageCallback = function() {
                         [runtime, "run", "--rm", "--platform", "linux/amd64",
                          "-v", str(setup) + ":/input/setup.run:ro",
                          "-v", str(automation.resolve()) + ":/input/automation.qs:ro",
+                         "-v", str(failure.resolve()) + ":/input/fail.qs:ro",
                          "docker.io/library/" + image, "/bin/sh", "-c", INSTALL_AND_REMOVE],
                         stdout=stream, stderr=subprocess.STDOUT, timeout=600,
                     )
@@ -171,8 +249,11 @@ Controller.prototype.FinishedPageCallback = function() {
                 print(f"{image}: exit {result.returncode}; log {log}", flush=True)
                 self.assertEqual(result.returncode, 0, output[-6000:])
                 self.assertIn("PASS setup:", output)
+                self.assertIn("PASS unsafe installation path left untouched", output)
                 if image == "debian:12-slim":
                     self.assertIn("PASS visible installation log:", output)
+                    self.assertIn("PASS failed update restores previous application and system files", output)
+                    self.assertIn("PASS successful update replaces the previous version and removes the backup", output)
 
 
 if __name__ == "__main__":

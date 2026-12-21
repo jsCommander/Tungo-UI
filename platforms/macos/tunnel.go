@@ -30,7 +30,7 @@ type Runner struct{ Executable string }
 
 // Run creates a private Unix callback socket. Only a root peer receives the
 // configuration. Secrets never appear in argv, AppleScript, environment or files.
-func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) (runErr error) {
 	if err := networkAvailable(); err != nil {
 		return err
 	}
@@ -48,15 +48,51 @@ func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(m
 	if err := os.Chmod(socket, 0600); err != nil {
 		return models.NewError("ipc", "could not restrict VPN socket permissions")
 	}
-	command := "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin " + shellQuote(d.Executable) + " --socket " + shellQuote(socket) + " --uid " + strconv.Itoa(os.Getuid())
-	script := "do shell script " + strconv.Quote(command) + " with administrator privileges"
-	prompt := exec.Command("/usr/bin/osascript", "-e", script)
+	controller := filepath.Join(filepath.Dir(d.Executable), "TunGoNetworkExtension")
+	_, controllerErr := os.Stat(controller)
+	if controllerErr != nil && !errors.Is(controllerErr, os.ErrNotExist) {
+		return models.NewError("installation", "could not find the macOS Network Extension controller")
+	}
+	networkExtension := controllerErr == nil
+	uid := strconv.Itoa(os.Getuid())
+	var prompt *exec.Cmd
+	var control io.WriteCloser
+	if networkExtension {
+		prompt = exec.Command(controller, "--network-extension-control", socket, uid)
+		control, err = prompt.StdinPipe()
+		if err != nil {
+			return models.NewError("ipc", "could not create the Network Extension control pipe")
+		}
+		defer control.Close()
+	} else {
+		command := "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin " + shellQuote(d.Executable) + " --socket " + shellQuote(socket) + " --uid " + uid
+		script := "do shell script " + strconv.Quote(command) + " with administrator privileges"
+		prompt = exec.Command("/usr/bin/osascript", "-e", script)
+	}
 	prompt.Stdout, prompt.Stderr = io.Discard, io.Discard
 	if err := prompt.Start(); err != nil {
-		return models.NewError("authorization", "could not start macOS authorization prompt")
+		return models.NewError("installation", "could not start the macOS VPN controller")
 	}
-	promptDone := make(chan error, 1)
-	go func() { promptDone <- prompt.Wait() }()
+	promptDone := make(chan struct{})
+	go func() {
+		_ = prompt.Wait()
+		close(promptDone)
+	}()
+	if networkExtension {
+		defer func() {
+			// Closing stdin also stops the system VPN if the backend crashes.
+			_ = control.Close()
+			select {
+			case <-promptDone:
+				if prompt.ProcessState.ExitCode() == 5 {
+					runErr = models.NewError("cleanup_timeout", "macOS did not confirm the VPN stopped")
+				}
+			case <-time.After(12 * time.Second):
+				_ = prompt.Process.Kill()
+				runErr = models.NewError("cleanup_timeout", "macOS VPN controller did not finish")
+			}
+		}()
+	}
 	accepted := make(chan *net.UnixConn)
 	acceptDone := make(chan struct{})
 	defer close(acceptDone)
@@ -83,15 +119,32 @@ func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(m
 	select {
 	case conn = <-accepted:
 	case <-ctx.Done():
-		// A late authorization cannot start a tunnel: its callback socket is removed.
-		_ = prompt.Process.Kill()
-		<-promptDone
+		if !networkExtension {
+			_ = prompt.Process.Kill()
+			<-promptDone
+		}
 		return nil
 	case <-promptDone:
+		if networkExtension {
+			switch prompt.ProcessState.ExitCode() {
+			case 2:
+				return models.NewError("macos_extension_approval", "macOS requires Network Extension approval")
+			case 3:
+				return models.NewError("macos_extension_reboot", "macOS requires a restart to update the Network Extension")
+			case 4:
+				return models.NewError("macos_extension_location", "move TunGo to Applications to enable the Network Extension")
+			case 6:
+				return models.NewError("vpn_conflict", "a TunGo Network Extension connection is already active")
+			default:
+				return models.NewError("authorization", "could not activate the macOS Network Extension or VPN configuration")
+			}
+		}
 		return models.NewError("authorization", "macOS elevation was denied or cancelled")
 	case <-time.After(3 * time.Minute):
-		_ = prompt.Process.Kill()
-		<-promptDone
+		if !networkExtension {
+			_ = prompt.Process.Kill()
+			<-promptDone
+		}
 		return models.NewError("authorization_timeout", "macOS authorization timed out")
 	}
 	defer conn.Close()
@@ -154,6 +207,21 @@ func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(m
 // RunTunnelProcess exposes no filesystem or shell API. It accepts one normalized VPN
 // configuration and one stop command over a verified same-user Unix peer.
 func RunTunnelProcess(socket string, uid int) error {
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	defer cancel()
+	return runTunnelProcess(ctx, socket, uid, vpn.Options{})
+}
+
+// RunNetworkExtensionTunnel uses the same connection protocol as the standalone
+// helper. The Network Extension supplies the packet adapter and owns the TUN.
+func RunNetworkExtensionTunnel(ctx context.Context, socket string, uid int, factory vpn.TunFactory) error {
+	if factory == nil {
+		return errors.New("missing Network Extension packet adapter")
+	}
+	return runTunnelProcess(ctx, socket, uid, vpn.Options{TunFactory: factory})
+}
+
+func runTunnelProcess(parent context.Context, socket string, uid int, options vpn.Options) error {
 	if os.Geteuid() != 0 || uid <= 0 {
 		return errors.New("tunnel process requires root and an unprivileged owner")
 	}
@@ -193,7 +261,7 @@ func RunTunnelProcess(socket string, uid int) error {
 	if err := networkAvailable(); err != nil {
 		return finish(err.(*models.AppError))
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	ctx = journal.WithSessionLogs(ctx, func(entry models.JournalEntry) {
 		if send(vpnconnection.TunnelEvent{Log: &entry}) != nil {
@@ -205,12 +273,12 @@ func RunTunnelProcess(socket string, uid int) error {
 		if send(vpnconnection.TunnelEvent{Snapshot: &snapshot}) != nil {
 			cancel()
 		}
-	}, vpn.Options{})
+	}, options)
 	var safe *models.AppError
 	if err != nil && !errors.As(err, &safe) {
 		safe = models.NewError("helper_failure", "VPN tunnel helper failed")
 	}
-	return finish(safe)
+	return errors.Join(err, finish(safe))
 }
 
 func peerUID(conn *net.UnixConn) (uint32, error) {

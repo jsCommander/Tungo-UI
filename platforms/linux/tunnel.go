@@ -26,6 +26,11 @@ import (
 
 type Runner struct{ Executable string }
 
+const (
+	serviceSocket = "/run/tungo-vpn/control.sock"
+	serviceUnit   = "/opt/TunGo/installer/tungo-vpn.socket"
+)
+
 func peerUID(c *net.UnixConn) (uint32, error) {
 	raw, err := c.SyscallConn()
 	if err != nil {
@@ -43,6 +48,30 @@ func peerUID(c *net.UnixConn) (uint32, error) {
 	return uid, errors.Join(err, credentialErr)
 }
 func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
+	dialer := net.Dialer{Timeout: 5 * time.Second}
+	conn, err := dialer.DialContext(ctx, "unix", serviceSocket)
+	if err == nil {
+		c := conn.(*net.UnixConn)
+		defer c.Close()
+		if uid, err := peerUID(c); err != nil || uid != 0 {
+			return models.NewError("authorization", "invalid VPN service identity")
+		}
+		return runConnection(ctx, c, config, update)
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	// Older installations and systems without systemd still have the polkit helper.
+	if !errors.Is(err, os.ErrNotExist) {
+		return models.NewError("authorization", "could not access the installed VPN service")
+	}
+	if _, err := os.Lstat(serviceUnit); !errors.Is(err, os.ErrNotExist) {
+		return models.NewError("installation", "the installed VPN service socket is unavailable")
+	}
+	return d.runWithPolkit(ctx, config, update)
+}
+
+func (d Runner) runWithPolkit(ctx context.Context, config clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
 	info, err := os.Stat(d.Executable)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
 		return models.NewError("installation", "VPN tunnel helper is missing")
@@ -105,17 +134,26 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 		return models.NewError("authorization_timeout", "polkit authorization timed out")
 	}
 	defer c.Close()
+	return runConnection(ctx, c, config, update)
+}
+
+func runConnection(ctx context.Context, c *net.UnixConn, config clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
+	if ctx.Err() != nil {
+		return nil
+	}
 	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	if json.NewEncoder(c).Encode(config) != nil {
 		return models.NewError("ipc", "could not send configuration to tunnel helper")
 	}
 	_ = c.SetWriteDeadline(time.Time{})
+	finished := make(chan struct{})
+	defer close(finished)
 	go func() {
 		select {
 		case <-ctx.Done():
 			_ = c.SetWriteDeadline(time.Now().Add(time.Second))
 			_ = json.NewEncoder(c).Encode("stop")
-		case <-exited:
+		case <-finished:
 		}
 	}()
 	dec := json.NewDecoder(c)
@@ -148,33 +186,62 @@ func RunTunnelProcess(endpoint string, uid int) error {
 		return err
 	}
 	defer c.Close()
-	owner, err := peerUID(c)
-	if err != nil || owner != uint32(uid) {
-		return errors.New("invalid tunnel process owner")
+	return serveConnection(c, uint32(uid))
+}
+
+// RunActivatedTunnel serves an accepted socket handed to the tunnel by systemd.
+// The UID is set in the unit by the administrator who installed TunGo.
+func RunActivatedTunnel(uid int) error {
+	if os.Geteuid() != 0 || uid <= 0 {
+		return errors.New("tunnel service requires root and an unprivileged owner")
 	}
-	lock, err := os.OpenFile("/run/tungo-gui.lock", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
+	conn, err := net.FileConn(os.Stdin)
 	if err != nil {
 		return err
 	}
+	defer conn.Close()
+	c, ok := conn.(*net.UnixConn)
+	if !ok {
+		return errors.New("tunnel service requires a Unix connection")
+	}
+	return serveConnection(c, uint32(uid))
+}
+
+func serveConnection(c *net.UnixConn, uid uint32) error {
+	owner, err := peerUID(c)
+	if err != nil || owner != uid {
+		return errors.New("invalid tunnel process owner")
+	}
+	send := vpnconnection.NewTunnelSender(c)
+	finish := func(err *models.AppError) error {
+		return send(vpnconnection.TunnelEvent{Done: true, Error: err})
+	}
+	lock, err := os.OpenFile("/run/tungo-gui.lock", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
+	if err != nil {
+		return finish(models.NewError("lock", "could not acquire tunnel helper lock"))
+	}
 	defer lock.Close()
 	if unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
-		return errors.New("another tunnel process is running")
+		return finish(models.NewError("helper_busy", "another tunnel process is running"))
 	}
 	dec := json.NewDecoder(io.LimitReader(c, profiles.MaxImportBytes+4096))
 	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var raw json.RawMessage
 	if dec.Decode(&raw) != nil {
-		return errors.New("invalid tunnel configuration")
+		return finish(models.NewError("ipc", "invalid configuration message"))
 	}
 	config, err := profiles.Decode(raw)
 	if err != nil {
-		return err
+		var safe *models.AppError
+		if !errors.As(err, &safe) {
+			safe = models.NewError("configuration", "VPN configuration validation failed")
+		}
+		return finish(safe)
 	}
 	_ = c.SetReadDeadline(time.Time{})
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	defer cancel()
 	go func() { var stop string; _ = dec.Decode(&stop); cancel() }()
-	send := vpnconnection.NewTunnelSender(c)
 	ctx = journal.WithSessionLogs(ctx, func(entry models.JournalEntry) {
 		if send(vpnconnection.TunnelEvent{Log: &entry}) != nil {
 			cancel()
@@ -189,5 +256,5 @@ func RunTunnelProcess(endpoint string, uid int) error {
 	if err != nil && !errors.As(err, &safe) {
 		safe = models.NewError("helper_failure", "VPN tunnel helper failed")
 	}
-	return send(vpnconnection.TunnelEvent{Done: true, Error: safe})
+	return finish(safe)
 }

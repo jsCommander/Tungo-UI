@@ -137,8 +137,8 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         (data / name).chmod(0o755)
     shutil.copy2(UI.parent / "branding/frog-chill-dark-1024.png", data / "tungo.png")
     shutil.copy2(data / "tungo.png", config / "tungo.png")
-    shutil.copy2(TEMPLATES / "prepare.sh", data / "installer/prepare.sh")
-    shutil.copy2(TEMPLATES / "stop.sh", data / "installer/stop.sh")
+    for name in ("setup.sh", "tungo-vpn.socket.in", "tungo-vpn@.service.in"):
+        shutil.copy2(TEMPLATES / name, data / "installer" / name)
     shutil.copy2(TEMPLATES / "installscript.qs", meta / "installscript.qs")
     shutil.copy2(TEMPLATES / "installation_logs.ui", meta / "installation_logs.ui")
     shutil.copy2(TEMPLATES / "controller.qs", config / "controller.qs")
@@ -170,7 +170,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         "WizardDefaultWidth": "900", "WizardDefaultHeight": "520",
         "WizardMinimumWidth": "760", "WizardMinimumHeight": "480",
         "PageListPixmap": "wordmark.png",
-        "MaintenanceToolName": "TunGoMaintenance", "RemoveTargetDir": "false",
+        "MaintenanceToolName": "TunGoMaintenance", "RemoveTargetDir": "true",
         "AllowRepositoriesForOfflineInstaller": "false", "SupportsModify": "false",
         "DisableAuthorizationFallback": "true",
     }, translations=("ifw_ru", "qt_ru", "tungo_ru"))
@@ -207,8 +207,7 @@ def create_setup(bundle: Path, output: Path, binarycreator: str, installerbase: 
         archive.add(runtime / "qt-libs", arcname="qt-libs")
         archive.add(data / "qt-fonts", arcname="qt-fonts")
         archive.add(data / "installer-fonts.conf", arcname="fonts.conf")
-        for name in ("stop.sh", "prepare.sh", "replace.sh", "save-log.sh"):
-            archive.add(TEMPLATES / name, arcname=name)
+        archive.add(TEMPLATES / "setup.sh", arcname="setup.sh")
     header = (TEMPLATES / "bootstrap.sh.in").read_text()
     header = header.replace("@VERSION@", version)
     header = header.replace("@SHA256@", hashlib.sha256(payload.read_bytes()).hexdigest())

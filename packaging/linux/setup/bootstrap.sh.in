@@ -67,6 +67,8 @@ run_installer() {
     printf '%s  %s\n' '@SHA256@' "$work/payload.tar.gz" | sha256sum -c - || exit $?
     printf '[Bootstrap] Unpacking the Qt installer.\n'
     tar -xzf "$work/payload.tar.gz" -C "$work" || exit $?
+    # Qt can write its own log in the target directory before any installer hook.
+    /bin/sh "$work/setup.sh" check-install-paths || exit 3
     export FONTCONFIG_FILE="$work/fonts.conf" FONTCONFIG_PATH="$work" TUNGO_SETUP_WORK="$work"
     # The Qt elevation debug category prints the privileged helper command.
     export QT_LOGGING_RULES="${QT_LOGGING_RULES:+$QT_LOGGING_RULES
@@ -77,6 +79,10 @@ run_installer() {
 ) 2>&1 | tee -a "$log"
 status=$(cat "$work/status" 2>/dev/null) || status=1
 if [ "$status" -ne 0 ] && { [ ! -f "$work/launching" ] || [ "$status" -eq 126 ] || [ "$status" -eq 127 ]; }; then
-    show_startup_failure 'Установщик не запустился. Подробности в журнале.'
+    if [ "$status" -eq 3 ] && [ ! -f "$work/launching" ]; then
+        show_startup_failure 'Не удалось проверить пути установки TunGo. Подробности в журнале.'
+    else
+        show_startup_failure 'Установщик не запустился. Подробности в журнале.'
+    fi
 fi
 exit "$status"

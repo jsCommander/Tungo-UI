@@ -74,6 +74,10 @@ var publicErrorNumbers = map[string]int{
 	"helper_busy":           416,
 	"helper_failure":        417,
 
+	"macos_extension_approval": 419,
+	"macos_extension_reboot":   420,
+	"macos_extension_location": 421,
+
 	// 5xx: VPN core
 	"connection_timeout": 501,
 	"connection":         502,

@@ -31,14 +31,8 @@ function Component() {
         if (!folder)
             return;
         var work = installer.value("TunGoSetupWork");
-        // IFW can route execute() through its privileged helper during installation.
-        // Drop to the original launch user before opening the chosen destination.
-        var result = installer.execute("/bin/sh", ["-c",
-            'uid=$1; gid=$2; shift 2; if [ "$(id -u)" != "$uid" ]; then '
-            + 'exec /usr/bin/setpriv --reuid "$uid" --regid "$gid" --init-groups -- /bin/sh "$1" "$2" "$3" 2>&1; '
-            + 'fi; exec /bin/sh "$1" "$2" "$3" 2>&1',
-            "tungo-save-log", installer.value("TunGoSetupUID"), installer.value("TunGoSetupGID"),
-            work + "/save-log.sh", path, folder], "", "UTF-8", "UTF-8");
+        var result = installer.execute("/bin/sh", [work + "/setup.sh", "save-log",
+            installer.value("TunGoSetupUID"), installer.value("TunGoSetupGID"), path, folder], "", "UTF-8", "UTF-8");
         if (result.length !== 2 || result[1] !== 0) {
             form.LogStatus.text = "Не удалось сохранить журнал. Попробуйте другую папку.";
             console.log("[TunGo Setup] Could not save a copy of the installation log: "
@@ -52,7 +46,7 @@ function Component() {
 }
 
 Component.prototype.beginInstallation = function() {
-    if (installer.value("TunGoSetupActive") !== "true")
+    if (installer.value("TunGoSystemPrepared") !== "true")
         throw new Error("Предварительная проверка установки не завершена.");
 };
 
@@ -60,9 +54,9 @@ Component.prototype.createOperations = function() {
     if (installer.value("TargetDir") !== "/opt/TunGo")
         throw new Error("TunGo нужно установить в /opt/TunGo.");
     component.createOperations();
+    var setup = "@TargetDir@/installer/setup.sh";
     // Recheck after extraction too: a user may reopen TunGo while it runs.
-    component.addElevatedOperation("Execute", "/bin/sh", "@TargetDir@/installer/prepare.sh", "prepare",
-                                  "showStandardError");
+    component.addElevatedOperation("Execute", "/bin/sh", setup, "check-before-copy");
     component.addElevatedOperation("Execute", "/bin/echo",
                                   "\n[VPN setup] Installing the privileged tunnel and its policy.");
     component.addElevatedOperation("Copy", "@TargetDir@/tungo-tunnel", "/usr/local/lib/tungo/tungo-tunnel");
@@ -74,9 +68,13 @@ Component.prototype.createOperations = function() {
                                   "/usr/local/share/applications/io.github.jscommander.tungo.desktop");
     component.addElevatedOperation("Copy", "@TargetDir@/installer/tungo-maintenance.desktop",
                                    "/usr/local/share/applications/io.github.jscommander.tungo.maintenance.desktop");
-    component.addElevatedOperation("Execute", "/bin/sh", "@TargetDir@/installer/prepare.sh",
-                                  "verify", "showStandardError");
+    component.addElevatedOperation("Execute", "/bin/sh", setup, "verify-files");
+    // Stop accepting clients before Qt removes any installed files.
+    component.addElevatedOperation("Execute", "/bin/true", "UNDOEXECUTE",
+                                  "/bin/sh", setup, "remove-vpn-service");
+    component.addElevatedOperation("Execute", "/bin/sh", setup,
+                                  "install-vpn-service", installer.value("TunGoVPNUID"));
     // Undo runs in reverse order: refuse removal while TunGo is still running.
     component.addElevatedOperation("Execute", "/bin/true", "UNDOEXECUTE",
-                                  "/bin/sh", "@TargetDir@/installer/prepare.sh", "check-running");
+                                  "/bin/sh", setup, "check-running");
 };

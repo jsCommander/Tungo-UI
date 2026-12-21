@@ -193,7 +193,7 @@ if setup --script /input/crash.qs > /evidence/crash-rollback.log 2>&1; then
     echo 'FAIL killed installer must not return success'
     exit 1
 fi
-test -f /opt/TunGo.previous/previous-marker
+test -f /opt/TunGo.previous/app/previous-marker
 if setup --script /input/fail.qs > /evidence/crash-retry.log 2>&1; then
     echo 'FAIL failed retry must fail installation'
     exit 1
@@ -208,13 +208,13 @@ echo 'PASS interrupted installer preserves old directory and retry restores it'
 # The old backend is still executable through /proc even after its payload is
 # deleted. Preflight comes from the NEW .run, not the missing installed script.
 start_application
-rm /opt/TunGo/TunGo /opt/TunGo/tungo-backend /opt/TunGo/installer/prepare.sh
+rm /opt/TunGo/TunGo /opt/TunGo/tungo-backend /opt/TunGo/installer/setup.sh
 setup TunGoCloseRunning=true > /evidence/repair.log 2>&1
 wait "$application"
 check_application_log
 test -x /opt/TunGo/TunGo
 test -x /opt/TunGo/tungo-backend
-test -f /opt/TunGo/installer/prepare.sh
+test -f /opt/TunGo/installer/setup.sh
 test ! -e /opt/TunGo.previous
 echo 'PASS damaged running installation repaired without old scripts'
 
@@ -268,7 +268,7 @@ Controller.prototype.FinishedPageCallback = function() {
 ''' if accept else r'''
     if (installer.value("TunGoCloseRunning") !== "false")
         throw new Error("Declining closure was not recorded");
-    if (installer.value("TunGoSetupActive") === "true")
+    if (installer.value("TunGoReplacementStarted") === "true")
         throw new Error("Declined replacement must not start a transaction");
     console.log("PASS GUI declined");
 };
@@ -277,10 +277,20 @@ Controller.prototype.FinishedPageCallback = function() {
 
 @unittest.skipUnless(os.environ.get("LINUX_SETUP"), "Set LINUX_SETUP to a real .run")
 class LinuxSetupReinstallTest(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get("LEGACY_LINUX_SETUP"), "Set LEGACY_LINUX_SETUP to the previous worker-based .run")
-    def test_upgrade_from_the_worker_based_installer(self) -> None:
-        runtime = os.environ.get("CONTAINER_BIN") or shutil.which("podman") or shutil.which("docker")
-        self.assertIsNotNone(runtime)
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.runtime = os.environ.get("CONTAINER_BIN") or shutil.which("podman") or shutil.which("docker")
+        if not cls.runtime:
+            raise RuntimeError("Podman or Docker is required")
+        cls.image = os.environ.get("SETUP_TEST_IMAGE", "localhost/tungo-tray-desktop:latest")
+        if "SETUP_TEST_IMAGE" not in os.environ:
+            support = Path(__file__).with_name("tray_desktop")
+            subprocess.run([cls.runtime, "build", "--platform", "linux/amd64", "-q", "-t", cls.image,
+                            "-f", str(support / "Containerfile"), str(support)],
+                           check=True, timeout=600, stdout=subprocess.DEVNULL)
+
+    @unittest.skipUnless(os.environ.get("LEGACY_LINUX_SETUP"), "Set LEGACY_LINUX_SETUP to a previously released .run")
+    def test_upgrade_from_a_previous_installer(self) -> None:
         command = r'''
 set -eu
 mkdir -p /tmp/qt-runtime /home/fixture/.config/TunGo/profiles
@@ -288,7 +298,7 @@ chmod 700 /tmp/qt-runtime
 export QT_QPA_PLATFORM=minimal XDG_RUNTIME_DIR=/tmp/qt-runtime LANG=C.UTF-8
 printf 'legacy profile fixture\n' > /home/fixture/.config/TunGo/profiles/keep
 /bin/sh /input/legacy.run --accept-licenses --default-answer --confirm-command install
-test -x /usr/local/lib/tungo/tungo-worker
+test -x /usr/local/lib/tungo/tungo-worker || test -x /usr/local/lib/tungo/tungo-tunnel
 /bin/sh /input/setup.run --accept-licenses --default-answer --confirm-command install
 test -x /opt/TunGo/TunGo
 test -x /usr/local/lib/tungo/tungo-tunnel
@@ -296,34 +306,32 @@ test -f /opt/TunGo/libtungo_tray.linux.x86_64.so
 grep -q '>/usr/local/lib/tungo/tungo-tunnel<' /usr/share/polkit-1/actions/io.github.jscommander.tungo.policy
 grep -q '^legacy profile fixture$' /home/fixture/.config/TunGo/profiles/keep
 test ! -e /opt/TunGo.previous
-echo 'PASS legacy worker installation upgraded with profiles preserved'
+echo 'PASS previous installation upgraded with profiles preserved'
 '''
         evidence = UI / "temp/ui-review" / ("setup-legacy-upgrade-" + uuid4().hex[:8])
         evidence.mkdir(parents=True)
         with (evidence / "upgrade.log").open("w") as output:
             result = subprocess.run([
-                runtime, "run", "--rm", "--platform", "linux/amd64",
+                self.runtime, "run", "--rm", "--platform", "linux/amd64",
                 "-v", str(Path(os.environ["LINUX_SETUP"]).resolve()) + ":/input/setup.run:ro",
                 "-v", str(Path(os.environ["LEGACY_LINUX_SETUP"]).resolve()) + ":/input/legacy.run:ro",
-                "localhost/tungo-tray-desktop:latest", "/bin/sh", "-c", command,
+                self.image, "/bin/sh", "-c", command,
             ], stdout=output, stderr=subprocess.STDOUT, timeout=300)
         self.assertEqual(result.returncode, 0, (evidence / "upgrade.log").read_text()[-6000:])
         print(f"Legacy upgrade evidence: {evidence}", flush=True)
 
     def test_replacement_consent_rollback_repair_and_removal(self) -> None:
         setup = Path(os.environ["LINUX_SETUP"]).resolve()
-        runtime = os.environ.get("CONTAINER_BIN") or shutil.which("podman") or shutil.which("docker")
-        self.assertIsNotNone(runtime)
         evidence = UI / "temp/ui-review" / ("setup-reinstall-" + uuid4().hex[:8])
         evidence.mkdir(parents=True)
         controller = Path(__file__).with_name("setup").joinpath("controller.qs").read_text()
         for name, accept in (("accept", True), ("decline", False)):
             (evidence / (name + ".qs")).write_text(automation(controller, accept))
         (evidence / "fail.qs").write_text(controller + r'''
-var beginOriginal = beginTransaction;
-beginTransaction = function() {
+var beginOriginal = prepareInstallation;
+prepareInstallation = function() {
     beginOriginal();
-    if (installer.value("TunGoSetupActive") === "true") {
+    if (installer.value("TunGoSystemPrepared") === "true") {
         var component = installer.componentByName("io.github.jscommander.tungo");
         component.createOperations();
         component.addElevatedOperation("Execute", "/bin/false");
@@ -331,27 +339,21 @@ beginTransaction = function() {
 };
 ''')
         (evidence / "crash.qs").write_text(controller + r'''
-finishTransaction = function() {
+finishInstallation = function() {
     if (installer.status === QInstaller.Success)
         installer.execute("/bin/sh", ["-c", "kill -KILL \"$PPID\""]);
 };
 ''')
-        image = os.environ.get("SETUP_TEST_IMAGE", "localhost/tungo-tray-desktop:latest")
-        if "SETUP_TEST_IMAGE" not in os.environ:
-            support = Path(__file__).with_name("tray_desktop")
-            subprocess.run([runtime, "build", "-q", "-t", image,
-                            "-f", str(support / "Containerfile"), str(support)],
-                           check=True, timeout=600, stdout=subprocess.DEVNULL)
         with (evidence / "journey.log").open("w") as stream:
             result = subprocess.run([
-                runtime, "run", "--rm", "--platform", "linux/amd64",
+                self.runtime, "run", "--rm", "--platform", "linux/amd64",
                 "-v", str(setup) + ":/input/setup.run:ro",
                 "-v", str(evidence / "accept.qs") + ":/input/accept.qs:ro",
                 "-v", str(evidence / "decline.qs") + ":/input/decline.qs:ro",
                 "-v", str(evidence / "fail.qs") + ":/input/fail.qs:ro",
                 "-v", str(evidence / "crash.qs") + ":/input/crash.qs:ro",
                 "-v", str(evidence) + ":/evidence:rw",
-                image, "dbus-run-session", "--", "/bin/sh", "-c", JOURNEY,
+                self.image, "dbus-run-session", "--", "/bin/sh", "-c", JOURNEY,
             ], stdout=stream, stderr=subprocess.STDOUT, timeout=600)
         print(f"Reinstall evidence: {evidence}", flush=True)
         output = (evidence / "journey.log").read_text()

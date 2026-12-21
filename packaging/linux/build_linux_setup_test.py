@@ -120,7 +120,8 @@ class LinuxSetupContractTest(unittest.TestCase):
         names = []
         for _ in range(2):
             name = subprocess.check_output(
-                ["/bin/sh", self.scripts / "setup/save-log.sh", journal, destination], text=True,
+                ["/bin/sh", self.scripts / "setup/setup.sh", "save-log",
+                 str(os.getuid()), str(os.getgid()), journal, destination], text=True,
             ).strip()
             names.append(name)
             copy = destination / name
@@ -138,9 +139,8 @@ class LinuxSetupContractTest(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as archive:
             self.assertNotIn("tungo-setup-helper", archive.getnames())
             self.assertNotIn("payload.json", archive.getnames())
-            self.assertIn(b"busctl", archive.extractfile("stop.sh").read())
-            self.assertIn(b"mv", archive.extractfile("replace.sh").read())
-            self.assertIn(b"umask 077", archive.extractfile("save-log.sh").read())
+            self.assertEqual([name for name in archive.getnames() if name.endswith(".sh")], ["setup.sh"])
+            setup = archive.extractfile("setup.sh").read()
             self.assertEqual(archive.extractfile("qt-libs/libfixture.so").read(), b"fixture library")
             self.assertEqual(archive.extractfile("qt-fonts/RobotoMono-Variable.ttf").read(),
                              b"fixture application font")
@@ -148,6 +148,7 @@ class LinuxSetupContractTest(unittest.TestCase):
                 root = "io.github.jscommander.tungo/"
                 config = ET.fromstring(installer.read("config.xml"))
                 self.assertEqual(config.findtext("TargetDir"), "/opt/TunGo")
+                self.assertEqual(config.findtext("RemoveTargetDir"), "true")
                 self.assertEqual(config.findtext("StyleSheet"), "style.qss")
                 self.assertEqual(config.findtext("WizardStyle"), "Aero")
                 self.assertIsNone(config.find("Watermark"))
@@ -162,6 +163,9 @@ class LinuxSetupContractTest(unittest.TestCase):
                 self.assertEqual(metadata.findtext("RequiresAdminRights"), "true")
                 for name in ("TunGo", "tungo-backend", "tungo-tunnel", "libtungo_tray.linux.x86_64.so"):
                     self.assertEqual(installer.read(root + "data/" + name), ELF)
+                self.assertIn(b"SocketUser=@UID@", installer.read(root + "data/installer/tungo-vpn.socket.in"))
+                self.assertIn(b"StandardInput=socket", installer.read(root + "data/installer/tungo-vpn@.service.in"))
+                self.assertEqual(installer.read(root + "data/installer/setup.sh"), setup)
                 self.assertIn("fixture linux_tray.gdextension",
                               installer.read(root + "data/linux_tray.gdextension").decode())
                 desktop = installer.read(root + "data/installer/tungo.desktop").decode()
@@ -228,7 +232,7 @@ class LinuxSetupContractTest(unittest.TestCase):
     @unittest.skipIf(os.geteuid() == 0, "This contract exercises an unprivileged user")
     def test_system_preparation_refuses_to_mutate_the_system_without_authorization(self) -> None:
         result = subprocess.run(
-            ["/bin/sh", str(self.scripts / "setup/prepare.sh"), "prepare"],
+            ["/bin/sh", str(self.scripts / "setup/setup.sh"), "prepare-system"],
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5,
         )
         self.assertNotEqual(result.returncode, 0)

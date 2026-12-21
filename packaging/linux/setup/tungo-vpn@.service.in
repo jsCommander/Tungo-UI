@@ -1,0 +1,11 @@
+# Managed by TunGo Setup.
+[Unit]
+Description=TunGo VPN tunnel
+
+[Service]
+ExecStart=/usr/local/lib/tungo/tungo-tunnel --systemd-socket --uid @UID@
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+TimeoutStopSec=45
+NoNewPrivileges=yes
