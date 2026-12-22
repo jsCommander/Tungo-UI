@@ -83,7 +83,7 @@ func _ready() -> void:
 		status_cell.item_rect_changed.connect(statistics_layout_changed.emit)
 		for panel: PanelContainer in [visual_cell, status_cell, readout]:
 			panel.theme_type_variation = &"KitBarePanel"
-		status_plate.theme_type_variation = &"KitStatusWell"
+		status_plate.theme_type_variation = &"KitStatsWell"
 		session_values.reparent(traffic_readouts, false)
 		session_plate.hide()
 		logs_cell.hide()
@@ -174,11 +174,12 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 	var interruptions: int = snapshot.stats.interruptions if session_running else -1
 	session_interruptions.text = str(interruptions) if interruptions >= 0 else "—"
 	if classic_panel:
-		if interruptions >= 0:
-			var color: Color = get_theme_color("log_warn", "AppDarkJournal") if interruptions > 0 else Color.WHITE
-			session_interruptions.add_theme_color_override("font_color", color)
+		if interruptions > 0:
+			session_interruptions.theme_type_variation = &"KitWarningText"
+		elif interruptions == 0:
+			session_interruptions.theme_type_variation = &"KitStatsZero"
 		else:
-			session_interruptions.remove_theme_color_override("font_color")
+			session_interruptions.theme_type_variation = &"KitStripValue"
 		var connect_requested: bool = view.synchronized and intent == Constants.PowerIntent.CONNECT and not snapshot.is_active()
 		var status_text: String = connection_status.text
 		var pending: bool = loading
@@ -335,7 +336,8 @@ func _size_readout(compact: bool) -> void:
 		for index: int in table.get_child_count():
 			var label: Label = table.get_child(index) as Label
 			var caption: bool = index % 2 == 0
-			label.theme_type_variation = &"KitStatusValue" if classic_panel else &"KitStripValue"
+			if not classic_panel or label != session_interruptions:
+				label.theme_type_variation = &"KitStripValue"
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if caption else HORIZONTAL_ALIGNMENT_RIGHT
 			label.add_theme_font_size_override("font_size", 11 if compact else 12)
 			if label.has_theme_color_override("font_color"):
@@ -352,4 +354,4 @@ func _show_recent_lines() -> void:
 
 
 func _error_color() -> Color:
-	return get_theme_color("log_error", "AppDarkJournal") if classic_panel else ERROR_TEXT
+	return get_theme_color("log_error", "App") if classic_panel else ERROR_TEXT

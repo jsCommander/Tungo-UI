@@ -54,6 +54,8 @@ func _run() -> void:
 
 		await tests.it("reads session traffic and disconnects without hiding a still-active connection", func() -> void:
 			await story.open()
+			SD.set_theme_mode(Constants.ThemeMode.LIGHT)
+			await story.frames()
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.view.snapshot.active_profile_id = story.view.profiles[0].id
 			story.view.snapshot.stats.elapsed_seconds = 42.0
@@ -78,11 +80,11 @@ func _run() -> void:
 			tests.check(story.shell.home.hero_status.text == "Подключено" and story.shell.home.hero_status.get_global_rect().end.y <= story.shell.home.power.get_global_rect().position.y, "The confirmed connection status is prominent above the action")
 			tests.check(story.fits(story.shell.home.session_rx) and story.fits(story.shell.home.session_tx) and story.shell.home.session_rx.text == "1.0 МиБ" and story.shell.home.session_tx.text == "1.0 КиБ", "The traffic readout shows received and sent totals from the VPN session")
 			var interruptions: Label = story.shell.home.session_interruptions
-			tests.check(story.fits(interruptions) and interruptions.text == "0" and interruptions.get_theme_color("font_color") == Color.WHITE, "The phone shows zero interruptions in white")
+			tests.check(story.fits(interruptions) and interruptions.text == "0" and interruptions.get_theme_color("font_color") == interruptions.get_theme_color("text", "App"), "Zero interruptions use the normal light theme text color")
 			story.view.snapshot.stats.interruptions = 2
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(interruptions.text == "2" and interruptions.get_theme_color("font_color") == interruptions.get_theme_color("log_warn", "AppDarkJournal"), "The phone shows a nonzero count in yellow")
+			tests.check(interruptions.text == "2" and interruptions.get_theme_color("font_color") == interruptions.get_theme_color("log_warn", "App"), "A nonzero count uses the light theme warning color")
 			await story.capture("connected")
 			story.resize(Vector2i(320, 480))
 			await story.frames()
@@ -288,7 +290,7 @@ func _run() -> void:
 			await story.frames()
 			tests.check(story.shell.home.hero_status.text == "501_connection_timeout" and story.shell.home.power.text == "Подключить", "A connection timeout shows its number and name above Connect")
 			tests.check(story.shell.notice_overlay.alert.message_label.text == guidance and not story.shell.notice_overlay.alert.code_label.visible, "The toast only shows what to check before retrying")
-			tests.check(story.shell.home.connection_status.get_theme_color("font_color") == story.shell.home.get_theme_color("log_error", "AppDarkJournal"), "The connection failure status is red")
+			tests.check(story.shell.home.connection_status.get_theme_color("font_color") == story.shell.home.get_theme_color("log_error", "App"), "The connection failure status is red")
 			await story.until(func() -> bool:
 				var toast: Rect2 = story.shell.notice_overlay.alert.get_global_rect()
 				return story.fits(story.shell.notice_overlay.alert) and absf(toast.end.y - (story.shell.home.statistics_bounds().position.y - 12.0)) <= 1.0,

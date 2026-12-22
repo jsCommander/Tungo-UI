@@ -12,6 +12,7 @@ class_name IndustrialStyleBox extends StyleBox
 @export var depth: float = 4.0
 @export var borderless: bool = false
 @export var recessed: bool = false
+@export var bevel_shading: float = 0.4
 @export var recess_shading: float = 0.48
 @export var icon_glow: Texture2D
 @export var grip: bool = false
@@ -27,7 +28,7 @@ func _draw(canvas: RID, rect: Rect2) -> void:
 		_polygon(canvas, _outline(Rect2(plate.position + Vector2(0, depth), plate.size), cut), lower_edge if lower_edge.a > 0.0 else shadow)
 		_polygon(canvas, _outline(plate, cut), shadow)
 		var bevel: Rect2 = plate.grow(-2.0)
-		_gradient(canvas, bevel, maxf(cut - 2.0, 0.0), rim, shadow if recessed else face.darkened(0.4), recessed)
+		_gradient(canvas, bevel, maxf(cut - 2.0, 0.0), rim, shadow if recessed else face.darkened(bevel_shading), recessed)
 		surface = plate.grow(-4.0)
 		surface_cut = maxf(cut - 4.0, 0.0)
 	if recessed:
