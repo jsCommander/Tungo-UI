@@ -77,6 +77,9 @@ var publicErrorNumbers = map[string]int{
 	"macos_extension_approval": 419,
 	"macos_extension_reboot":   420,
 	"macos_extension_location": 421,
+	"macos_service_setup":      422,
+	"macos_service_install":    423,
+	"macos_service_cancelled":  424,
 
 	// 5xx: VPN core
 	"connection_timeout": 501,

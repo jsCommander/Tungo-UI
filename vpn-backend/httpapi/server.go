@@ -26,6 +26,9 @@ type Server struct {
 	cancel  context.CancelFunc
 	updates *updates.Service
 
+	tunnelService        TunnelServiceSetup
+	tunnelServiceInstall sync.Mutex
+
 	mu        sync.Mutex
 	http      *http.Server
 	publishMu sync.Mutex

@@ -36,6 +36,10 @@ func (s *Server) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("POST /connect", s.command("connect", true))
 	mux.HandleFunc("POST /disconnect", s.command("disconnect", false))
+	if s.tunnelService != nil {
+		mux.HandleFunc("GET /tunnel-service", s.tunnelServiceStatus)
+		mux.HandleFunc("POST /tunnel-service", s.installTunnelService)
+	}
 	mux.HandleFunc("POST /availability/check", func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("request_id")
 		if len(id) > 64 {

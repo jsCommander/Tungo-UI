@@ -19,6 +19,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 
 [node name="Panel" type="PanelContainer" parent="Center"]
+unique_name_in_owner = true
 script = ExtResource("sizing")
 caption = "УДАЛИТЬ ПРОФИЛЬ?"
 preferred_width = 480.0
@@ -51,12 +52,14 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Center/Panel/ScrollLane/Content/Column"]
+unique_name_in_owner = true
 layout_mode = 2
 text = "Удалить профиль из приложения?"
 autowrap_mode = 3
 theme_override_font_sizes/font_size = 22
 
 [node name="Note" type="Label" parent="Center/Panel/ScrollLane/Content/Column"]
+unique_name_in_owner = true
 layout_mode = 2
 text = "Исходный JSON-файл останется без изменений."
 autowrap_mode = 3

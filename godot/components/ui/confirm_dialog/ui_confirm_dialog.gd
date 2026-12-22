@@ -4,6 +4,9 @@ extends BaseDialog
 
 @onready var confirm: Button = %Confirm
 @onready var cancel: Button = %Cancel
+@onready var panel: DialogPanel = %Panel
+@onready var title: Label = %Title
+@onready var note: Label = %Note
 
 # --- Lifecycle ---
 
@@ -19,3 +22,13 @@ func _on_confirm() -> void:
 
 func _on_cancel() -> void:
 	close_dialog({})
+
+
+# --- Public ---
+
+func set_data(data: Dictionary) -> void:
+	panel.caption = data.get("caption", panel.caption)
+	title.text = data.get("title", title.text)
+	note.text = data.get("note", note.text)
+	cancel.text = data.get("cancel", cancel.text)
+	confirm.text = data.get("confirm", confirm.text)

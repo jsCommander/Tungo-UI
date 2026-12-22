@@ -28,12 +28,34 @@ import (
 
 type Runner struct{ Executable string }
 
-// Run creates a private Unix callback socket. Only a root peer receives the
-// configuration. Secrets never appear in argv, AppleScript, environment or files.
-func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) (runErr error) {
+func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
 	if err := networkAvailable(); err != nil {
 		return err
 	}
+	controller, err := d.networkExtensionController()
+	if err != nil {
+		return err
+	}
+	if controller == "" {
+		return d.runLaunchd(ctx, config, update)
+	}
+	return runNetworkExtension(ctx, controller, config, update)
+}
+
+func (d Runner) networkExtensionController() (string, error) {
+	controller := filepath.Join(filepath.Dir(d.Executable), "TunGoNetworkExtension")
+	if _, err := os.Stat(controller); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", nil
+		}
+		return "", models.NewError("installation", "could not find the macOS Network Extension controller")
+	}
+	return controller, nil
+}
+
+// The extension calls back over a private Unix socket. Only a root peer
+// receives the configuration, which never goes through the command line.
+func runNetworkExtension(ctx context.Context, controller string, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) (runErr error) {
 	directory, err := os.MkdirTemp("", "tungo-")
 	if err != nil {
 		return models.NewError("ipc", "could not create VPN socket directory")
@@ -48,27 +70,13 @@ func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(m
 	if err := os.Chmod(socket, 0600); err != nil {
 		return models.NewError("ipc", "could not restrict VPN socket permissions")
 	}
-	controller := filepath.Join(filepath.Dir(d.Executable), "TunGoNetworkExtension")
-	_, controllerErr := os.Stat(controller)
-	if controllerErr != nil && !errors.Is(controllerErr, os.ErrNotExist) {
-		return models.NewError("installation", "could not find the macOS Network Extension controller")
-	}
-	networkExtension := controllerErr == nil
 	uid := strconv.Itoa(os.Getuid())
-	var prompt *exec.Cmd
-	var control io.WriteCloser
-	if networkExtension {
-		prompt = exec.Command(controller, "--network-extension-control", socket, uid)
-		control, err = prompt.StdinPipe()
-		if err != nil {
-			return models.NewError("ipc", "could not create the Network Extension control pipe")
-		}
-		defer control.Close()
-	} else {
-		command := "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin " + shellQuote(d.Executable) + " --socket " + shellQuote(socket) + " --uid " + uid
-		script := "do shell script " + strconv.Quote(command) + " with administrator privileges"
-		prompt = exec.Command("/usr/bin/osascript", "-e", script)
+	prompt := exec.Command(controller, "--network-extension-control", socket, uid)
+	control, err := prompt.StdinPipe()
+	if err != nil {
+		return models.NewError("ipc", "could not create the Network Extension control pipe")
 	}
+	defer control.Close()
 	prompt.Stdout, prompt.Stderr = io.Discard, io.Discard
 	if err := prompt.Start(); err != nil {
 		return models.NewError("installation", "could not start the macOS VPN controller")
@@ -78,21 +86,19 @@ func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(m
 		_ = prompt.Wait()
 		close(promptDone)
 	}()
-	if networkExtension {
-		defer func() {
-			// Closing stdin also stops the system VPN if the backend crashes.
-			_ = control.Close()
-			select {
-			case <-promptDone:
-				if prompt.ProcessState.ExitCode() == 5 {
-					runErr = models.NewError("cleanup_timeout", "macOS did not confirm the VPN stopped")
-				}
-			case <-time.After(12 * time.Second):
-				_ = prompt.Process.Kill()
-				runErr = models.NewError("cleanup_timeout", "macOS VPN controller did not finish")
+	defer func() {
+		// Closing stdin also stops the system VPN if the backend crashes.
+		_ = control.Close()
+		select {
+		case <-promptDone:
+			if prompt.ProcessState.ExitCode() == 5 {
+				runErr = models.NewError("cleanup_timeout", "macOS did not confirm the VPN stopped")
 			}
-		}()
-	}
+		case <-time.After(12 * time.Second):
+			_ = prompt.Process.Kill()
+			runErr = models.NewError("cleanup_timeout", "macOS VPN controller did not finish")
+		}
+	}()
 	accepted := make(chan *net.UnixConn)
 	acceptDone := make(chan struct{})
 	defer close(acceptDone)
@@ -119,35 +125,28 @@ func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(m
 	select {
 	case conn = <-accepted:
 	case <-ctx.Done():
-		if !networkExtension {
-			_ = prompt.Process.Kill()
-			<-promptDone
-		}
 		return nil
 	case <-promptDone:
-		if networkExtension {
-			switch prompt.ProcessState.ExitCode() {
-			case 2:
-				return models.NewError("macos_extension_approval", "macOS requires Network Extension approval")
-			case 3:
-				return models.NewError("macos_extension_reboot", "macOS requires a restart to update the Network Extension")
-			case 4:
-				return models.NewError("macos_extension_location", "move TunGo to Applications to enable the Network Extension")
-			case 6:
-				return models.NewError("vpn_conflict", "a TunGo Network Extension connection is already active")
-			default:
-				return models.NewError("authorization", "could not activate the macOS Network Extension or VPN configuration")
-			}
+		switch prompt.ProcessState.ExitCode() {
+		case 2:
+			return models.NewError("macos_extension_approval", "macOS requires Network Extension approval")
+		case 3:
+			return models.NewError("macos_extension_reboot", "macOS requires a restart to update the Network Extension")
+		case 4:
+			return models.NewError("macos_extension_location", "move TunGo to Applications to enable the Network Extension")
+		case 6:
+			return models.NewError("vpn_conflict", "a TunGo Network Extension connection is already active")
+		default:
+			return models.NewError("authorization", "could not activate the macOS Network Extension or VPN configuration")
 		}
-		return models.NewError("authorization", "macOS elevation was denied or cancelled")
 	case <-time.After(3 * time.Minute):
-		if !networkExtension {
-			_ = prompt.Process.Kill()
-			<-promptDone
-		}
 		return models.NewError("authorization_timeout", "macOS authorization timed out")
 	}
 	defer conn.Close()
+	return runTunnelClient(ctx, conn, config, update)
+}
+
+func runTunnelClient(ctx context.Context, conn net.Conn, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -157,6 +156,8 @@ func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(m
 	}
 	conn.SetWriteDeadline(time.Time{})
 	events := make(chan vpnconnection.TunnelEvent, 1)
+	done := make(chan struct{})
+	defer close(done)
 	go func() {
 		scanner := bufio.NewScanner(conn)
 		scanner.Buffer(make([]byte, 4096), 65536)
@@ -167,7 +168,7 @@ func (d Runner) Run(ctx context.Context, config vpn.Configuration, update func(m
 			}
 			select {
 			case events <- event:
-			case <-acceptDone:
+			case <-done:
 				return
 			}
 			if event.Done {
@@ -212,6 +213,25 @@ func RunTunnelProcess(socket string, uid int) error {
 	return runTunnelProcess(ctx, socket, uid, vpn.Options{})
 }
 
+// RunLaunchdTunnel receives a connected Unix socket on stdin from launchd.
+func RunLaunchdTunnel(uid int) error {
+	if os.Geteuid() != 0 || uid <= 0 {
+		return errors.New("tunnel service requires root and an unprivileged owner")
+	}
+	conn, err := net.FileConn(os.Stdin)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	local, ok := conn.(*net.UnixConn)
+	if !ok {
+		return errors.New("tunnel service requires a Unix connection")
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	defer cancel()
+	return serveTunnelConnection(ctx, local, uid, vpn.Options{})
+}
+
 // RunNetworkExtensionTunnel uses the same connection protocol as the standalone
 // helper. The Network Extension supplies the packet adapter and owns the TUN.
 func RunNetworkExtensionTunnel(ctx context.Context, socket string, uid int, factory vpn.TunFactory) error {
@@ -230,6 +250,10 @@ func runTunnelProcess(parent context.Context, socket string, uid int, options vp
 		return err
 	}
 	defer conn.Close()
+	return serveTunnelConnection(parent, conn, uid, options)
+}
+
+func serveTunnelConnection(parent context.Context, conn *net.UnixConn, uid int, options vpn.Options) error {
 	peer, err := peerUID(conn)
 	if err != nil || peer != uint32(uid) {
 		return errors.New("invalid IPC owner")
@@ -250,14 +274,14 @@ func runTunnelProcess(parent context.Context, socket string, uid int, options vp
 	}
 	conn.SetReadDeadline(time.Time{})
 	// No network mutations before taking the global lock and checking existing VPNs.
-	lock, err := os.OpenFile("/var/run/tungo-gui.lock", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
+	lock, err := lockTunnel()
+	if errors.Is(err, unix.EWOULDBLOCK) {
+		return finish(models.NewError("helper_busy", "another TunGo instance owns the VPN"))
+	}
 	if err != nil {
 		return finish(models.NewError("lock", "could not acquire tunnel helper lock"))
 	}
 	defer lock.Close()
-	if unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
-		return finish(models.NewError("helper_busy", "another TunGo instance owns the VPN"))
-	}
 	if err := networkAvailable(); err != nil {
 		return finish(err.(*models.AppError))
 	}

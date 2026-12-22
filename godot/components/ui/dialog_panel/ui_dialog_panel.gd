@@ -39,6 +39,8 @@ func spare_content_height() -> float:
 # --- Private ---
 
 func _fit() -> void:
+	if not is_inside_tree():
+		return
 	var available: Vector2 = get_viewport_rect().size - VIEWPORT_INSETS
 	scroll_lane.apply_density(Constants.density_for_width(get_viewport_rect().size.x))
 	var margins: Vector2 = get_theme_stylebox("panel").get_minimum_size()

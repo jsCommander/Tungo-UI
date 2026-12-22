@@ -6,6 +6,42 @@ msgstr ""
 msgid "Язык интерфейса"
 msgstr "Interface language"
 
+msgid "СЛУЖБА VPN"
+msgstr "VPN SERVICE"
+
+msgid "Настроить службу VPN?"
+msgstr "Set up the VPN service?"
+
+msgid "Обновить службу VPN?"
+msgstr "Update the VPN service?"
+
+msgid "macOS запросит права администратора. После настройки обычные подключения не требуют пароля."
+msgstr "macOS will ask for administrator permission. Once set up, connecting won't require a password again."
+
+msgid "Не сейчас"
+msgstr "Not now"
+
+msgid "Продолжить"
+msgstr "Continue"
+
+msgid "Продолжить и подключить"
+msgstr "Continue and connect"
+
+msgid "Настройка службы VPN…"
+msgstr "Setting up the VPN service…"
+
+msgid "Служба VPN готова."
+msgstr "The VPN service is ready."
+
+msgid "Настройка службы VPN отменена."
+msgstr "VPN service setup was cancelled."
+
+msgid "Служба VPN macOS требует настройки. Нажмите «Подключить» и подтвердите запрос."
+msgstr "The macOS VPN service needs setup. Click Connect and approve the request."
+
+msgid "Не удалось настроить службу VPN. Попробуйте снова и подтвердите запрос macOS."
+msgstr "Couldn't set up the VPN service. Try again and approve the macOS request."
+
 msgid "Главная"
 msgstr "Home"
 

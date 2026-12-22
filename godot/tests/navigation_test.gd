@@ -25,6 +25,25 @@ func _run() -> void:
 			tests.check(not story.shell.dialog_manager.is_open and story.shell.home.power.text == "Добавить профиль" and story.connections == 0, "Cancel returns to the unchanged empty Home page")
 		)
 
+		if OS.has_feature("macos"):
+			await tests.it("allows deferring the macOS VPN service setup", func() -> void:
+				await story.open(Vector2i(850, 620), 1)
+				var answers: Array[bool] = []
+				SB.macos_service_setup_requested.emit(false, false, func(accepted: bool) -> void: answers.append(accepted))
+				await story.frames()
+				var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
+				var title: Label = dialog.get_node("%Title") as Label
+				var note: Label = dialog.get_node("%Note") as Label
+				var decline: Button = dialog.get_node("%Cancel") as Button
+				tests.check(title.text == "Настроить службу VPN?" and "macOS запросит права администратора" in note.text, "The setup prompt explains the system permission before asking")
+				tests.check(answers.is_empty(), "Showing the prompt does not authorize setup")
+				await story.capture("macos-vpn-service-consent")
+				await story.click(decline)
+				tests.check(answers.size() == 1 and not answers[0] and not story.shell.dialog_manager.is_open, "Not now declines setup and closes the prompt")
+				tests.check(story.connections == 0, "Deferring setup leaves the VPN disconnected")
+				SD.macos_service_offered = false
+			)
+
 		await tests.it("uses the available space above the phone navigation for a long profile list", func() -> void:
 			var previous_embedding: bool = get_window().gui_embed_subwindows
 			get_window().gui_embed_subwindows = true
