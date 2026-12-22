@@ -35,7 +35,6 @@ var _stopping: bool = false
 var _power_intent: Constants.PowerIntent = Constants.PowerIntent.NONE
 var _permission_request: int = 0
 var _permission_profile: String = ""
-var _macos_initial_setup_checked: bool = false
 var _macos_setup_in_flight: bool = false
 var _stop_after_sync: String = ""
 var _probe_inflight: bool = false
@@ -353,14 +352,14 @@ func _on_permission_result(request_id: int, granted: bool) -> void:
 
 func _on_macos_service_confirmed(accepted: bool, instance: String, profile_id: String) -> void:
 	if not accepted or instance != _instance or not _connected or _stopping \
-			or (not profile_id.is_empty() and _power_intent != Constants.PowerIntent.CONNECT):
-		_finish_macos_setup(profile_id)
+			or _power_intent != Constants.PowerIntent.CONNECT:
+		_finish_macos_setup()
 		return
 	SB.app_notice_requested.emit(tr("Настройка службы VPN…"), Constants.AlertKind.INFO)
 	var response: VpnApiClient.Response = await _api.install_tunnel_service()
-	var resume_connection: bool = not profile_id.is_empty() and _power_intent == Constants.PowerIntent.CONNECT
+	var resume_connection: bool = _power_intent == Constants.PowerIntent.CONNECT
 	if instance != _instance or not _connected or _stopping:
-		_finish_macos_setup(profile_id)
+		_finish_macos_setup()
 		return
 	if response.outcome == VpnApiClient.Outcome.OK:
 		SB.app_notice_requested.emit(tr("Служба VPN готова."), Constants.AlertKind.INFO)
@@ -368,7 +367,7 @@ func _on_macos_service_confirmed(accepted: bool, instance: String, profile_id: S
 			_macos_setup_in_flight = false
 			await _connect_profile(profile_id)
 			return
-	_finish_macos_setup(profile_id)
+	_finish_macos_setup()
 	if response.error_code == Constants.ErrorCode.MACOS_SERVICE_CANCELLED:
 		SB.app_notice_requested.emit(tr("Настройка службы VPN отменена."), Constants.AlertKind.INFO)
 	elif response.outcome != VpnApiClient.Outcome.OK:
@@ -436,38 +435,33 @@ func _uses_macos_service_setup() -> bool:
 
 
 func _prepare_macos_service(profile_id: String) -> void:
-	if _macos_setup_in_flight or not _connected or _stopping:
-		return
 	_macos_setup_in_flight = true
 	var instance: String = _instance
 	var response: VpnApiClient.Response = await _api.tunnel_service_status()
 	if instance != _instance or not _connected or _stopping \
-			or (not profile_id.is_empty() and _power_intent != Constants.PowerIntent.CONNECT):
-		_finish_macos_setup(profile_id)
+			or _power_intent != Constants.PowerIntent.CONNECT:
+		_finish_macos_setup()
 		return
 	if response.outcome != VpnApiClient.Outcome.OK:
-		_finish_macos_setup(profile_id)
-		if not profile_id.is_empty():
-			_complete_operation(response, true)
+		_finish_macos_setup()
+		_complete_operation(response, true)
 		return
 	var status: String = str(response.body.get("status", "")) if response.body is Dictionary else ""
 	match status:
 		"needs_setup", "needs_update":
 			SB.macos_service_setup_requested.emit(
-				status == "needs_update", not profile_id.is_empty(), _on_macos_service_confirmed.bind(instance, profile_id))
+				status == "needs_update", _on_macos_service_confirmed.bind(instance, profile_id))
 		"ready", "not_required":
 			_macos_setup_in_flight = false
-			if not profile_id.is_empty():
-				await _connect_profile(profile_id)
+			await _connect_profile(profile_id)
 		_:
-			_finish_macos_setup(profile_id)
-			if not profile_id.is_empty():
-				_report_operation(VpnPresentation.error_message(Constants.ErrorCode.MACOS_SERVICE_INSTALL), Constants.ErrorCode.MACOS_SERVICE_INSTALL, true)
+			_finish_macos_setup()
+			_report_operation(VpnPresentation.error_message(Constants.ErrorCode.MACOS_SERVICE_INSTALL), Constants.ErrorCode.MACOS_SERVICE_INSTALL, true)
 
 
-func _finish_macos_setup(profile_id: String) -> void:
+func _finish_macos_setup() -> void:
 	_macos_setup_in_flight = false
-	if not profile_id.is_empty() and _power_intent == Constants.PowerIntent.CONNECT:
+	if _power_intent == Constants.PowerIntent.CONNECT:
 		_set_power_intent(Constants.PowerIntent.NONE)
 
 
@@ -762,10 +756,6 @@ func _publish_view() -> void:
 			SD.select_profile(selected)
 	_view = next
 	SB.vpn_state_changed.emit(_view)
-	if not _macos_initial_setup_checked and not SD.macos_service_offered and _uses_macos_service_setup() \
-			and next.synchronized and not next.snapshot.is_active():
-		_macos_initial_setup_checked = true
-		_prepare_macos_service.call_deferred("")
 	if next.journal_error == null:
 		_events_failed = false
 	_flush_events()

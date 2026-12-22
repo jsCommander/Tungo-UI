@@ -20,7 +20,6 @@ var selected_profile_id: String = ""
 var ui_scale: float = 1.0
 var sfx_muted: bool = false
 var language: String = "ru"
-var macos_service_offered: bool = false
 var enabled: bool = false
 var _path: String = "user://preferences.cfg"
 
@@ -42,7 +41,6 @@ func _ready() -> void:
 			var saved_language: String = str(config.get_value("ui", "language", "ru"))
 			if saved_language in LANGUAGES:
 				language = saved_language
-			macos_service_offered = bool(config.get_value("ui", "macos_service_offered", false))
 		elif result != ERR_FILE_NOT_FOUND:
 			SB.operation_finished.emit("Не удалось прочитать настройки интерфейса. Используются стандартные.", Constants.ErrorCode.UI_SETTINGS_READ, false)
 	TranslationServer.set_locale(language)
@@ -102,12 +100,6 @@ func set_sfx_muted(muted: bool) -> void:
 	_save()
 
 
-func mark_macos_service_offered() -> void:
-	if not macos_service_offered:
-		macos_service_offered = true
-		_save(false)
-
-
 func application_settings(revision: int) -> ApplicationSettings:
 	var result: ApplicationSettings = ApplicationSettings.new()
 	result.revision = revision
@@ -142,8 +134,6 @@ func _save(notify: bool = true) -> void:
 	config.set_value("ui", "selected_profile_id", selected_profile_id)
 	config.set_value("ui", "scale", ui_scale)
 	config.set_value("ui", "language", language)
-	if macos_service_offered:
-		config.set_value("ui", "macos_service_offered", true)
 	config.set_value("audio", "sfx_muted", sfx_muted)
 	if config.save(_path) != OK:
 		SB.operation_finished.emit("Не удалось сохранить настройки интерфейса.", Constants.ErrorCode.UI_SETTINGS_WRITE, false)

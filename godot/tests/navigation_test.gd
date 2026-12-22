@@ -26,22 +26,26 @@ func _run() -> void:
 		)
 
 		if OS.has_feature("macos"):
-			await tests.it("allows deferring the macOS VPN service setup", func() -> void:
+			await tests.it("offers one action for macOS VPN service setup", func() -> void:
 				await story.open(Vector2i(850, 620), 1)
+				tests.check(not story.shell.dialog_manager.is_open, "Opening TunGo does not show the setup dialog")
 				var answers: Array[bool] = []
-				SB.macos_service_setup_requested.emit(false, false, func(accepted: bool) -> void: answers.append(accepted))
+				SB.macos_service_setup_requested.emit(false, func(accepted: bool) -> void: answers.append(accepted))
 				await story.frames()
 				var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
+				var panel: DialogPanel = dialog.get_node("%Panel") as DialogPanel
 				var title: Label = dialog.get_node("%Title") as Label
 				var note: Label = dialog.get_node("%Note") as Label
-				var decline: Button = dialog.get_node("%Cancel") as Button
-				tests.check(title.text == "Настроить службу VPN?" and "macOS запросит права администратора" in note.text, "The setup prompt explains the system permission before asking")
+				var cancel: Button = dialog.get_node("%Cancel") as Button
+				var confirm: Button = dialog.get_node("%Confirm") as Button
+				tests.check(panel.caption == "Настроить службу VPN" and not title.is_visible_in_tree(), "The setup title is in the dialog header only")
+				tests.check("Без службы VPN подключение невозможно" in note.text and "macOS запросит права администратора" in note.text, "The prompt explains why setup needs administrator permission")
+				tests.check(not cancel.is_visible_in_tree() and confirm.text == "Настроить" and confirm.theme_type_variation == &"KitSuccessAction", "Set up is the only visible action and uses the accent style")
+				tests.check(absf(confirm.get_global_rect().get_center().x - panel.get_global_rect().get_center().x) <= 1.0, "The single action is centered in the dialog")
 				tests.check(answers.is_empty(), "Showing the prompt does not authorize setup")
 				await story.capture("macos-vpn-service-consent")
-				await story.click(decline)
-				tests.check(answers.size() == 1 and not answers[0] and not story.shell.dialog_manager.is_open, "Not now declines setup and closes the prompt")
-				tests.check(story.connections == 0, "Deferring setup leaves the VPN disconnected")
-				SD.macos_service_offered = false
+				await story.click(confirm)
+				tests.check(answers == [true] and not story.shell.dialog_manager.is_open, "Clicking Set up authorizes setup and closes the prompt")
 			)
 
 		await tests.it("uses the available space above the phone navigation for a long profile list", func() -> void:

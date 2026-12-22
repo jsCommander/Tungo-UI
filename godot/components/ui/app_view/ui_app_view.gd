@@ -115,17 +115,17 @@ func _on_import_requested() -> void:
 	dialog_manager.open_dialog(IMPORT_DIALOG, {})
 
 
-func _on_macos_service_setup_requested(update: bool, connect_after: bool, answer: Callable) -> void:
+func _on_macos_service_setup_requested(update: bool, answer: Callable) -> void:
 	if dialog_manager.is_open:
 		answer.call(false)
 		return
-	SD.mark_macos_service_offered()
 	var result: Dictionary = await dialog_manager.open_dialog(CONFIRM_DIALOG, {
-		"caption": tr("СЛУЖБА VPN"),
-		"title": tr("Обновить службу VPN?") if update else tr("Настроить службу VPN?"),
-		"note": tr("macOS запросит права администратора. После настройки обычные подключения не требуют пароля."),
-		"cancel": tr("Не сейчас"),
-		"confirm": tr("Продолжить и подключить") if connect_after else tr("Продолжить"),
+		"caption": tr("Обновить службу VPN") if update else tr("Настроить службу VPN"),
+		"title": "",
+		"note": tr("Без службы VPN подключение невозможно. macOS запросит права администратора."),
+		"cancel": "",
+		"confirm": tr("Настроить"),
+		"confirm_style": &"KitSuccessAction",
 	})
 	answer.call(bool(result.get("confirmed", false)))
 

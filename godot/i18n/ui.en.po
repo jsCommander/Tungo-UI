@@ -6,26 +6,17 @@ msgstr ""
 msgid "Язык интерфейса"
 msgstr "Interface language"
 
-msgid "СЛУЖБА VPN"
-msgstr "VPN SERVICE"
+msgid "Настроить службу VPN"
+msgstr "Set up the VPN service"
 
-msgid "Настроить службу VPN?"
-msgstr "Set up the VPN service?"
+msgid "Обновить службу VPN"
+msgstr "Update the VPN service"
 
-msgid "Обновить службу VPN?"
-msgstr "Update the VPN service?"
+msgid "Без службы VPN подключение невозможно. macOS запросит права администратора."
+msgstr "You need the VPN service to connect. macOS will ask for administrator permission."
 
-msgid "macOS запросит права администратора. После настройки обычные подключения не требуют пароля."
-msgstr "macOS will ask for administrator permission. Once set up, connecting won't require a password again."
-
-msgid "Не сейчас"
-msgstr "Not now"
-
-msgid "Продолжить"
-msgstr "Continue"
-
-msgid "Продолжить и подключить"
-msgstr "Continue and connect"
+msgid "Настроить"
+msgstr "Set up"
 
 msgid "Настройка службы VPN…"
 msgstr "Setting up the VPN service…"
