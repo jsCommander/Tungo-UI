@@ -295,9 +295,7 @@ Android показывает системный запрос разрешени�
 
 ### Публикация на GitHub
 
-GitHub Actions [Desktop installers](../.github/workflows/desktop-installers.yml)
-собирает EXE и DMG с `--unsigned` на Windows и macOS, проверяет вложенные пакеты
-и сохраняет файлы как артефакты. Эти сборки могут блокироваться SmartScreen и Gatekeeper.
+Сборки с `--unsigned` могут блокироваться SmartScreen и Gatekeeper.
 
 [`publishing/github_releases/publish.py`](../publishing/github_releases/publish.py)
 запускается на Mac. Он собирает Linux `.run`, macOS Universal `.dmg`, Android APK,
