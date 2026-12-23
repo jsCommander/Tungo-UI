@@ -43,10 +43,16 @@ tar --no-same-owner -xzf package
 const MAC_INSTALL := """on run argv
 set sourceFile to quoted form of item 1 of argv
 set digest to quoted form of item 2 of argv
+set installCommand to "set -eu; d=$(/usr/bin/mktemp -d /private/tmp/tungo.XXXXXXXX); trap '/bin/rm -rf \\"$d\\"' EXIT; cd \\"$d\\"; /bin/cp " & sourceFile & " app.pkg; echo " & digest & "'  app.pkg' | /usr/bin/shasum -a 256 -c -; /usr/sbin/installer -pkg \\"$d/app.pkg\\" -target /"
 try
-do shell script "set -eu; d=$(/usr/bin/mktemp -d /private/tmp/tungo.XXXXXXXX); trap '/bin/rm -rf \\"$d\\"' EXIT; cd \\"$d\\"; /bin/cp " & sourceFile & " app.pkg; echo " & digest & "'  app.pkg' | /usr/bin/shasum -a 256 -c -; /usr/sbin/installer -pkg app.pkg -target /" with administrator privileges
-on error number -128
-return "cancelled"
+if item 3 of argv is "check" then
+do shell script installCommand & " -showChoicesXML"
+else
+do shell script installCommand with administrator privileges
+end if
+return "0"
+on error number failureNumber
+return failureNumber as text
 end try
 end run"""
 
@@ -313,8 +319,11 @@ func _install() -> int:
 		DirAccess.remove_absolute(path)
 		return 10
 	if _test:
+		var result: int = 126
+		if OS.get_name() == "macOS" and "--check-package" in OS.get_cmdline_user_args():
+			result = _run_macos_package(path, digest, "check")
 		DirAccess.remove_absolute(path)
-		return 126
+		return result
 	var blocker: int = _prerequisite_error()
 	if blocker != 0:
 		DirAccess.remove_absolute(path)
@@ -353,9 +362,7 @@ func _run_package(path: String, digest: String) -> int:
 			return _stream_linux(["/usr/bin/pkexec", "--disable-internal-agent", "/bin/sh", "-c", LINUX_INSTALL, "TunGo", path, digest])
 		"macOS":
 			_journal.record.call_deferred("Starting the macOS installer package.")
-			var code := OS.execute("/usr/bin/osascript", ["-e", MAC_INSTALL, path, digest], output)
-			_journal.record.call_deferred("macOS installer returned code %d." % code)
-			return 126 if str(output).contains("cancelled") else (0 if code == 0 else 1)
+			return _run_macos_package(path, digest, "install")
 		"Windows":
 			_journal.record.call_deferred("Starting Windows setup and VPN service registration.")
 			var ps := OS.get_environment("SystemRoot").path_join("System32/WindowsPowerShell/v1.0/powershell.exe")
@@ -364,6 +371,27 @@ func _run_package(path: String, digest: String) -> int:
 			_journal.record.call_deferred("Windows setup returned code %d." % exit_code)
 			return exit_code if exit_code in [0, 126] else 1
 	return 1
+
+func _run_macos_package(path: String, digest: String, mode: String) -> int:
+	# Pass the script and package path as separate arguments without shell expansion.
+	var process: Dictionary = OS.execute_with_pipe("/usr/bin/osascript", ["-e", MAC_INSTALL, path, digest, mode])
+	if process.is_empty():
+		_journal.record.call_deferred("Could not start the macOS installer launcher.")
+		return 1
+	var stdout: FileAccess = process.stdio
+	var response: String = stdout.get_line().strip_edges()
+	var pid: int = process.pid
+	while OS.is_process_running(pid):
+		OS.delay_msec(10)
+	var exit_code: int = OS.get_process_exit_code(pid)
+	if exit_code != 0 or not response.is_valid_int():
+		_journal.record.call_deferred("macOS installer launcher returned code %d without a valid result." % exit_code)
+		return 1
+	var result: int = response.to_int()
+	_journal.record.call_deferred("macOS installer returned code %d." % result)
+	if result == -128:
+		return 126
+	return 0 if result == 0 else 1
 
 func _stream_linux(args: PackedStringArray) -> int:
 	# Read both streams in order. The shell reports the exit code after the last line.

@@ -267,7 +267,9 @@ Android показывает системный запрос разрешени�
 ### Сборки по платформам
 
 - **macOS:** [`build_macos.py`](../packaging/macos/build_macos.py) создаёт
-  Universal DMG на Mac. По умолчанию нужны `--sign`, `--installer-sign` и `--notary-profile`.
+  Universal DMG на Mac. Перед упаковкой мастер проверяет встроенный `.pkg`
+  через системный `installer` в режиме просмотра, без прав администратора.
+  По умолчанию нужны `--sign`, `--installer-sign` и `--notary-profile`.
   `--unsigned` для launchd оставляет локальную подпись ad hoc без Developer ID и нотариализации.
   Для варианта с Network Extension на Mac укажите `--sign`, `--notary-profile`,
   `--network-extension-app-profile` и `--network-extension-tunnel-profile`.

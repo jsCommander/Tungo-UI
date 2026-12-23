@@ -176,6 +176,10 @@ def main(options: argparse.Namespace) -> None:
         export_installer(godot, "macOS", installer, setup, network_extension)
         run(["/usr/bin/codesign", "--force", "--deep", *signing_flags, str(setup)])
         run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(setup)])
+        with (setup / "Contents/Info.plist").open("rb") as stream:
+            setup_executable = setup / "Contents/MacOS" / plistlib.load(stream)["CFBundleExecutable"]
+        run([str(setup_executable), "--headless", "--", "--test-profile", "--check-package"],
+            check_engine_logs=True)
         create_dmg(setup, image, work / "setup-image")
         if not options.unsigned:
             run(["xcrun", "notarytool", "submit", str(image), "--keychain-profile", notary_profile, "--wait"])
