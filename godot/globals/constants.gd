@@ -61,7 +61,7 @@ enum Sfx { MASCOT = 0, BUTTON = 1, POWER_BUTTON = 2, SWITCH_ON = 3, SWITCH_OFF =
 
 # --- Constants ---
 
-const VERSION: String = "0.3.45"
+const VERSION: String = "0.3.46"
 const UI_SCALES: Array[float] = [1.0, 1.25, 1.5]
 const PHONE_WIDTH: float = 600.0
 const MASCOT_MAX_HEIGHT: float = 260.0

@@ -1,0 +1,80 @@
+name: Desktop installers
+on:
+  workflow_dispatch:
+  push:
+    branches: [jscommander/feature/godot-installer]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+      GODOT_VERSION: '4.7.2-stable'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Godot and export templates
+        shell: bash
+        run: |
+          set -eu
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION/Godot_v${GODOT_VERSION}"
+          mkdir -p temp/tools
+          touch temp/.gdignore
+          cd temp/tools
+          download() {
+            curl --fail --location --retry 3 --silent --show-error "$1" -o "$2"
+            python -c "import hashlib,sys; assert hashlib.file_digest(open(sys.argv[1],'rb'),'sha256').hexdigest()==sys.argv[2]" "$2" "$3"
+          }
+          download "${base}_export_templates.tpz" templates.zip f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            download "${base}_win64.exe.zip" editor.zip 731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953
+            download https://www.wintun.net/builds/wintun-0.14.1.zip wintun.zip 07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
+            unzip -q wintun.zip
+            dest="$(cygpath -u "$APPDATA")/Godot/export_templates/4.7.2.stable"
+            unzip -qj templates.zip 'templates/windows_release_x86_64*.exe' -d "$dest"
+          else
+            download "${base}_macos.universal.zip" editor.zip c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e
+            dest="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
+            unzip -qj templates.zip templates/macos.zip -d "$dest"
+          fi
+          unzip -q editor.zip
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $editor = (Resolve-Path temp/tools/*_console.exe).Path
+          python packaging/windows/build_windows.py --godot $editor --iscc $iscc --unsigned --wintun temp/tools/wintun/bin/amd64/wintun.dll --wintun-license temp/tools/wintun/LICENSE.txt --output releases/windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path releases/windows/*.exe).Path
+          $process = Start-Process $exe -ArgumentList '--headless -- --test-profile --check-package' -Wait -PassThru
+          exit $process.ExitCode
+      - name: Build macOS installer
+        if: runner.os == 'macOS'
+        run: |
+          python packaging/macos/build_macos.py --godot "$PWD/temp/tools/Godot.app/Contents/MacOS/Godot" --unsigned --output releases/macos
+          app=(godot/temp/macos-build-*/"TunGo Setup.app")
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app[0]}/Contents/Info.plist")
+          "${app[0]}/Contents/MacOS/$exe" --headless -- --test-profile --check-package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            releases/windows/*.exe
+            releases/macos/*.dmg

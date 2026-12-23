@@ -119,7 +119,7 @@ func _linux_requirements() -> int:
 		return 5
 	return 0
 
-func _tungo_running() -> bool:
+func _tungo_running(linux_ui_only: bool = false) -> bool:
 	var output: Array = []
 	match OS.get_name():
 		"Linux":
@@ -131,6 +131,8 @@ func _tungo_running() -> bool:
 				if comm == null:
 					continue
 				var process_name: String = comm.get_line()
+				if linux_ui_only and process_name not in ["TunGo", "TunGo.tmpUpdate"]:
+					continue
 				if process_name not in ["TunGo", "TunGo.tmpUpdate", "tungo-backend", "tungo-tunnel", "tungo-worker"] \
 						and not process_name.match("tungo-backend.t*") and not process_name.match("tungo-tunnel.t*") \
 						and not process_name.match("tungo-worker.t*"):
@@ -189,6 +191,12 @@ func _show_vpn_state(state: String) -> void:
 			_heading.text = _text("VPN отключается", "VPN is disconnecting")
 			_message.text = _text("Дождитесь отключения и повторите проверку.", "Wait for the VPN to disconnect, then check again.")
 		_:
+			if OS.get_name() == "Linux" and not _tungo_running(true):
+				_heading.text = _text("TunGo работает в фоне", "TunGo is still running")
+				_message.text = _text("Откройте TunGo снова. Если VPN включён, отключите его. Затем выберите «Выход» в меню TunGo в системном трее.", "Reopen TunGo. If the VPN is on, disconnect it. Then choose Quit from the TunGo system tray menu.")
+				if state in ["error", "disconnected"]:
+					_message.text = _text("Откройте TunGo снова и выберите «Выход» в меню TunGo в системном трее.", "Reopen TunGo and choose Quit from its system tray menu.")
+				return
 			_heading.text = _text("Закройте TunGo", "Quit TunGo")
 			_message.text = _text("В системном трее откройте меню TunGo и выберите «Выход».", "Open the TunGo menu in the system tray and choose Quit.")
 			if OS.get_name() == "macOS":
@@ -344,7 +352,7 @@ func _run_package(path: String, digest: String) -> int:
 		"Linux":
 			return _stream_linux(["/usr/bin/pkexec", "--disable-internal-agent", "/bin/sh", "-c", LINUX_INSTALL, "TunGo", path, digest])
 		"macOS":
-			_journal.record.call_deferred("Starting the signed macOS installer package.")
+			_journal.record.call_deferred("Starting the macOS installer package.")
 			var code := OS.execute("/usr/bin/osascript", ["-e", MAC_INSTALL, path, digest], output)
 			_journal.record.call_deferred("macOS installer returned code %d." % code)
 			return 126 if str(output).contains("cancelled") else (0 if code == 0 else 1)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the signed universal macOS Godot installer and corresponding sources."""
+"""Build the universal macOS Godot installer and corresponding sources."""
 
 from __future__ import annotations
 
@@ -63,7 +63,9 @@ def main(options: argparse.Namespace) -> None:
     network_extension = app_profile is not None or tunnel_profile is not None
     if network_extension and not (app_profile and tunnel_profile):
         raise RuntimeError("Network Extension builds require both provisioning profiles")
-    if not installer_sign or not options.sign or options.sign == "-" or not notary_profile:
+    if options.unsigned and (installer_sign or options.sign or notary_profile or network_extension):
+        raise RuntimeError("--unsigned is only available for launchd without signing options")
+    if not options.unsigned and (not installer_sign or not options.sign or options.sign == "-" or not notary_profile):
         raise RuntimeError("Developer ID Application and Installer identities and a notary profile are required")
     go = require_tool(options.go, "Go")
     godot = require_tool(options.godot, "Godot")
@@ -118,7 +120,8 @@ def main(options: argparse.Namespace) -> None:
     with plist_path.open("wb") as stream:
         plistlib.dump(plist, stream)
     executable = app / "Contents/MacOS" / plist["CFBundleExecutable"]
-    signing_flags = ["--options", "runtime", "--timestamp", "--sign", options.sign]
+    # Apple Silicon requires ad hoc code signatures even without Developer ID.
+    signing_flags = ["--sign", "-"] if options.unsigned else ["--options", "runtime", "--timestamp", "--sign", options.sign]
     for binary in [backend_helper, *app.rglob("*.dylib"), executable if network_extension else helper]:
         run(["/usr/bin/codesign", "--force", *signing_flags, str(binary)])
     if network_extension:
@@ -162,19 +165,22 @@ def main(options: argparse.Namespace) -> None:
         run(["pkgbuild", *script_args, "--root", str(app_root), "--component-plist", str(components),
              "--identifier", plist["CFBundleIdentifier"] + ".installer", "--version", version,
              "--install-location", "/Applications", str(component)])
-        run(["productbuild", "--package", str(component), "--sign", installer_sign, str(installer)])
-        run(["xcrun", "notarytool", "submit", str(installer), "--keychain-profile", notary_profile, "--wait"])
-        run(["xcrun", "stapler", "staple", str(installer)])
-        run(["xcrun", "stapler", "validate", str(installer)])
+        if options.unsigned:
+            component.rename(installer)
+        else:
+            run(["productbuild", "--package", str(component), "--sign", installer_sign, str(installer)])
+            run(["xcrun", "notarytool", "submit", str(installer), "--keychain-profile", notary_profile, "--wait"])
+            run(["xcrun", "stapler", "staple", str(installer)])
+            run(["xcrun", "stapler", "validate", str(installer)])
         setup = work / "TunGo Setup.app"
         export_installer(godot, "macOS", installer, setup, network_extension)
-        run(["/usr/bin/codesign", "--force", "--deep", "--options", "runtime", "--timestamp",
-             "--sign", options.sign, str(setup)])
+        run(["/usr/bin/codesign", "--force", "--deep", *signing_flags, str(setup)])
         run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(setup)])
         create_dmg(setup, image, work / "setup-image")
-        run(["xcrun", "notarytool", "submit", str(image), "--keychain-profile", notary_profile, "--wait"])
-        run(["xcrun", "stapler", "staple", str(image)])
-        run(["xcrun", "stapler", "validate", str(image)])
+        if not options.unsigned:
+            run(["xcrun", "notarytool", "submit", str(image), "--keychain-profile", notary_profile, "--wait"])
+            run(["xcrun", "stapler", "staple", str(image)])
+            run(["xcrun", "stapler", "validate", str(image)])
     build_setup()
     source_path = output / f"TunGo-{version}-source.tar.gz"
     core = modules.get("tungo")
@@ -214,9 +220,10 @@ if __name__ == "__main__":
     parser.add_argument("--godot", default=shutil.which("godot") or "godot")
     parser.add_argument("--go", default=shutil.which("go") or "go")
     parser.add_argument("--output", help="Fresh directory for app, package, sources and checksums")
-    parser.add_argument("--sign", required=True, help="Developer ID Application identity")
-    parser.add_argument("--installer-sign", required=True, help="Developer ID Installer identity for the embedded package")
-    parser.add_argument("--notary-profile", required=True, help="notarytool keychain profile")
+    parser.add_argument("--unsigned", action="store_true", help="Ad hoc launchd build without Developer ID or notarization")
+    parser.add_argument("--sign", help="Developer ID Application identity")
+    parser.add_argument("--installer-sign", help="Developer ID Installer identity for the embedded package")
+    parser.add_argument("--notary-profile", help="notarytool keychain profile")
     parser.add_argument("--network-extension-app-profile", type=Path, help="Developer ID provisioning profile for TunGo")
     parser.add_argument("--network-extension-tunnel-profile", type=Path, help="Developer ID provisioning profile for TunGo's packet tunnel")
     parser.add_argument("--lipo", help="Universal Mach-O packager")

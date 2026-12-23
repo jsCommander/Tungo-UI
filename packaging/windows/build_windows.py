@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Windows x86-64 signed Godot installer."""
+"""Build the Windows x86-64 Godot installer."""
 
 import argparse
 import hashlib
@@ -23,6 +23,7 @@ def main() -> None:
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--iscc", default="ISCC.exe")
     parser.add_argument("--signtool", default="signtool.exe")
+    parser.add_argument("--unsigned", action="store_true", help="Build without Authenticode")
     parser.add_argument("--publisher-thumbprint", help="Authenticode signing certificate in the Windows certificate store")
     parser.add_argument("--timestamp-url", help="RFC 3161 timestamp service for the code signing certificate")
     parser.add_argument("--wintun", required=True, type=Path, help="Path to the x86-64 Wintun DLL")
@@ -31,7 +32,9 @@ def main() -> None:
     args = parser.parse_args()
     if os.name != "nt":
         raise RuntimeError("Run the Windows installer build on Windows")
-    if not (args.publisher_thumbprint and args.timestamp_url):
+    if args.unsigned and (args.publisher_thumbprint or args.timestamp_url):
+        parser.error("--unsigned cannot be combined with signing options")
+    if not args.unsigned and not (args.publisher_thumbprint and args.timestamp_url):
         raise RuntimeError("The signed installer requires a signing certificate and timestamp URL")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -52,22 +55,25 @@ def main() -> None:
     shutil.copy2(ROOT / "LICENSE", staging)
     (staging / "THIRD-PARTY-NOTICES.txt").write_text(collect(args.go), encoding="utf-8")
     iscc = require_tool(args.iscc, "Inno Setup compiler")
-    signtool = require_tool(args.signtool, "Windows SDK SignTool")
-    signing = ["sign", "/sha1", args.publisher_thumbprint, "/fd", "SHA256",
-               "/tr", args.timestamp_url, "/td", "SHA256"]
+    def sign(binary: Path) -> None:
+        if args.unsigned:
+            return
+        signtool = require_tool(args.signtool, "Windows SDK SignTool")
+        subprocess.run([signtool, "sign", "/sha1", args.publisher_thumbprint, "/fd", "SHA256",
+                        "/tr", args.timestamp_url, "/td", "SHA256", str(binary)], check=True)
+        subprocess.run([signtool, "verify", "/pa", str(binary)], check=True)
+
     for binary in staging.glob("*.exe"):
-        subprocess.run([signtool, *signing, str(binary)], check=True)
+        sign(binary)
     inner = staging.parent / ("setup-" + uuid4().hex)
     inner.mkdir()
     subprocess.run([iscc, f"/DAppVersion={version}", f"/DBundleDir={staging}", f"/O{inner}",
                     str(Path(__file__).with_name("TunGo.iss"))], check=True)
     installer = output / f"TunGo-Setup-{version}-windows-x86_64.exe"
     payload = inner / installer.name
-    subprocess.run([signtool, *signing, str(payload)], check=True)
-    subprocess.run([signtool, "verify", "/pa", str(payload)], check=True)
+    sign(payload)
     export_installer(godot, "Windows", payload, installer)
-    subprocess.run([signtool, *signing, str(installer)], check=True)
-    subprocess.run([signtool, "verify", "/pa", str(installer)], check=True)
+    sign(installer)
     digest = hashlib.sha256(installer.read_bytes()).hexdigest()
     (output / "SHA256SUMS").write_text(f"{digest}  {installer.name}\n")
     print(installer)

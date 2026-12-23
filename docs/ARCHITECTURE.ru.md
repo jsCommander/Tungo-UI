@@ -243,6 +243,8 @@ Android показывает системный запрос разрешени�
 `GET /state`. При активном подключении он просит пользователя отключить VPN,
 при отключении — дождаться завершения, после отключения — выйти из TunGo.
 Если состояние неизвестно, мастер напоминает отключить VPN, если он включён.
+Если в Linux остался фоновый процесс без окна TunGo, мастер предлагает снова
+открыть приложение и выйти через меню трея.
 «Проверить снова» возвращает к выбору установки только после выхода. Мастер
 сам не отключает VPN и не закрывает приложение. Фоновая служба Windows может оставаться запущенной.
 Мастер проверяет SHA-256 комплекта и запрашивает повышение прав только для
@@ -265,7 +267,8 @@ Android показывает системный запрос разрешени�
 ### Сборки по платформам
 
 - **macOS:** [`build_macos.py`](../packaging/macos/build_macos.py) создаёт
-  Universal DMG на Mac. Обязательны `--sign`, `--installer-sign` и `--notary-profile`.
+  Universal DMG на Mac. По умолчанию нужны `--sign`, `--installer-sign` и `--notary-profile`.
+  `--unsigned` для launchd оставляет локальную подпись ad hoc без Developer ID и нотариализации.
   Для варианта с Network Extension на Mac укажите `--sign`, `--notary-profile`,
   `--network-extension-app-profile` и `--network-extension-tunnel-profile`.
   Профили Developer ID нужны для `io.github.jscommander.tungo` и
@@ -285,11 +288,16 @@ Android показывает системный запрос разрешени�
   Go-бинарники. [`build_windows.py`](../packaging/windows/build_windows.py)
   на Windows собирает подписанный мастер Godot с подписанным пакетом Inno Setup
   для `Program Files`. Нужны `ISCC.exe`, `signtool.exe`, сертификат Authenticode
-  и служба меток времени.
+  и служба меток времени. `--unsigned` позволяет собрать мастер без Authenticode
+  и `signtool.exe`. Сам драйвер Wintun берётся из официального комплекта.
 
 У каждого сборщика есть `--help`.
 
 ### Публикация на GitHub
+
+GitHub Actions [Desktop installers](../.github/workflows/desktop-installers.yml)
+собирает EXE и DMG с `--unsigned` на Windows и macOS, проверяет вложенные пакеты
+и сохраняет файлы как артефакты. Эти сборки могут блокироваться SmartScreen и Gatekeeper.
 
 [`publishing/github_releases/publish.py`](../publishing/github_releases/publish.py)
 запускается на Mac. Он собирает Linux `.run`, macOS Universal `.dmg`, Android APK,
