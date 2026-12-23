@@ -1,5 +1,9 @@
 class_name VpnPlatformHost extends RefCounted
 
+# --- Constants ---
+
+const BackendConnection = preload("res://components/vpn/backend_connection.gd")
+
 # --- Signals ---
 
 signal permission_result(request_id: int, granted: bool)
@@ -28,26 +32,13 @@ func configure(executable: String, fixture: String, test_routing: bool = false) 
 			_android.connect("logs_exported", _on_logs_exported)
 			_android.call("start_backend")
 		return
-	_runtime = fixture.path_join("runtime") if not fixture.is_empty() else OS.get_cache_dir().path_join("TunGo/control")
+	_runtime = fixture.path_join("runtime") if not fixture.is_empty() else BackendConnection.runtime_dir()
 
 
 func connection() -> Dictionary:
-	var content: String = ""
 	if _android != null:
-		content = String(_android.call("get_connection"))
-	elif not _runtime.is_empty():
-		var file: FileAccess = FileAccess.open(_runtime.path_join("tungo-instance-lock.json"), FileAccess.READ)
-		if file != null:
-			content = file.get_as_text()
-	if content.is_empty():
-		return {}
-	var data: Variant = JSON.parse_string(content)
-	if data is Dictionary and data.get("endpoint") is String and data.get("token") is String:
-		var endpoint: String = data["endpoint"]
-		var port: String = endpoint.trim_prefix("http://127.0.0.1:")
-		if endpoint.begins_with("http://127.0.0.1:") and port.is_valid_int() and str(port.to_int()) == port and port.to_int() > 0 and port.to_int() <= 65535 and String(data["token"]).length() == 64:
-			return data
-	return {}
+		return BackendConnection.parse(String(_android.call("get_connection")))
+	return BackendConnection.read_runtime(_runtime) if not _runtime.is_empty() else {}
 
 
 func ensure_started() -> bool:
@@ -58,10 +49,7 @@ func ensure_started() -> bool:
 		return true
 	if _executable.is_empty() or not FileAccess.file_exists(_executable):
 		return false
-	var tunnel: String = _executable.get_base_dir().path_join("tungo-tunnel.exe" if OS.has_feature("windows") else "tungo-tunnel")
-	if OS.has_feature("linux") and not OS.has_feature("android") and FileAccess.file_exists("/usr/local/lib/tungo/tungo-tunnel"):
-		tunnel = "/usr/local/lib/tungo/tungo-tunnel"
-	var arguments: PackedStringArray = ["--runtime", _runtime, "--tunnel", tunnel]
+	var arguments: PackedStringArray = ["--runtime", _runtime]
 	if not _fixture.is_empty():
 		arguments.append_array(["--test-profile", "--data", _fixture.path_join("data")])
 		if _test_routing:

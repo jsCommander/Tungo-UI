@@ -74,6 +74,19 @@ func TestGitHubReleaseDownload(t *testing.T) {
 	}
 }
 
+func TestDesktopUpdatesSelectGodotInstaller(t *testing.T) {
+	for target, suffix := range map[string]string{
+		"linux/amd64":   "linux-x86_64.run",
+		"darwin/amd64":  "macos-universal.dmg",
+		"darwin/arm64":  "macos-universal.dmg",
+		"windows/amd64": "windows-x86_64.exe",
+	} {
+		if got := packageName(target, "1.2.3"); got != "TunGo-Setup-1.2.3-"+suffix {
+			t.Errorf("%s: wrong installer %q", target, got)
+		}
+	}
+}
+
 func TestModifiedCachedInstallerIsNotOffered(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "installer")
 	if err := os.WriteFile(path, []byte("modified"), 0600); err != nil {

@@ -14,9 +14,14 @@ import (
 
 func main() {
 	journal.SilenceCoreLogs()
+	if len(os.Args) == 2 && os.Args[1] == "--check-service" {
+		if macos.CheckService() != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	flags := flag.NewFlagSet("tungo-tunnel", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	socket := flags.String("socket", "", "")
 	activated := flags.Bool("launchd-socket", false, "")
 	install := flags.Bool("install-launchd-service", false, "")
 	uid := flags.Int("uid", 0, "")
@@ -25,15 +30,13 @@ func main() {
 	}
 	var err error
 	switch {
-	case *install && !*activated && *socket == "":
+	case *install && !*activated:
 		err = macos.InstallLaunchdService(*uid)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
-	case *activated && !*install && *socket == "":
+	case *activated && !*install:
 		err = macos.RunLaunchdTunnel(*uid)
-	case *socket != "" && !*install && !*activated:
-		err = macos.RunTunnelProcess(*socket, *uid)
 	default:
 		os.Exit(1)
 	}

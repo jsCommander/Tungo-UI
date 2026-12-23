@@ -4,7 +4,6 @@ class_name AppView extends CanvasLayer
 
 const APP_THEME: Theme = preload("res://components/ui/ui_kit/marantz_light.tres")
 const IMPORT_DIALOG: PackedScene = preload("res://components/ui/import_dialog/ui_import_dialog.tscn")
-const CONFIRM_DIALOG: PackedScene = preload("res://components/ui/confirm_dialog/ui_confirm_dialog.tscn")
 const PAGE_SCENES: Dictionary[Constants.Page, String] = {
 	Constants.Page.HOME: "res://components/ui/pages/ui_home_page.tscn",
 	Constants.Page.PROFILES: "res://components/ui/pages/ui_profiles_page.tscn",
@@ -82,7 +81,6 @@ func _ready() -> void:
 	SD.sfx_mute_changed.connect(audio.set_sfx_muted)
 	audio.set_sfx_muted(SD.sfx_muted)
 	SB.vpn_state_changed.connect(present)
-	SB.macos_service_setup_requested.connect(_on_macos_service_setup_requested)
 	SD.appearance_changed.connect(apply_appearance)
 	SD.language_changed.connect(_present_navigation)
 	apply_appearance()
@@ -113,21 +111,6 @@ func _on_import_requested() -> void:
 		return
 	SB.journal_ui_event.emit("profile_import_opened", "PROFILES", "Profile import opened")
 	dialog_manager.open_dialog(IMPORT_DIALOG, {})
-
-
-func _on_macos_service_setup_requested(update: bool, answer: Callable) -> void:
-	if dialog_manager.is_open:
-		answer.call(false)
-		return
-	var result: Dictionary = await dialog_manager.open_dialog(CONFIRM_DIALOG, {
-		"caption": tr("Обновить службу VPN") if update else tr("Настроить службу VPN"),
-		"title": "",
-		"note": tr("Без службы VPN подключение невозможно. macOS запросит права администратора."),
-		"cancel": "",
-		"confirm": tr("Настроить"),
-		"confirm_style": &"KitSuccessAction",
-	})
-	answer.call(bool(result.get("confirmed", false)))
 
 
 func _on_viewport_resized() -> void:

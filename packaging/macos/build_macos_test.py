@@ -17,7 +17,7 @@ class MacOSBuildContractTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="tungo macos dmg ")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.app = self.root / "TunGo.app"
+        self.app = self.root / "TunGo Setup.app"
         self.macos = self.app / "Contents/MacOS"
         self.macos.mkdir(parents=True)
         (self.app / "Contents/Info.plist").write_bytes(plistlib.dumps({
@@ -42,16 +42,17 @@ class MacOSBuildContractTest(unittest.TestCase):
         return result.stdout
 
     @unittest.skipUnless(sys.platform == "darwin", "Requires macOS disk image tooling")
-    def test_disk_image_preserves_the_bundle_and_applications_shortcut(self) -> None:
+    def test_disk_image_contains_only_the_setup_bundle(self) -> None:
         create_dmg(self.app, self.output, self.staging)
         mount = self.root / "mounted"
         mount.mkdir()
         self.run_tool("/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint",
                       str(mount), str(self.output))
         try:
-            installed = mount / "TunGo.app"
+            installed = mount / self.app.name
             self.assertTrue(installed.is_dir())
-            self.assertEqual(os.readlink(mount / "Applications"), "/Applications")
+            self.assertFalse((mount / "Applications").is_symlink())
+            self.assertEqual(list(mount.glob("*.app")), [installed])
             for name in ("TunGo", "tungo-backend", "tungo-tunnel"):
                 executable = installed / "Contents/MacOS" / name
                 self.assertEqual(executable.read_bytes(), (self.macos / name).read_bytes())

@@ -22,7 +22,6 @@ import (
 type options struct {
 	runtimeRoot string
 	data        string
-	tunnel      string
 	test        bool
 	testRouting bool
 }
@@ -32,7 +31,6 @@ func parseOptions(arguments []string) (options, error) {
 	flags := flag.NewFlagSet("tungo-backend", flag.ContinueOnError)
 	flags.StringVar(&o.runtimeRoot, "runtime", "", "")
 	flags.StringVar(&o.data, "data", "", "")
-	flags.StringVar(&o.tunnel, "tunnel", "", "")
 	flags.BoolVar(&o.test, "test-profile", false, "")
 	flags.BoolVar(&o.testRouting, "test-app-routing", false, "")
 	err := flags.Parse(arguments)
@@ -98,9 +96,6 @@ func serve(o options, session vpnconnection.TunnelRunner) error {
 	}
 	defer s.Close()
 	s.ConfigureUpdates(o.runtimeRoot, !o.test)
-	if setup, ok := session.(httpapi.TunnelServiceSetup); ok && !o.test {
-		s.ConfigureTunnelService(setup)
-	}
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err

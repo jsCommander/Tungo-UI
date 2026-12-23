@@ -1,8 +1,6 @@
 package main
 
 import (
-	"flag"
-	"io"
 	"os"
 
 	"tungo-app/platforms/windows"
@@ -11,11 +9,18 @@ import (
 
 func main() {
 	journal.SilenceCoreLogs()
-	flags := flag.NewFlagSet("tungo-tunnel", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	socket := flags.String("socket", "", "")
-	uid := flags.Int("uid", 0, "")
-	if flags.Parse(os.Args[1:]) != nil || flags.NArg() != 0 || windows.RunTunnelProcess(*socket, *uid) != nil {
-		os.Exit(1)
+	if len(os.Args) >= 2 {
+		switch os.Args[1] {
+		case "--install-service", "--service", "--stop-service", "--remove-service", "--check-service":
+			owner := ""
+			if len(os.Args) == 3 {
+				owner = os.Args[2]
+			}
+			if windows.ServiceCommand(os.Args[1], owner) != nil {
+				os.Exit(1)
+			}
+			return
+		}
 	}
+	os.Exit(1)
 }

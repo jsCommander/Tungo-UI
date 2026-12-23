@@ -12,7 +12,7 @@ import (
 func main() {
 	o, err := parseOptions(os.Args[1:])
 	if err == nil {
-		err = serve(o, linux.Runner{Executable: o.tunnel})
+		err = serve(o, linux.Runner{})
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "TunGo backend:", err)

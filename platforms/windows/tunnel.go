@@ -4,15 +4,12 @@ package windows
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"time"
 
-	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/services/journal"
@@ -21,7 +18,7 @@ import (
 	clientconfig "tungo/vpn"
 )
 
-type Runner struct{ Executable string }
+type Runner struct{}
 
 func pipeToken(c net.Conn, client bool) (windows.Token, error) {
 	h, ok := c.(interface{ Fd() uintptr })
@@ -48,61 +45,21 @@ func pipeToken(c net.Conn, client bool) (windows.Token, error) {
 	return token, err
 }
 func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
-	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	c, err := dialService(ctx)
 	if err != nil {
-		return err
-	}
-	var nonce [16]byte
-	if _, err = rand.Read(nonce[:]); err != nil {
-		return err
-	}
-	endpoint := `\\.\pipe\tungo-tunnel-` + hex.EncodeToString(nonce[:])
-	l, err := winio.ListenPipe(endpoint, &winio.PipeConfig{SecurityDescriptor: "D:P(A;;GA;;;" + u.User.Sid.String() + ")", InputBufferSize: 65536, OutputBufferSize: 65536})
-	if err != nil {
-		return err
-	}
-	defer l.Close()
-	verb, _ := windows.UTF16PtrFromString("runas")
-	file, _ := windows.UTF16PtrFromString(d.Executable)
-	args, _ := windows.UTF16PtrFromString("--socket " + windows.EscapeArg(endpoint))
-	if windows.ShellExecute(0, verb, file, args, nil, windows.SW_HIDE) != nil {
-		return models.NewError("authorization", "Windows elevation was not granted")
-	}
-	accepted := make(chan net.Conn)
-	acceptDone := make(chan struct{})
-	defer close(acceptDone)
-	go func() {
-		for {
-			c, e := l.Accept()
-			if e != nil {
-				return
-			}
-			t, e := pipeToken(c, true)
-			if e == nil {
-				owner, e := t.GetTokenUser()
-				valid := e == nil && t.IsElevated() && owner.User.Sid.Equals(u.User.Sid)
-				t.Close()
-				if valid {
-					select {
-					case accepted <- c:
-					case <-acceptDone:
-						c.Close()
-					}
-					return
-				}
-			}
-			c.Close()
+		if ctx.Err() != nil {
+			return nil
 		}
-	}()
-	var c net.Conn
-	select {
-	case c = <-accepted:
-	case <-ctx.Done():
-		return nil
-	case <-time.After(3 * time.Minute):
-		return models.NewError("authorization_timeout", "elevated tunnel helper startup timed out")
+		return models.NewError("installation", "installed Windows VPN service unavailable")
 	}
+	return runConnection(ctx, c, config, update)
+}
+
+func runConnection(ctx context.Context, c net.Conn, config clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
 	defer c.Close()
+	if vpnconnection.BeginSession(c) != nil {
+		return models.NewError("installation", "incompatible Windows VPN service")
+	}
 	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	if json.NewEncoder(c).Encode(config) != nil {
 		return models.NewError("ipc", "could not send configuration to tunnel helper")
@@ -139,48 +96,25 @@ func (d Runner) Run(ctx context.Context, config clientconfig.Configuration, upda
 		}
 	}
 }
-func RunTunnelProcess(endpoint string, _ int) error {
-	if !windows.GetCurrentProcessToken().IsElevated() {
-		return errors.New("tunnel process is not elevated")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	c, err := winio.DialPipeContext(ctx, endpoint)
-	cancel()
-	if err != nil {
+func serveConnection(c net.Conn) error {
+	decoder := json.NewDecoder(io.LimitReader(c, profiles.MaxImportBytes+4096))
+	_ = c.SetDeadline(time.Now().Add(8 * time.Second))
+	raw, err := vpnconnection.ReadSession(c, decoder)
+	if err != nil || raw == nil {
 		return err
 	}
-	defer c.Close()
-	token, err := pipeToken(c, false)
-	if err != nil {
-		return err
-	}
-	defer token.Close()
-	owner, err := token.GetTokenUser()
-	if err != nil {
-		return err
-	}
-	me, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil || !me.User.Sid.Equals(owner.User.Sid) {
-		return errors.New("tunnel process owner mismatch")
-	}
+	_ = c.SetDeadline(time.Time{})
 	name, _ := windows.UTF16PtrFromString(`Global\TunGoTunnelProcess`)
 	h, err := windows.CreateMutex(nil, false, name)
 	if err != nil {
 		return err
 	}
 	defer windows.CloseHandle(h)
-	decoder := json.NewDecoder(io.LimitReader(c, profiles.MaxImportBytes+4096))
-	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
-	var raw json.RawMessage
-	if decoder.Decode(&raw) != nil {
-		return errors.New("invalid configuration")
-	}
 	config, err := profiles.Decode(raw)
 	if err != nil {
 		return err
 	}
-	_ = c.SetReadDeadline(time.Time{})
-	ctx, cancel = context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() { var stop string; _ = decoder.Decode(&stop); cancel() }()
 	send := vpnconnection.NewTunnelSender(c)

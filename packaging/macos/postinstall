@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+[ "$3" = / ] || exit 1
+uid=$(/usr/bin/stat -f %u /dev/console)
+[ "$uid" -gt 0 ] || exit 1
+exec /Applications/TunGo.app/Contents/MacOS/tungo-tunnel --install-launchd-service --uid "$uid"

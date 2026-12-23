@@ -35,7 +35,6 @@ var _stopping: bool = false
 var _power_intent: Constants.PowerIntent = Constants.PowerIntent.NONE
 var _permission_request: int = 0
 var _permission_profile: String = ""
-var _macos_setup_in_flight: bool = false
 var _stop_after_sync: String = ""
 var _probe_inflight: bool = false
 var _force_probe: bool = false
@@ -124,15 +123,12 @@ func _exit_tree() -> void:
 # --- Handlers ---
 
 func _on_connection_requested(profile_id: String) -> void:
-	if _power_intent != Constants.PowerIntent.NONE or _view.snapshot.is_active() or _macos_setup_in_flight:
+	if _power_intent != Constants.PowerIntent.NONE or _view.snapshot.is_active():
 		return
 	_on_journal_ui_event("connect_requested", "CONNECTION", "User requested a connection")
 	if not _can_request(true):
 		return
 	_set_power_intent(Constants.PowerIntent.CONNECT)
-	if _uses_macos_service_setup():
-		await _prepare_macos_service(profile_id)
-		return
 	_permission_request += 1
 	if _host.prepare_connect(_permission_request):
 		await _connect_profile(profile_id)
@@ -144,9 +140,6 @@ func _on_disconnection_requested() -> void:
 	if _power_intent == Constants.PowerIntent.DISCONNECT or _view.snapshot.state == Constants.ConnectionState.DISCONNECTING:
 		return
 	_on_journal_ui_event("disconnect_requested", "CONNECTION", "User requested disconnection")
-	if _macos_setup_in_flight and _power_intent == Constants.PowerIntent.CONNECT:
-		_set_power_intent(Constants.PowerIntent.NONE)
-		return
 	var cancelled: bool = _cancel_permission_request() or (_api != null and _api.cancel_queued_connect())
 	if cancelled and not _view.snapshot.is_active():
 		_set_power_intent(Constants.PowerIntent.NONE)
@@ -350,29 +343,6 @@ func _on_permission_result(request_id: int, granted: bool) -> void:
 		_set_power_intent(Constants.PowerIntent.NONE)
 
 
-func _on_macos_service_confirmed(accepted: bool, instance: String, profile_id: String) -> void:
-	if not accepted or instance != _instance or not _connected or _stopping \
-			or _power_intent != Constants.PowerIntent.CONNECT:
-		_finish_macos_setup()
-		return
-	SB.app_notice_requested.emit(tr("Настройка службы VPN…"), Constants.AlertKind.INFO)
-	var response: VpnApiClient.Response = await _api.install_tunnel_service()
-	var resume_connection: bool = _power_intent == Constants.PowerIntent.CONNECT
-	if instance != _instance or not _connected or _stopping:
-		_finish_macos_setup()
-		return
-	if response.outcome == VpnApiClient.Outcome.OK:
-		SB.app_notice_requested.emit(tr("Служба VPN готова."), Constants.AlertKind.INFO)
-		if resume_connection and not _view.snapshot.is_active():
-			_macos_setup_in_flight = false
-			await _connect_profile(profile_id)
-			return
-	_finish_macos_setup()
-	if response.error_code == Constants.ErrorCode.MACOS_SERVICE_CANCELLED:
-		SB.app_notice_requested.emit(tr("Настройка службы VPN отменена."), Constants.AlertKind.INFO)
-	elif response.outcome != VpnApiClient.Outcome.OK:
-		_complete_operation(response, resume_connection)
-
 # --- Public ---
 
 func release_update_api() -> VpnApiClient:
@@ -428,41 +398,6 @@ func _cancel_permission_request() -> bool:
 	_permission_profile = ""
 	_host.cancel_connect_permission(_permission_request)
 	return true
-
-
-func _uses_macos_service_setup() -> bool:
-	return OS.has_feature("macos") and not OS.get_cmdline_user_args().has("--test-profile")
-
-
-func _prepare_macos_service(profile_id: String) -> void:
-	_macos_setup_in_flight = true
-	var instance: String = _instance
-	var response: VpnApiClient.Response = await _api.tunnel_service_status()
-	if instance != _instance or not _connected or _stopping \
-			or _power_intent != Constants.PowerIntent.CONNECT:
-		_finish_macos_setup()
-		return
-	if response.outcome != VpnApiClient.Outcome.OK:
-		_finish_macos_setup()
-		_complete_operation(response, true)
-		return
-	var status: String = str(response.body.get("status", "")) if response.body is Dictionary else ""
-	match status:
-		"needs_setup", "needs_update":
-			SB.macos_service_setup_requested.emit(
-				status == "needs_update", _on_macos_service_confirmed.bind(instance, profile_id))
-		"ready", "not_required":
-			_macos_setup_in_flight = false
-			await _connect_profile(profile_id)
-		_:
-			_finish_macos_setup()
-			_report_operation(VpnPresentation.error_message(Constants.ErrorCode.MACOS_SERVICE_INSTALL), Constants.ErrorCode.MACOS_SERVICE_INSTALL, true)
-
-
-func _finish_macos_setup() -> void:
-	_macos_setup_in_flight = false
-	if _power_intent == Constants.PowerIntent.CONNECT:
-		_set_power_intent(Constants.PowerIntent.NONE)
 
 
 func _connect_profile(profile_id: String) -> void:

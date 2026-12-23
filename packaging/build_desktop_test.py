@@ -7,7 +7,6 @@ import platform
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import unittest
 
@@ -22,6 +21,7 @@ import os
 from pathlib import Path
 import sys
 
+elf = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00"
 tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 if tool == "godot":
@@ -41,21 +41,26 @@ if tool == "godot":
             print("WARNING: import fixture")
     elif "--export-release" in args:
         app = Path(args[args.index("--export-release") + 2])
-        app.write_text("exported application")
+        app.write_bytes(elf)
+        if app.name == "TunGoSetup":
+            import tarfile
+            with tarfile.open("payload.bin") as archive:
+                assert archive.extractfile("libtungo_tray.linux.x86_64.so").read() == elf
+                assert b"linux.x86_64" in archive.extractfile("linux_tray.gdextension").read()
         library = app.parent / "native/libfixture.so"
         library.parent.mkdir()
         library.write_text("exported native library")
         if os.environ.get("DIAGNOSTIC_STAGE") == "export":
             print("SCRIPT ERROR: export fixture")
 elif tool in ("cc", "zig"):
-    Path(args[args.index("-o") + 1]).write_text("compiled tray")
+    Path(args[args.index("-o") + 1]).write_bytes(elf)
 elif tool == "go":
     if args[:2] == ["env", "GOROOT"]:
         print(Path(sys.argv[0]).parent)
     elif args[:2] == ["list", "-m"]:
         print("{}")
     elif args[0] == "build":
-        Path(args[args.index("-o") + 1]).write_text(os.environ["GOOS"] + "/" + os.environ["GOARCH"])
+        Path(args[args.index("-o") + 1]).write_bytes(elf if os.getenv("INSTALLER") else (os.environ["GOOS"] + "/" + os.environ["GOARCH"]).encode())
 '''
 
 
@@ -70,8 +75,12 @@ class DesktopBuildContractTest(unittest.TestCase):
         self.scripts = self.repo / "packaging"
         (self.scripts / "linux").mkdir(parents=True)
         for name in ("build_desktop.py", "linux/build_linux.py", "linux/build_tray.py",
-                     "build_notices.py", "prepare_godot_assets.py"):
+                     "build_installer.py", "linux/godot_setup.py", "build_notices.py", "prepare_godot_assets.py"):
             shutil.copy2(PACKAGING / name, self.scripts / name)
+        shutil.copytree(PACKAGING / "linux/setup", self.scripts / "linux/setup")
+        (self.ui / "export_presets.cfg").touch()
+        (self.repo / "branding").mkdir()
+        (self.repo / "branding/frog-chill-192.png").touch()
         for name, relative in ASSETS.items():
             source = self.repo / relative
             source.parent.mkdir(parents=True, exist_ok=True)
@@ -108,7 +117,7 @@ class DesktopBuildContractTest(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(self.scripts / ("linux" if script == "build_linux.py" else "") / script),
              "--go", str(self.tools / "go"), *engine, *arguments],
-            cwd=self.repo, env=self.environment, text=True, stdout=subprocess.PIPE,
+            cwd=self.repo, env={**self.environment, "INSTALLER": "1" if engine else ""}, text=True, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, timeout=15,
         )
 
@@ -155,37 +164,20 @@ class DesktopBuildContractTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual((self.ui / "temp/bin/linux/tungo-backend").read_text(), "linux/amd64")
 
-    def test_linux_package_includes_nested_libraries_executables_and_matching_checksum(self) -> None:
+    def test_linux_build_publishes_only_installer_and_checksum(self) -> None:
         result = self.run_build("build_linux.py", "--output", str(self.output))
         self.assertEqual(result.returncode, 0, result.stdout)
-        archive = self.output / "TunGo-0.3.6-linux-x86_64.tar.gz"
+        archive = self.output / "TunGo-Setup-0.3.6-linux-x86_64.run"
         self.assertEqual((self.output / "SHA256SUMS").read_text(),
                          hashlib.sha256(archive.read_bytes()).hexdigest() + "  " + archive.name + "\n")
-        with tarfile.open(archive) as package:
-            self.assertEqual(package.extractfile("TunGo/native/libfixture.so").read(), b"exported native library")
-            for name in ("TunGo", "tungo-backend", "tungo-tunnel", "install.sh"):
-                self.assertEqual(package.getmember("TunGo/" + name).mode & 0o777, 0o755)
-            for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt", "INSTALL.txt",
-                         "io.github.jscommander.tungo.policy"):
-                self.assertIn("TunGo/" + name, package.getnames())
-        self.assertIn("do not require a C IPC library", (self.output / "INSTALL.txt").read_text())
-
-    @unittest.skipUnless(LINUX_X64, "Native Linux x86-64 build")
-    def test_native_package_does_not_claim_compatibility_with_older_libc(self) -> None:
-        result = self.run_build("build_linux.py", "--output", str(self.output))
-        self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("compatibility with older Linux systems is not guaranteed",
-                       (self.output / "INSTALL.txt").read_text())
+        self.assertEqual(set(self.output.iterdir()), {archive, self.output / "SHA256SUMS"})
+        self.assertTrue(archive.read_bytes().startswith(b"#!/bin/sh"))
 
     def test_linux_tray_can_be_cross_compiled_without_a_vpn_native_bridge(self) -> None:
         result = self.run_build("build_linux.py", "--output", str(self.output),
                                 "--zig", str(self.tools / "zig"))
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual((self.output / "libtungo_tray.linux.x86_64.so").read_text(),
-                         "compiled tray")
-        self.assertIn('linux.x86_64 = "libtungo_tray.linux.x86_64.so"',
-                      (self.output / "linux_tray.gdextension").read_text())
-        self.assertIn("tray extension targets glibc 2.31", (self.output / "INSTALL.txt").read_text())
+        self.assertTrue(next(self.output.glob("*.run")).is_file())
 
     def test_missing_matching_template_stops_before_compilation(self) -> None:
         self.template.unlink()
@@ -203,7 +195,7 @@ class DesktopBuildContractTest(unittest.TestCase):
                 result = self.run_build("build_linux.py", "--output", str(output))
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Godot failed or produced diagnostics", result.stdout)
-                self.assertEqual(list(output.glob("*.tar.gz")), [])
+                self.assertEqual(list(output.glob("*.run")), [])
 
     def test_existing_output_directory_is_not_overwritten(self) -> None:
         self.output.mkdir(parents=True)

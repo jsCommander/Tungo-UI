@@ -376,7 +376,7 @@ func packageName(target, version string) string {
 	case "linux/amd64":
 		return "TunGo-Setup-" + version + "-linux-x86_64.run"
 	case "darwin/amd64", "darwin/arm64":
-		return "TunGo-" + version + "-macos-universal.pkg"
+		return "TunGo-Setup-" + version + "-macos-universal.dmg"
 	case "windows/amd64":
 		return "TunGo-Setup-" + version + "-windows-x86_64.exe"
 	case "android/arm64":

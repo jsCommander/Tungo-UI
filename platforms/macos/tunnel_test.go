@@ -47,20 +47,11 @@ func TestTunnelProcessRefusesUnprivilegedInvocation(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("test requires normal user")
 	}
-	if err := RunTunnelProcess("/nonexistent", os.Getuid()); err == nil {
-		t.Fatal("unprivileged tunnel process accepted")
-	}
 	if err := RunLaunchdTunnel(os.Getuid()); err == nil {
 		t.Fatal("unprivileged launchd tunnel process accepted")
 	}
 	if err := InstallLaunchdService(os.Getuid()); err == nil {
 		t.Fatal("unprivileged launchd setup accepted")
-	}
-}
-
-func TestShellQuoteDoesNotInterpolateBundlePath(t *testing.T) {
-	if got := shellQuote("/a b/o'c;$(echo bad)"); got != "'/a b/o'\"'\"'c;$(echo bad)'" {
-		t.Fatalf("unsafe quoting: %q", got)
 	}
 }
 

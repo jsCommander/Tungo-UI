@@ -70,12 +70,14 @@ def build(go: str, target: str | None = None, *, lipo: str | None = None) -> tup
     output = UI / "temp/bin" if target == "macos" else UI / "temp/bin" / target
     output.mkdir(parents=True, exist_ok=True)
     results = []
+    version = re.search(r'^config/version="([\d.]+)"', (UI / "project.godot").read_text(), re.M)[1]
+    flags = "-s -w -X tungo-app/vpn-backend/services/vpnconnection.ServiceVersion=" + version
     for executable, package in (("tungo-backend", "vpn-backend"), ("tungo-tunnel", "vpn-backend/tunnel-process")):
         inputs = []
         for arch in architectures:
             binary = work / f"{arch}-{executable}"
             env = dict(os.environ, GOOS=goos, GOARCH=arch, CGO_ENABLED="0")
-            subprocess.run([go, "build", "-trimpath", "-ldflags=-s -w", "-o", str(binary),
+            subprocess.run([go, "build", "-trimpath", "-ldflags=" + flags, "-o", str(binary),
                             f"./{package}"], cwd=ROOT, env=env, check=True)
             inputs.append(binary)
         destination = output / (executable + (".exe" if target == "windows" else ""))

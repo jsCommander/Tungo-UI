@@ -8,7 +8,7 @@
 
 ## 1. Preserve existing user work
 
-Keep unfamiliar edits, original artwork, audio, fonts and styles, including assets under `unused/`. Ask before deleting assets.
+Keep unfamiliar edits, original artwork, audio, fonts and styles. Ask before deleting assets.
 
 ## 2. Keep private data out of artifacts
 

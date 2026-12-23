@@ -15,21 +15,17 @@ import (
 
 func main() {
 	journal.SilenceCoreLogs()
+	if len(os.Args) == 2 && os.Args[1] == "--check-service" {
+		if linux.CheckService() != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	flags := flag.NewFlagSet("tungo-tunnel", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	socket := flags.String("socket", "", "")
-	activated := flags.Bool("systemd-socket", false, "")
 	uid := flags.Int("uid", 0, "")
-	if flags.Parse(os.Args[1:]) != nil || flags.NArg() != 0 || *activated == (*socket != "") {
-		os.Exit(1)
-	}
-	var err error
-	if *activated {
-		err = linux.RunActivatedTunnel(*uid)
-	} else {
-		err = linux.RunTunnelProcess(*socket, *uid)
-	}
-	if err != nil {
+	activated := flags.Bool("systemd-socket", false, "")
+	if flags.Parse(os.Args[1:]) != nil || flags.NArg() != 0 || !*activated || linux.RunActivatedTunnel(*uid) != nil {
 		os.Exit(1)
 	}
 }

@@ -1,0 +1,484 @@
+extends CenterContainer
+
+# --- Enums ---
+
+enum Action { INSTALL, CHECK_CLOSED, OPEN, CHECK_SERVICE, DOWNLOAD, CLOSE }
+
+# --- Constants ---
+
+const PAYLOAD := "res://payload.bin"
+const BackendConnection = preload("res://components/vpn/backend_connection.gd")
+const RELEASES: String = "https://github.com/jsCommander/Tungo-UI/releases/latest"
+const RESULTS := {
+	0: "Installation verified successfully.",
+	1: "Installation failed.",
+	2: "Installer file verification failed.",
+	3: "Required application files are missing.",
+	4: "Linux requires systemd as the system manager.",
+	5: "Administrator approval unavailable: pkexec is missing or not executable.",
+	6: "Quit TunGo before retrying installation.",
+	7: "Update failed. Previous version restored.",
+	8: "Application files installed. VPN service unavailable to the installing user.",
+	9: "Installed macOS application signature verification failed.",
+	10: "Could not write or verify the local package copy.",
+	11: "Unsupported Linux distribution.",
+	12: "Installation rolled back. New application files removed.",
+	13: "Could not start the installation worker.",
+	126: "Administrator approval cancelled.",
+	127: "Administrator approval was not granted.",
+}
+const LINUX_INSTALL := """set -eu
+echo '[Permissions] Administrator approval granted.'
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 077
+work=$(mktemp -d /var/tmp/tungo.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+cp -- "$1" package
+printf '%s  package\\n' "$2" | sha256sum -c -
+tar --no-same-owner -xzf package
+/bin/sh ./install.sh "$PKEXEC_UID"
+"""
+const MAC_INSTALL := """on run argv
+set sourceFile to quoted form of item 1 of argv
+set digest to quoted form of item 2 of argv
+try
+do shell script "set -eu; d=$(/usr/bin/mktemp -d /private/tmp/tungo.XXXXXXXX); trap '/bin/rm -rf \\"$d\\"' EXIT; cd \\"$d\\"; /bin/cp " & sourceFile & " app.pkg; echo " & digest & "'  app.pkg' | /usr/bin/shasum -a 256 -c -; /usr/sbin/installer -pkg app.pkg -target /" with administrator privileges
+on error number -128
+return "cancelled"
+end try
+end run"""
+
+# --- State ---
+
+var _worker := Thread.new()
+var _next: Action = Action.INSTALL
+var _ru := OS.get_locale_language() == "ru"
+var _test := "--test-profile" in OS.get_cmdline_user_args()
+
+# --- @onready ---
+
+@onready var _content: VBoxContainer = %Content
+@onready var _heading: Label = %Heading
+@onready var _message: Label = %Message
+@onready var _action: Button = %Action
+@onready var _frog: FrogMascot = %Frog
+@onready var _journal: InstallJournal = %Journal
+@onready var _progress: KitProgressBar = %Progress
+@onready var _version: String = ProjectSettings.get_setting("application/config/version")
+
+# --- Lifecycle ---
+
+func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	_action.pressed.connect(_pressed)
+	if _test and "--check-package" in OS.get_cmdline_user_args():
+		_start_worker(false)
+		return
+	_check_start()
+	_action.grab_focus()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not _worker.is_started():
+		get_tree().quit()
+
+# --- Private ---
+
+func _check_start() -> void:
+	var blocker: int = _prerequisite_error()
+	if blocker != 0:
+		_show_result(blocker, false)
+	else:
+		_show_start(FileAccess.file_exists(_app_path()))
+
+func _text(ru: String, en: String) -> String:
+	return ru if _ru else en
+
+func _prerequisite_error() -> int:
+	if OS.get_name() == "Linux":
+		var error: int = _linux_requirements()
+		if error != 0:
+			return error
+	return 6 if _tungo_running() else 0
+
+func _linux_requirements() -> int:
+	var init: FileAccess = FileAccess.open("/proc/1/comm", FileAccess.READ)
+	if init == null or init.get_line() != "systemd" or not DirAccess.dir_exists_absolute("/run/systemd/system"):
+		return 4
+	var release: FileAccess = FileAccess.open("/etc/os-release", FileAccess.READ)
+	var distro: String = ""
+	while release != null and not release.eof_reached():
+		var line: String = release.get_line()
+		if line.begins_with("ID="):
+			distro = line.trim_prefix("ID=").strip_edges().replace('"', "").replace("'", "")
+			break
+	if distro not in ["ubuntu", "debian", "linuxmint", "pop", "fedora", "arch", "manjaro"]:
+		return 11
+	if not FileAccess.file_exists("/usr/bin/pkexec") or not (FileAccess.get_unix_permissions("/usr/bin/pkexec") & FileAccess.UNIX_EXECUTE_OTHER):
+		return 5
+	return 0
+
+func _tungo_running() -> bool:
+	var output: Array = []
+	match OS.get_name():
+		"Linux":
+			for pid: String in DirAccess.get_directories_at("/proc"):
+				if not pid.is_valid_int() or pid.to_int() == OS.get_process_id():
+					continue
+				var path: String = "/proc/%s/" % pid
+				var comm: FileAccess = FileAccess.open(path + "comm", FileAccess.READ)
+				if comm == null:
+					continue
+				var process_name: String = comm.get_line()
+				if process_name not in ["TunGo", "TunGo.tmpUpdate", "tungo-backend", "tungo-tunnel", "tungo-worker"] \
+						and not process_name.match("tungo-backend.t*") and not process_name.match("tungo-tunnel.t*") \
+						and not process_name.match("tungo-worker.t*"):
+					continue
+				var stat: FileAccess = FileAccess.open(path + "stat", FileAccess.READ)
+				if stat != null and not stat.get_line().contains(") Z "):
+					return true
+		"macOS":
+			if OS.execute("/usr/bin/pgrep", ["-x", "TunGo|tungo-backend|tungo-tunnel"], output) == 0 and not output.is_empty():
+				for pid: String in str(output[0]).split("\n", false):
+					if pid.to_int() != OS.get_process_id():
+						return true
+		"Windows":
+			# The installed tunnel service runs even when the desktop app is closed.
+			var tasklist: String = OS.get_environment("SystemRoot").path_join("System32/tasklist.exe")
+			if OS.execute(tasklist, ["/NH", "/FO", "CSV", "/FI", "IMAGENAME eq TunGo*"], output) == 0 and not output.is_empty():
+				for row: String in str(output[0]).to_lower().split("\n", false):
+					if row.get_slice(",", 0) in ['"tungo.exe"', '"tungo-backend.exe"'] and row.get_slice(",", 1).replace('"', "").to_int() != OS.get_process_id():
+						return true
+	return false
+
+func _check_vpn() -> void:
+	_next = Action.CHECK_CLOSED
+	_action.text = _text("Проверить снова", "Check again")
+	var runtime: String = "user://test-runtime" if _test else BackendConnection.runtime_dir()
+	var connection: Dictionary = BackendConnection.read_runtime(runtime)
+	if connection.is_empty():
+		_show_vpn_state("")
+		return
+	var request := HTTPRequest.new()
+	request.max_redirects = 0
+	request.timeout = 2.0
+	request.body_size_limit = 4194304
+	add_child(request)
+	_action.disabled = true
+	_heading.text = _text("Проверяем VPN", "Checking VPN status")
+	_message.text = _text("Запрашиваем состояние подключения в TunGo.", "Getting the connection status from TunGo.")
+	var state: String = ""
+	if request.request(connection.endpoint + "/state", ["Authorization: Bearer " + connection.token]) == OK:
+		var response: Array = await request.request_completed
+		if response[0] == HTTPRequest.RESULT_SUCCESS and response[1] == 200:
+			var data: Variant = JSON.parse_string(response[3].get_string_from_utf8())
+			if data is Dictionary and data.get("view") is Dictionary and data.view.get("snapshot") is Dictionary and data.view.snapshot.get("state") is String:
+				state = data.view.snapshot.state
+	request.queue_free()
+	_action.disabled = false
+	_show_vpn_state(state)
+	_action.grab_focus()
+
+func _show_vpn_state(state: String) -> void:
+	match state:
+		"connected", "connecting", "reconnecting":
+			_heading.text = _text("Сначала отключите VPN", "Disconnect the VPN first")
+			_message.text = _text("Откройте TunGo и нажмите «Отключить».", "Open TunGo and disconnect the VPN.")
+		"disconnecting":
+			_heading.text = _text("VPN отключается", "VPN is disconnecting")
+			_message.text = _text("Дождитесь отключения и повторите проверку.", "Wait for the VPN to disconnect, then check again.")
+		_:
+			_heading.text = _text("Закройте TunGo", "Quit TunGo")
+			_message.text = _text("В системном трее откройте меню TunGo и выберите «Выход».", "Open the TunGo menu in the system tray and choose Quit.")
+			if OS.get_name() == "macOS":
+				_message.text = _text("В окне TunGo нажмите ⌘Q.", "Press Command-Q in TunGo.")
+			if state != "disconnected":
+				_message.text = _text("Если VPN включён, сначала отключите его. ", "If the VPN is on, disconnect it first. ") + _message.text
+
+func _feedback(tone: StringName = &"") -> void:
+	var failed := tone == &"log_error"
+	_frog.present(Constants.ConnectionState.ERROR if failed else Constants.ConnectionState.CONNECTED)
+	_action.theme_type_variation = &"KitButton" if failed or _next == Action.CLOSE else &"PowerButton"
+	if tone == &"":
+		_heading.remove_theme_color_override("font_color")
+		return
+	_heading.add_theme_color_override("font_color", get_theme_color(tone, "App"))
+
+func _show_start(installed: bool) -> void:
+	_next = Action.INSTALL
+	_feedback()
+	_message.show()
+	_heading.text = _text("Установка TunGo %s", "TunGo %s Setup") % _version
+	_message.text = _text("Для настройки VPN нужны права администратора.", "VPN setup requires administrator approval.")
+	_action.text = _text("Установить", "Install")
+	if installed:
+		_heading.text = _text("Переустановка TunGo %s", "Reinstall TunGo %s") % _version
+		_message.text = _text("Для переустановки нужны права администратора. Ваши профили сохранятся.", "Reinstallation requires administrator approval. Your profiles will be kept.")
+		_action.text = _text("Переустановить", "Reinstall")
+
+func _show_step(step: int) -> void:
+	if step == 1:
+		_open_journal()
+	_feedback()
+	_action.hide()
+	_message.hide()
+	_progress.show()
+	_heading.text = _text("Установка TunGo %s", "TunGo %s Setup") % _version
+	var caption: String
+	match step:
+		1: caption = _text("Проверяем файлы установщика", "Checking setup files")
+		2:
+			_journal.record("Installer files verified.")
+			_journal.record("Requesting administrator approval.")
+			caption = _text("Настраиваем VPN", "Setting up VPN")
+		3:
+			_journal.record("Checking installed files and user access.")
+			caption = _text("Проверяем установку", "Verifying installation")
+	_progress.present([0.0, 25.0, 60.0, 90.0][step], caption)
+
+func _open_journal() -> void:
+	var window := get_window()
+	if not _journal.visible and DisplayServer.get_name() != "headless":
+		var area := DisplayServer.screen_get_usable_rect(window.current_screen)
+		var height := clampi(area.size.y - 60, 480, 680)
+		var top := window.position.y - roundi((height - window.size.y) * 0.5)
+		window.size = Vector2i(500, height)
+		window.position.y = clampi(top, area.position.y + 30, area.end.y - height - 10)
+		_frog.custom_minimum_size = Vector2(160, clampi(height - 550, 68, 130))
+	_content.custom_minimum_size.y = window.size.y - 68
+	_journal.begin(_ru, _test)
+
+func _app_path() -> String:
+	match OS.get_name():
+		"Windows": return OS.get_environment("ProgramW6432").path_join("TunGo/TunGo.exe")
+		"macOS": return "/Applications/TunGo.app/Contents/MacOS/TunGo"
+		_: return "/opt/TunGo/TunGo"
+
+func _pressed() -> void:
+	if _worker.is_started():
+		return
+	if _next == Action.CLOSE:
+		get_tree().quit()
+		return
+	if _next == Action.CHECK_CLOSED:
+		_check_start()
+		return
+	if _next == Action.DOWNLOAD:
+		if not _test and OS.shell_open(RELEASES) != OK:
+			_message.text = _text("Откройте в браузере: ", "Open in your browser: ") + RELEASES
+			_journal.record("Could not open the releases page.")
+		return
+	if _next == Action.OPEN:
+		if _test:
+			get_tree().quit()
+			return
+		var pid := OS.create_process("/usr/bin/open", ["/Applications/TunGo.app"]) if OS.get_name() == "macOS" else OS.create_process(_app_path(), [])
+		if pid > 0:
+			get_tree().quit()
+		else:
+			_show_launch_error()
+		return
+	if _next == Action.INSTALL:
+		var blocker: int = _prerequisite_error()
+		if blocker != 0:
+			_show_result(blocker, false)
+			return
+	_start_worker(_next == Action.CHECK_SERVICE)
+
+func _start_worker(check_only: bool) -> void:
+	_show_step(3 if check_only else 1)
+	if _worker.start(_run_install.bind(check_only)) != OK:
+		_finish(13)
+
+func _run_install(check_only: bool) -> void:
+	var result: int = _verify_installation() if check_only else _install()
+	_finish.call_deferred(result)
+
+func _install() -> int:
+	var digest := str(ProjectSettings.get_setting("setup/sha256", ""))
+	if digest.length() != 64 or FileAccess.get_sha256(PAYLOAD) != digest:
+		return 2
+	var suffix := ".exe" if OS.get_name() == "Windows" else ".bin"
+	var path := OS.get_user_data_dir().path_join(Crypto.new().generate_random_bytes(16).hex_encode() + suffix)
+	if DirAccess.copy_absolute(PAYLOAD, path) != OK or FileAccess.get_sha256(path) != digest:
+		DirAccess.remove_absolute(path)
+		return 10
+	if _test:
+		DirAccess.remove_absolute(path)
+		return 126
+	var blocker: int = _prerequisite_error()
+	if blocker != 0:
+		DirAccess.remove_absolute(path)
+		return blocker
+	_report_step.call_deferred(2)
+	var result := _run_package(path, digest)
+	DirAccess.remove_absolute(path)
+	if result != 0:
+		return result
+	_report_step.call_deferred(3)
+	return _verify_installation()
+
+func _verify_installation() -> int:
+	var app := _app_path()
+	var helper := app.get_base_dir().path_join("tungo-tunnel")
+	if OS.get_name() == "Linux":
+		helper = "/usr/local/lib/tungo/tungo-tunnel"
+	elif OS.get_name() == "Windows":
+		helper += ".exe"
+	if not FileAccess.file_exists(app) or not FileAccess.file_exists(app.get_base_dir().path_join("tungo-backend.exe" if OS.get_name() == "Windows" else "tungo-backend")):
+		return 3
+	if ProjectSettings.get_setting("setup/extension", false):
+		return 0 if OS.execute("/usr/bin/codesign", ["--verify", "--deep", "--strict", "/Applications/TunGo.app"]) == 0 else 9
+	if not FileAccess.file_exists(helper):
+		return 3
+	return 0 if OS.execute(helper, ["--check-service"]) == 0 else 8
+
+func _report_step(step: int) -> void:
+	if _worker.is_started():
+		_show_step(step)
+
+func _run_package(path: String, digest: String) -> int:
+	var output: Array = []
+	match OS.get_name():
+		"Linux":
+			return _stream_linux(["/usr/bin/pkexec", "--disable-internal-agent", "/bin/sh", "-c", LINUX_INSTALL, "TunGo", path, digest])
+		"macOS":
+			_journal.record.call_deferred("Starting the signed macOS installer package.")
+			var code := OS.execute("/usr/bin/osascript", ["-e", MAC_INSTALL, path, digest], output)
+			_journal.record.call_deferred("macOS installer returned code %d." % code)
+			return 126 if str(output).contains("cancelled") else (0 if code == 0 else 1)
+		"Windows":
+			_journal.record.call_deferred("Starting Windows setup and VPN service registration.")
+			var ps := OS.get_environment("SystemRoot").path_join("System32/WindowsPowerShell/v1.0/powershell.exe")
+			var command := "$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value; try { $p=Start-Process -FilePath '%s' -Verb RunAs -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /OWNER='+$sid) -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode } catch {if ($_.Exception.GetBaseException().NativeErrorCode -eq 1223) {exit 126}; exit 1}" % path.replace("'", "''")
+			var exit_code := OS.execute(ps, ["-NoProfile", "-NonInteractive", "-Command", command], output, true)
+			_journal.record.call_deferred("Windows setup returned code %d." % exit_code)
+			return exit_code if exit_code in [0, 126] else 1
+	return 1
+
+func _stream_linux(args: PackedStringArray) -> int:
+	# Read both streams in order. The shell reports the exit code after the last line.
+	var command := PackedStringArray(["-c", "\"$@\" 2>&1; printf '\\nTunGoExit:%d\\n' \"$?\"", "TunGo"])
+	command.append_array(args)
+	var process := OS.execute_with_pipe("/bin/sh", command)
+	if process.is_empty():
+		return 1
+	var pipe: FileAccess = process.stdio
+	var result := 1
+	var reason := 1
+	var authorized := false
+	while pipe.get_error() == OK:
+		var line := pipe.get_line()
+		if line.begins_with("TunGoExit:"):
+			result = line.trim_prefix("TunGoExit:").to_int()
+			continue
+		# Do not persist arbitrary package manager output or authentication diagnostics.
+		for prefix: String in ["[System check]", "[Dependencies]", "[Permissions]", "[Backup]", "[Files]", "[VPN service]", "[Verification]", "[Recovery]", "[Complete]", "TunGo setup error:"]:
+			if line.begins_with(prefix):
+				_journal.record.call_deferred(line.left(300))
+				break
+		if line == "[Permissions] Administrator approval granted.":
+			authorized = true
+		if line.contains("TunGo is still running"):
+			reason = 6
+		elif line == "[Recovery] Reverted this update.":
+			reason = 7
+		elif line == "[Recovery] Removed this installation.":
+			reason = 12
+	if result == 0 or (not authorized and result in [126, 127]):
+		return result
+	_journal.record.call_deferred("System installer exited with code %d." % result)
+	return reason
+
+func _finish(result: int) -> void:
+	if _worker.is_started():
+		_worker.wait_to_finish()
+	if _test and "--check-package" in OS.get_cmdline_user_args():
+		get_tree().quit(0 if result == 126 else result)
+	_show_result(result, ProjectSettings.get_setting("setup/extension", false))
+
+func _show_launch_error() -> void:
+	_journal.record("Could not launch TunGo.")
+	_feedback(&"log_error")
+	_heading.text = _text("TunGo не открылся", "TunGo didn’t open")
+	_message.text = _text("Установка завершена. Попробуйте открыть TunGo ещё раз или запустите его из меню приложений.", "Installation is complete. Try again or open TunGo from your applications menu.")
+	_action.text = _text("Открыть ещё раз", "Try opening again")
+
+func _show_result(result: int, extension: bool) -> void:
+	if _journal.visible:
+		_journal.record(RESULTS.get(result, "Installation failed."))
+	_progress.hide()
+	_message.show()
+	_action.show()
+	_next = Action.CLOSE
+	_action.text = _text("Закрыть", "Close")
+	if result == 0:
+		_next = Action.OPEN
+		_feedback(&"log_core")
+		_frog.pet()
+		_heading.text = _text("TunGo %s установлен", "TunGo %s installed") % _version
+		_message.text = _text("Всё готово для подключения к VPN.", "You’re ready to connect to the VPN.")
+		if extension:
+			_message.text = _text("При первом подключении разрешите VPN в macOS.", "Allow VPN access when macOS asks.")
+		_action.text = _text("Открыть TunGo", "Open TunGo")
+	elif result == 126:
+		_next = Action.INSTALL
+		_feedback(&"log_warn")
+		_heading.text = _text("Установка отменена", "Installation cancelled")
+		_message.text = _text("Файлы TunGo не изменились. Чтобы продолжить, подтвердите запрос прав администратора.", "TunGo files are unchanged. Approve the administrator prompt to continue.")
+		_action.text = _text("Запросить права снова", "Request approval again")
+	else:
+		match result:
+			2, 9:
+				_next = Action.DOWNLOAD
+				_action.text = _text("Открыть страницу загрузки", "Open download page")
+				if result == 2:
+					_heading.text = _text("Установщик повреждён", "Damaged installer")
+					_message.text = _text("Установка не началась. Скачайте новый установщик TunGo с GitHub.", "Installation hasn’t started. Download a fresh TunGo installer from GitHub.")
+				else:
+					_heading.text = _text("Подпись не прошла проверку", "Signature check failed")
+					_message.text = _text("Не открывайте TunGo. Скачайте новый установщик с GitHub.", "Don’t open TunGo. Download a new installer from GitHub.")
+			3:
+				_next = Action.INSTALL
+				_heading.text = _text("Установка не завершена", "Installation incomplete")
+				_message.text = _text("Часть файлов TunGo отсутствует. Переустановка восстановит их и сохранит ваши профили.", "Required TunGo files are missing. Reinstall TunGo to restore them and keep your profiles.")
+				_action.text = _text("Переустановить TunGo", "Reinstall TunGo")
+			4:
+				_heading.text = _text("Нужен Linux с systemd", "Linux with systemd required")
+				_message.text = _text("Без systemd TunGo не сможет запустить VPN. Установка недоступна. Подойдёт, например, Ubuntu или Fedora с systemd.", "TunGo needs systemd to start its VPN service. Setup can’t run here. Use Linux with systemd, such as Ubuntu or Fedora.")
+			5:
+				_heading.text = _text("Нельзя запросить права", "Approval unavailable")
+				_message.text = _text("Linux не может запросить пароль. Попросите администратора настроить pkexec для запроса прав. Затем откройте мастер снова.", "Linux can’t request administrator approval. Ask your administrator to enable permission prompts (pkexec), then reopen setup.")
+			6:
+				_check_vpn()
+			7:
+				_heading.text = _text("Обновление не удалось", "Update rolled back")
+				_message.text = _text("Прежняя версия TunGo восстановлена. Откройте её из меню приложений.", "The update failed. Your previous version was restored. Open it from the applications menu.")
+			8:
+				_next = Action.CHECK_SERVICE
+				_heading.text = _text("Служба VPN недоступна", "VPN service unavailable")
+				_message.text = _text("TunGo установлен, но VPN пока недоступен. Повторите проверку. Если ошибка останется, сохраните журнал для поддержки.", "TunGo is installed, but VPN is unavailable. Check the service again. If it’s still unavailable, save the log for support.")
+				_action.text = _text("Проверить службу", "Check VPN service")
+			10:
+				_next = Action.INSTALL
+				_heading.text = _text("Файлы не скопированы", "Couldn’t copy setup files")
+				_message.text = _text("Установка не началась. Проверьте свободное место на диске и доступ к домашней папке.", "Installation hasn’t started. Check free disk space and write access to your home folder.")
+				_action.text = _text("Повторить копирование", "Try copying again")
+			11:
+				_heading.text = _text("Система не поддерживается", "Unsupported distribution")
+				_message.text = _text("Для установки нужен один из дистрибутивов с systemd: Ubuntu, Debian, Linux Mint, Pop!_OS, Fedora, Arch Linux или Manjaro.", "Setup requires Ubuntu, Debian, Linux Mint, Pop!_OS, Fedora, Arch Linux or Manjaro with systemd. Installation hasn’t started.")
+			12:
+				_heading.text = _text("TunGo не установлен", "TunGo was not installed")
+				_message.text = _text("Мастер удалил файлы незавершённой установки. Сохраните журнал и отправьте его в поддержку TunGo.", "Setup removed the incomplete installation. Save the log and send it to TunGo support.")
+			13:
+				_heading.text = _text("Мастер не может продолжить", "Setup can’t continue")
+				_message.text = _text("Закройте установщик и откройте его снова.", "Close setup and open it again.")
+			127:
+				_heading.text = _text("Нет прав администратора", "Approval not granted")
+				_message.text = _text("Linux не разрешил установку. Попросите администратора установить TunGo для вашей учётной записи.", "Linux denied installation. Ask your administrator to install TunGo for your account.")
+			_:
+				_heading.text = _text("Установка не завершена", "Installation incomplete")
+				_message.text = _text("TunGo не готов к работе. Сохраните журнал и отправьте его в поддержку TunGo.", "TunGo isn’t ready. Save the log and send it to TunGo support.")
+		_feedback(&"log_warn" if result in [4, 5, 6, 11, 127] else &"log_error")
+	_action.grab_focus()

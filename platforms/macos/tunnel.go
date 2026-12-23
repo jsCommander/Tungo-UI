@@ -205,12 +205,24 @@ func runTunnelClient(ctx context.Context, conn net.Conn, config vpn.Configuratio
 	}
 }
 
-// RunTunnelProcess exposes no filesystem or shell API. It accepts one normalized VPN
-// configuration and one stop command over a verified same-user Unix peer.
-func RunTunnelProcess(socket string, uid int) error {
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
-	defer cancel()
-	return runTunnelProcess(ctx, socket, uid, vpn.Options{})
+// CheckService verifies the installed helper and performs an unprivileged probe.
+func CheckService() error {
+	exe, err := os.Executable()
+	if err != nil || os.Geteuid() == 0 {
+		return errors.New("service check requires a regular user")
+	}
+	if err := (Runner{Executable: exe}).checkLaunchd(); err != nil {
+		return errors.New("launchd service not ready")
+	}
+	conn, err := net.DialTimeout("unix", launchdSocket, 5*time.Second)
+	if err != nil {
+		return err
+	}
+	if uid, err := peerUID(conn.(*net.UnixConn)); err != nil || uid != 0 {
+		conn.Close()
+		return errors.New("invalid VPN service identity")
+	}
+	return vpnconnection.ProbeService(conn)
 }
 
 // RunLaunchdTunnel receives a connected Unix socket on stdin from launchd.
@@ -265,6 +277,9 @@ func serveTunnelConnection(parent context.Context, conn *net.UnixConn, uid int, 
 	var raw json.RawMessage
 	if decoder.Decode(&raw) != nil {
 		return finish(models.NewError("ipc", "invalid configuration message"))
+	}
+	if handled, err := vpnconnection.AnswerProbe(conn, raw); handled {
+		return err
 	}
 	config, err := profiles.Decode(raw)
 	if err != nil {
@@ -339,5 +354,3 @@ func networkAvailable() error {
 	}
 	return nil
 }
-
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }

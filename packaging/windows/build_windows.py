@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Build the Windows x86-64 portable archive or signed installer."""
+"""Build the Windows x86-64 signed Godot installer."""
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -9,18 +10,17 @@ import shutil
 import subprocess
 import sys
 from uuid import uuid4
-from zipfile import ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_desktop import ROOT, UI, build, require_tool, run_godot
 from build_notices import collect
+from build_installer import export_installer
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--go", default="go")
     parser.add_argument("--godot", default="godot")
-    parser.add_argument("--portable", action="store_true", help="Build the portable ZIP instead of the signed installer")
     parser.add_argument("--iscc", default="ISCC.exe")
     parser.add_argument("--signtool", default="signtool.exe")
     parser.add_argument("--publisher-thumbprint", help="Authenticode signing certificate in the Windows certificate store")
@@ -29,11 +29,10 @@ def main() -> None:
     parser.add_argument("--wintun-license", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    if not args.portable:
-        if os.name != "nt":
-            raise RuntimeError("Run the Windows installer build on Windows")
-        if not (args.publisher_thumbprint and args.timestamp_url):
-            raise RuntimeError("The signed installer requires a signing certificate and timestamp URL")
+    if os.name != "nt":
+        raise RuntimeError("Run the Windows installer build on Windows")
+    if not (args.publisher_thumbprint and args.timestamp_url):
+        raise RuntimeError("The signed installer requires a signing certificate and timestamp URL")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     version = re.search(r'^config/version="(\d+\.\d+\.\d+)"$', (UI / "project.godot").read_text(), re.M)[1]
@@ -52,28 +51,25 @@ def main() -> None:
     shutil.copy2(args.wintun_license, staging / "Wintun-LICENSE.txt")
     shutil.copy2(ROOT / "LICENSE", staging)
     (staging / "THIRD-PARTY-NOTICES.txt").write_text(collect(args.go), encoding="utf-8")
-    if args.portable:
-        (staging / "INSTALL.txt").write_text(
-            "Extract the whole archive and run TunGo.exe. Keep wintun.dll alongside the application.\n",
-            encoding="utf-8",
-        )
-        archive = output / f"TunGo-{version}-windows-x86_64.zip"
-        with ZipFile(archive, "x", compression=ZIP_DEFLATED) as package:
-            for path in sorted(staging.iterdir()):
-                package.write(path, arcname=f"TunGo/{path.name}")
-        print(archive)
-        return
     iscc = require_tool(args.iscc, "Inno Setup compiler")
     signtool = require_tool(args.signtool, "Windows SDK SignTool")
     signing = ["sign", "/sha1", args.publisher_thumbprint, "/fd", "SHA256",
                "/tr", args.timestamp_url, "/td", "SHA256"]
     for binary in staging.glob("*.exe"):
         subprocess.run([signtool, *signing, str(binary)], check=True)
-    subprocess.run([iscc, f"/DAppVersion={version}", f"/DBundleDir={staging}", f"/O{output}",
+    inner = staging.parent / ("setup-" + uuid4().hex)
+    inner.mkdir()
+    subprocess.run([iscc, f"/DAppVersion={version}", f"/DBundleDir={staging}", f"/O{inner}",
                     str(Path(__file__).with_name("TunGo.iss"))], check=True)
     installer = output / f"TunGo-Setup-{version}-windows-x86_64.exe"
+    payload = inner / installer.name
+    subprocess.run([signtool, *signing, str(payload)], check=True)
+    subprocess.run([signtool, "verify", "/pa", str(payload)], check=True)
+    export_installer(godot, "Windows", payload, installer)
     subprocess.run([signtool, *signing, str(installer)], check=True)
     subprocess.run([signtool, "verify", "/pa", str(installer)], check=True)
+    digest = hashlib.sha256(installer.read_bytes()).hexdigest()
+    (output / "SHA256SUMS").write_text(f"{digest}  {installer.name}\n")
     print(installer)
 
 

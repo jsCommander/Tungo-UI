@@ -6,33 +6,6 @@ msgstr ""
 msgid "Язык интерфейса"
 msgstr "Interface language"
 
-msgid "Настроить службу VPN"
-msgstr "Set up the VPN service"
-
-msgid "Обновить службу VPN"
-msgstr "Update the VPN service"
-
-msgid "Без службы VPN подключение невозможно. macOS запросит права администратора."
-msgstr "You need the VPN service to connect. macOS will ask for administrator permission."
-
-msgid "Настроить"
-msgstr "Set up"
-
-msgid "Настройка службы VPN…"
-msgstr "Setting up the VPN service…"
-
-msgid "Служба VPN готова."
-msgstr "The VPN service is ready."
-
-msgid "Настройка службы VPN отменена."
-msgstr "VPN service setup was cancelled."
-
-msgid "Служба VPN macOS требует настройки. Нажмите «Подключить» и подтвердите запрос."
-msgstr "The macOS VPN service needs setup. Click Connect and approve the request."
-
-msgid "Не удалось настроить службу VPN. Попробуйте снова и подтвердите запрос macOS."
-msgstr "Couldn't set up the VPN service. Try again and approve the macOS request."
-
 msgid "Главная"
 msgstr "Home"
 
@@ -672,8 +645,8 @@ msgstr "Could not open connection history. Refresh the screen and try again."
 msgid "Файл профиля больше 1 МиБ. Выберите исходный файл конфигурации TunGo."
 msgstr "The profile is larger than 1 MiB. Choose the original TunGo configuration file."
 
-msgid "Установите TunGo заново из полного дистрибутива для вашей системы."
-msgstr "Reinstall TunGo using the full installer for your system."
+msgid "Служба VPN недоступна. Запустите установщик TunGo ещё раз и переустановите приложение."
+msgstr "The VPN service is unavailable. Run the TunGo installer again to reinstall the app."
 
 msgid "Не удалось выполнить действие. Попробуйте снова. Если ошибка повторится, сохраните журнал."
 msgstr "Could not complete the action. Try again. If the error repeats, save the logs."

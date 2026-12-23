@@ -13,7 +13,6 @@ signal availability_check_rejected(request_id: String, message: String)
 signal vpn_state_changed(view: VpnView)
 ## Действие пользователя ещё выполняется; состояние туннеля остаётся в снимке.
 signal vpn_power_intent_changed
-signal macos_service_setup_requested(update: bool, answer: Callable)
 
 # Жизненный цикл службы и интерфейса.
 ## Завершить службу и сетевой сеанс.

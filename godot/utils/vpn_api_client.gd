@@ -93,14 +93,6 @@ func connect_profile(profile_id: String) -> Response:
 	return await _request(HTTPClient.METHOD_POST, "/connect", {"profile_id": profile_id})
 
 
-func tunnel_service_status() -> Response:
-	return await _request(HTTPClient.METHOD_GET, "/tunnel-service")
-
-
-func install_tunnel_service() -> Response:
-	return await _request(HTTPClient.METHOD_POST, "/tunnel-service", {}, 135.0, false, false, true)
-
-
 func cancel_queued_connect() -> bool:
 	for index: int in _writes.size():
 		var exchange: Exchange = _writes[index]

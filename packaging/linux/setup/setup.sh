@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prepare the system, save the installed files, and let Qt install the package.
+# Prepare the system and save the installed files before replacing the package.
 # Discard the saved files on success or restore them on failure.
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -43,53 +43,6 @@ check_running() {
         fail "TunGo is still running. Quit TunGo from its menu and try again."
     fi
 }
-
-quit_tungo() {
-    processes=$(running_tungo)
-    [ -n "$processes" ] || return 0
-    printf '[Running processes]\n%s\n' "$processes"
-    ui_pids=$(printf '%s\n' "$processes" | awk '$2 == "TunGo" || $2 == "TunGo.tmpUpdate" {print $1}')
-    for pid in $ui_pids; do
-        [ "$(stat -c %u "/proc/$pid" 2>/dev/null)" = "$(id -u)" ] || fail "TunGo is running as another user (PID $pid)."
-    done
-    command -v busctl >/dev/null || fail "D-Bus is unavailable. Quit TunGo from its menu."
-    names=$(busctl --user --no-pager --no-legend list) || fail "Could not reach the desktop session bus. Quit TunGo from its menu."
-    requested=false
-    for pid in $ui_pids; do
-        for name in $(printf '%s\n' "$names" | awk -v pid="$pid" '$2 == pid && $1 ~ /^:/ {print $1}'); do
-            identity=$(busctl --user --timeout=3 get-property "$name" /StatusNotifierItem org.kde.StatusNotifierItem Id 2>/dev/null) || continue
-            [ "$identity" = 's "tungo"' ] || continue
-            busctl --user --timeout=3 call "$name" /Menu com.canonical.dbusmenu Event isvu 4 clicked i 0 0 >/dev/null \
-                || fail "Could not request that TunGo quit."
-            requested=true
-        done
-    done
-    "$requested" || fail "Could not reach the TunGo tray menu. Open TunGo and choose Quit."
-    echo "[Shutdown] Requested shutdown. Waiting for the tunnel to disconnect and clean up."
-    attempts=0
-    while [ -n "$(running_tungo)" ]; do
-        attempts=$((attempts + 1))
-        [ "$attempts" -lt 250 ] || fail "TunGo did not shut down before the timeout. Check the message in the app."
-        sleep 0.2
-    done
-}
-
-save_log() (
-    [ "$#" -eq 4 ] || fail "Saving the journal requires a UID, GID, source file and destination directory."
-    case "$1" in ""|*[!0-9]*) fail "Invalid journal owner UID." ;; esac
-    case "$2" in ""|*[!0-9]*) fail "Invalid journal owner GID." ;; esac
-    # Qt may invoke this via its elevated helper. Drop privileges before opening either file.
-    if [ "$(id -u)" != "$1" ]; then
-        exec setpriv --reuid "$1" --regid "$2" --init-groups -- /bin/sh "$0" save-log "$@"
-    fi
-    umask 077
-    file=$(mktemp -- "$4/TunGo-install.XXXXXXXX.log")
-    if ! cat -- "$3" > "$file"; then
-        rm -f -- "$file"
-        exit 1
-    fi
-    printf '%s\n' "${file##*/}"
-)
 
 check_install_paths() {
     for directory in /opt "$install_dir" "$helper_dir" "$policy_dir" "$desktop_dir"; do
@@ -143,7 +96,7 @@ begin_installation() (
     check_running
     if [ -e "$backup_dir" ] || [ -L "$backup_dir" ]; then
         echo "[Recovery] Recovering an interrupted installation before continuing."
-        restore_installation
+        restore_installation interrupted
     fi
 
     if [ -d "$install_dir" ] && [ "$(stat -c %d "$install_dir")" != "$(stat -c %d /opt)" ]; then
@@ -171,7 +124,7 @@ begin_installation() (
         mv -T -- "$install_dir" "$backup_dir/app"
         echo "[Backup] Saved the previous TunGo version."
     fi
-    # Qt's Copy operation must not journal old files for the new uninstaller.
+    # Remove legacy files, including the previous per-connection polkit policy.
     rm -f -- $(application_system_files)
     mkdir -m 755 -- "$install_dir"
 )
@@ -213,6 +166,9 @@ restore_installation() {
     rm -rf -- "$backup_dir"
     if "$restored"; then
         echo "[Recovery] The previous TunGo version was restored."
+        if [ "${1:-}" = current ]; then echo "[Recovery] Reverted this update."; fi
+    elif [ "${1:-}" = current ] && [ ! -e "$install_dir" ]; then
+        echo "[Recovery] Removed this installation."
     fi
 }
 
@@ -234,7 +190,7 @@ finish_installation() (
                 echo "[Complete] Installation finished. Could not remove the temporary backup: $backup_dir"
             fi
             ;;
-        restore-installation) restore_installation ;;
+        restore-installation) restore_installation current ;;
     esac
     : > "$install_lock"
 )
@@ -289,9 +245,8 @@ prepare_system() (
 
 prepare_destinations() {
     echo "[Permissions] Checking and preparing protected system directories."
-    # Qt can create a world-writable directory on Arch; create the destinations here.
     check_install_paths
-    for directory in /opt "$helper_dir" "$policy_dir" "$desktop_dir"; do
+    for directory in /opt "$helper_dir" "$desktop_dir"; do
         [ ! -L "$directory" ] || fail "Unsafe directory is a symbolic link: $directory"
         if [ ! -e "$directory" ]; then
             install -d -o 0 -g 0 -m 755 "$directory"
@@ -307,7 +262,7 @@ verify_files() {
         [ -f "$file" ] && [ ! -L "$file" ] && [ "$(stat -c '%u:%a' "$file")" = 0:755 ] \
             || fail "Missing or incorrect owner/permissions for installed file: $file"
     done
-    for file in "$policy_dir/$app_id.policy" "$desktop_dir/$app_id.desktop" \
+    for file in "$desktop_dir/$app_id.desktop" \
         "$desktop_dir/$app_id.maintenance.desktop"; do
         [ -f "$file" ] && [ ! -L "$file" ] || fail "Missing or unsafe installed file: $file"
     done
@@ -326,10 +281,7 @@ check_service_units() {
 }
 
 install_vpn_service() (
-    if [ ! -d /run/systemd/system ]; then
-        echo "[VPN service] systemd is not running; retaining polkit authorization."
-        return 0
-    fi
+    [ -d /run/systemd/system ] || fail "systemd is required."
     check_service_units
     uid=${1:-}
     if [ -f "$systemd_dir/$socket_unit" ]; then
@@ -337,10 +289,7 @@ install_vpn_service() (
         uid=${previous_uid:-$uid}
     fi
     case "$uid" in ""|*[!0-9]*) fail "Invalid VPN service owner." ;; esac
-    if [ "$uid" = 0 ]; then
-        echo "[VPN service] No unprivileged installer account; retaining polkit authorization."
-        return 0
-    fi
+    [ "$uid" -gt 0 ] || fail "An unprivileged installer account is required."
     umask 022
     echo "[VPN service] Enabling socket-activated TunGo VPN service."
     for unit in "$socket_unit" "$tunnel_unit"; do
@@ -368,28 +317,29 @@ stop_vpn_service() {
     fi
 }
 
-# Qt captures stdout; include diagnostics from the child commands in the same log.
+# Return diagnostics through the installer's captured output.
 exec 2>&1
 step=${1:-}
 if [ "$#" -gt 0 ]; then shift; fi
 case "$step" in
     check-running) check_running ;;
     check-install-paths) check_install_paths ;;
-    quit-app) quit_tungo ;;
-    save-log) save_log "$@" ;;
     prepare-system) require_admin; prepare_system ;;
     begin-installation) require_admin; begin_installation "$@" ;;
     commit-installation|restore-installation) require_admin; finish_installation "$step" "$@" ;;
-    check-before-copy) require_admin; check_running; check_install_paths ;;
     verify-files) require_admin; verify_files ;;
     install-vpn-service) require_admin; install_vpn_service "$@" ;;
-    remove-vpn-service)
+    uninstall)
         require_admin
-        if [ -f "$installer_dir/$socket_unit" ]; then
-            stop_vpn_service
-            rm -f -- "$systemd_dir/$socket_unit" "$systemd_dir/$tunnel_unit" "$installer_dir/$socket_unit" "$installer_dir/$tunnel_unit"
-            if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
-        fi
+        installation_lock "$$"
+        [ -z "$owner" ] && [ ! -e "$backup_dir" ] || fail "An installation is pending."
+        check_install_paths
+        check_running
+        verify_files
+        stop_vpn_service
+        rm -f -- $(application_system_files) "$systemd_dir/$socket_unit" "$systemd_dir/$tunnel_unit"
+        systemctl daemon-reload
+        rm -rf -- "$install_dir"
         ;;
     *) fail "Unknown setup step: $step" ;;
 esac
