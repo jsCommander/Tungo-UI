@@ -14,6 +14,15 @@ func _ready() -> void:
 
 # --- Private ---
 
+func _open_filters() -> JournalFilterGroup:
+	await story.click(story.shell.journal_screen.log_filters_button)
+	return story.shell.dialog_manager.current_dialog.get_node("%Filters") as JournalFilterGroup
+
+
+func _apply_filters() -> void:
+	await story.click(story.shell.dialog_manager.current_dialog.get_node("%Apply") as Button)
+
+
 func _run() -> void:
 	await tests.describe("Journal", func() -> void:
 		await tests.it("shows the latest records in one list and searches beyond the preview", func() -> void:
@@ -27,15 +36,23 @@ func _run() -> void:
 				}))
 			story.present_journal()
 			await story.frames()
-			var recent_count: KitSelect = story.shell.journal_screen.log_filters.recent_count
+			var filters: JournalFilterGroup = await _open_filters()
+			var recent_count: KitSelect = filters.recent_count
+			tests.check(filters.period_field.select.get_selected_id() == Constants.JournalExportPeriod.ALL, "The viewer starts with the entire journal")
+			await story.capture("logs-filters-desktop")
 			var text: String = story.shell.journal_screen.log_text.get_parsed_text()
 			tests.check(text.contains("Запись журнала 505") and text.contains("Запись журнала 006") and not text.contains("Запись журнала 005") and recent_count.get_selected_id() == 500, "The list defaults to 500 records")
 			await story.choose(recent_count, 0)
+			await _apply_filters()
 			text = story.shell.journal_screen.log_text.get_parsed_text()
 			tests.check(text.contains("Запись журнала 406") and not text.contains("Запись журнала 405"), "The last 100 option fetches a shorter slice")
-			await story.choose(recent_count, 3)
-			tests.check(recent_count.get_selected_id() == 5000 and story.shell.journal_screen.log_text.get_parsed_text().contains("Запись журнала 001"), "The last 5000 option loads records that were outside the shorter slice")
-			await story.choose(recent_count, 0)
+			filters = await _open_filters()
+			await story.choose(filters.recent_count, 3)
+			await _apply_filters()
+			tests.check(story.shell.journal_screen.log_text.get_parsed_text().contains("Запись журнала 001"), "The last 5000 option loads records that were outside the shorter slice")
+			filters = await _open_filters()
+			await story.choose(filters.recent_count, 0)
+			await _apply_filters()
 			await story.type_text(story.shell.journal_screen.log_search, "Запись журнала 001")
 			tests.check(story.shell.journal_screen.log_text.get_parsed_text().ends_with("Запись журнала 001"), "Search can find older records outside the preview")
 		)
@@ -50,10 +67,12 @@ func _run() -> void:
 			]
 			story.present_journal()
 			await story.click(story.shell.nav_logs)
-			await story.menu_item(story.shell.journal_screen.log_filters.source, 2)
-			await story.key(KEY_ESCAPE, story.shell.journal_screen.log_filters.source.get_popup())
-			tests.check(story.fits(story.shell.journal_screen.log_filters.level) and not story.shell.journal_screen.log_filters_button.is_visible_in_tree() and story.shell.journal_screen.log_filters.source.global_position.x >= story.shell.journal_screen.log_search.get_global_rect().end.x and story.shell.journal_screen.log_export.global_position.y >= story.shell.journal_screen.log_search.get_global_rect().end.y and not story.shell.journal_screen.log_export.text.is_empty(), "Desktop shows only inline source and level, with labeled actions on the row below")
-			for control: Control in [story.shell.journal_screen.log_search, story.shell.journal_screen.log_filters.source, story.shell.journal_screen.log_export, story.shell.journal_screen.log_follow]:
+			var filters: JournalFilterGroup = await _open_filters()
+			await story.menu_item(filters.source, 2)
+			await story.key(KEY_ESCAPE, filters.source.get_popup())
+			await _apply_filters()
+			tests.check(story.fits(story.shell.journal_screen.log_filters_button) and story.shell.journal_screen.log_filters_button.global_position.y == story.shell.journal_screen.log_search.global_position.y and story.shell.journal_screen.log_export.global_position.y >= story.shell.journal_screen.log_search.get_global_rect().end.y and not story.shell.journal_screen.log_export.text.is_empty(), "Desktop shows a filter button beside search and labeled actions below")
+			for control: Control in [story.shell.journal_screen.log_search, story.shell.journal_screen.log_filters_button, story.shell.journal_screen.log_export, story.shell.journal_screen.log_follow]:
 				tests.check(is_equal_approx(control.size.y, 44.0), "Standard text field, selector, action and checkbox share the Medium height")
 			tests.check(story.shell.journal_screen.log_follow.global_position.y == story.shell.journal_screen.log_export.global_position.y and story.shell.journal_screen.log_follow.get_global_rect().end.x <= story.shell.journal_screen.log_export.global_position.x and story.shell.journal_screen.log_export.get_global_rect().end.x <= story.shell.journal_screen.log_clear.global_position.x, "The action row orders autoscroll, export and clear")
 			await story.type_text(story.shell.journal_screen.log_search, "SERVER")
@@ -66,15 +85,17 @@ func _run() -> void:
 			tests.check(story.shell.journal_screen.log_text.get_parsed_text().is_empty(), "A query with no matches shows no invented entries")
 			story.resize(Vector2i(610, 700))
 			await story.frames()
-			tests.check(story.fits(story.shell.journal_screen.log_search) and story.fits(story.shell.journal_screen.log_filters.source) and story.fits(story.shell.journal_screen.log_filters.level) and story.fits(story.shell.journal_screen.log_filters.recent_count), "All three filters fit beside a narrow desktop sidebar")
+			tests.check(story.fits(story.shell.journal_screen.log_search) and story.fits(story.shell.journal_screen.log_filters_button), "Search and Filters fit beside a narrow desktop sidebar")
 		)
 
 		await tests.it("follows new entries without freezing collection when following is off", func() -> void:
 			await story.open(Vector2i(1280, 800))
 			await story.click(story.shell.nav_logs)
-			await story.menu_item(story.shell.journal_screen.log_filters.source, 0)
-			await story.menu_item(story.shell.journal_screen.log_filters.source, 1)
-			await story.key(KEY_ESCAPE, story.shell.journal_screen.log_filters.source.get_popup())
+			var filters: JournalFilterGroup = await _open_filters()
+			await story.menu_item(filters.source, 0)
+			await story.menu_item(filters.source, 1)
+			await story.key(KEY_ESCAPE, filters.source.get_popup())
+			await _apply_filters()
 			tests.check(story.shell.journal_screen.log_follow.button_pressed, "Following is enabled by default")
 			await story.click(story.shell.journal_screen.log_follow)
 			for index: int in 120:
@@ -146,7 +167,7 @@ func _run() -> void:
 			await story.click(story.shell.settings_page.section_logs)
 			await story.click(story.shell.journal_screen.log_follow)
 			await story.scroll_to_top(story.shell.journal_screen.log_scroll)
-			tests.check(story.fits(story.shell.journal_screen.log_filters_button) and not story.shell.journal_screen.log_filters.is_visible_in_tree() and story.shell.journal_screen.log_filters_button.global_position.y == story.shell.journal_screen.log_search.global_position.y, "Mobile shows a single filter button beside search")
+			tests.check(story.fits(story.shell.journal_screen.log_filters_button) and story.shell.journal_screen.log_filters_button.global_position.y == story.shell.journal_screen.log_search.global_position.y, "Mobile shows a single filter button beside search")
 			for button: Button in [story.shell.journal_screen.log_export, story.shell.journal_screen.log_clear]:
 				tests.check(story.fits(button) and button.global_position.y >= story.shell.journal_screen.log_search.get_global_rect().end.y and button.text.is_empty() and button.icon != null and button.size.x >= 44 and button.size.y >= 44 and not button.tooltip_text.is_empty() and not button.accessibility_name.is_empty(), "The icon action below search is identifiable and has a reachable 44px touch target: " + button.tooltip_text)
 			await story.type_text(story.shell.journal_screen.log_search, "APP")
@@ -166,6 +187,10 @@ func _run() -> void:
 			tests.check(dialog != null and story.fits(dialog.get_node("%Apply") as Button), "Apply stays visible at 320×480")
 			var filters: JournalFilterGroup = dialog.get_node("%Filters") as JournalFilterGroup
 			var selector: KitSelect = filters.recent_count
+			await story.capture("filters-small")
+			await story.choose(filters.period_field.select, 0)
+			tests.check(filters.period_field.select.get_selected_id() == Constants.JournalExportPeriod.HOUR, "The last hour is selectable on a small phone")
+			tests.check(filters.period_field.select.get_global_rect().end.x == (dialog.get_node("%Apply") as Button).get_global_rect().end.x, "Filter fields align with the dialog actions")
 			await story.click(selector)
 			var popup: PopupPanel = selector.choices_popup
 			tests.check(popup.visible and popup.position.y >= 0 and popup.position.y + popup.size.y < selector.get_screen_transform().origin.y, "The recent count menu opens above the selector and clear of Apply")
@@ -203,6 +228,7 @@ func _run() -> void:
 			await story.menu_item(filters.level, 2)
 			await story.key(KEY_ESCAPE, filters.level.get_popup())
 			await story.choose(filters.recent_count, 2)
+			await story.choose(filters.period_field.select, 1)
 			await story.capture("logs-filters-phone")
 			tests.check(story.shell.journal_screen.log_text.get_parsed_text() == text, "Edits in the dialog do not filter the logs before Apply")
 			await story.click(dialog.get_node("%Apply") as Button)
@@ -212,6 +238,7 @@ func _run() -> void:
 			dialog = story.shell.dialog_manager.current_dialog
 			filters = dialog.get_node("%Filters") as JournalFilterGroup
 			tests.check(filters.source_field.selection() == PackedStringArray(["CORE"]) and filters.level_field.selection() == PackedStringArray(["DEBUG", "ERROR"]) and filters.recent_count.get_selected_id() == 1000, "Reopening the modal restores sources, levels and record count")
+			tests.check(filters.period_field.select.get_selected_id() == Constants.JournalExportPeriod.RUN, "Reopening Filters restores the current session period")
 			await story.menu_item(filters.source, 0)
 			await story.key(KEY_ESCAPE, filters.source.get_popup())
 			await story.click(dialog.get_node("%Cancel") as Button)

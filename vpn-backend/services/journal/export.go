@@ -14,9 +14,16 @@ import (
 
 // ExportPeriod exports a complete diagnostic interval, independently of the viewer.
 func (j *Journal) ExportPeriod(ctx context.Context, period string, output io.Writer) error {
-	var query models.JournalQuery
+	query := models.JournalQuery{Period: period}
+	if err := j.applyPeriod(&query); err != nil {
+		return err
+	}
+	return j.Export(ctx, query, output)
+}
+
+func (j *Journal) applyPeriod(query *models.JournalQuery) error {
 	now := time.Now()
-	switch period {
+	switch query.Period {
 	case "run":
 		query.BackendRunID = j.runID
 	case "hour":
@@ -33,9 +40,9 @@ func (j *Journal) ExportPeriod(ctx context.Context, period string, output io.Wri
 		query.From = utils.UTCTimestamp(now.Add(-7 * 24 * time.Hour))
 	case "all":
 	default:
-		return models.NewError("journal_query", "unknown journal export period")
+		return models.NewError("journal_query", "unknown journal period")
 	}
-	return j.Export(ctx, query, output)
+	return nil
 }
 
 func (j *Journal) Export(ctx context.Context, query models.JournalQuery, output io.Writer) error {

@@ -239,25 +239,45 @@ func _run() -> void:
 			await story.capture("resumed-existing-session")
 		)
 
-		await tests.it("shows startup progress and disables Connect until the service responds", func() -> void:
+		await tests.it("shows startup progress without an unconfirmed connection action", func() -> void:
 			await story.open(Vector2i(390, 844), 0, true)
 			var home: KitHome = story.shell.home
-			tests.check(home.hero_status.text == "Читаем настройки…" and home.hero_status.get_visible_line_count() == 1 and home.status_spinner.is_visible_in_tree() and not story.shell.notice_overlay.alert.visible, "Home explains that settings are loading and shows progress")
+			tests.check(home.hero_status.text == "Инициализация…" and home.hero_status.get_visible_line_count() == 1 and home.status_spinner.is_visible_in_tree() and not story.shell.notice_overlay.alert.visible, "Home shows initialization progress")
+			tests.check(story.fits(home.add_profile) and story.fits(home.check_connection) and story.fits(home.profile) and home.add_profile.disabled and home.check_connection.disabled, "Header actions and profile selection stay visible during initialization")
+			var header: Rect2 = home.home_header.get_global_rect()
+			var picker: Rect2 = home.profile.get_global_rect()
+			var add_button: Rect2 = home.add_profile.get_global_rect()
 			tests.check(home.status_spinner.get_global_rect().end.x <= home.hero_status.global_position.x and absf(home.status_spinner.get_global_rect().get_center().y - home.hero_status.get_global_rect().get_center().y) <= 1.0, "The spinner sits to the left of the status on the same line")
-			tests.check(home.power.disabled and home.profile.disabled and home.power.text == "Подключить", "Connect stays visible but disabled until the backend responds")
-			await story.click(home.power)
-			tests.check(story.connections == 0, "Tapping disabled Connect does not start the VPN")
+			tests.check(not home.power.is_visible_in_tree() and home.profile.disabled, "Startup hides the action until the service reports its state")
+			var mascot: Rect2 = home.scope.mascot.get_global_rect()
+			var status_y: float = home.hero_status.global_position.y
 			await story.click(home.scope.mascot)
 			tests.check(home.scope.mascot.expression == &"sleep" and story.pets == 0, "The frog stays asleep while settings load")
-			var connect_width: float = home.power.size.x
 			await story.capture("waiting-for-service")
 			var confirmed: VpnView = VpnView.new()
 			confirmed.received = true
 			confirmed.synchronized = true
 			VpnControl.set_fixture_view(confirmed)
 			await story.frames()
-			tests.check(home.power.visible and home.power.text == "Добавить профиль" and not home.power.disabled and home.power.size.x > connect_width, "The available profile action fits its longer text")
+			tests.check(story.fits(home.power) and home.power.text == "Добавить профиль" and not home.power.disabled, "An empty store offers profile import")
+			tests.check(mascot == home.scope.mascot.get_global_rect() and status_y == home.hero_status.global_position.y, "Showing the action keeps the mascot and status in place")
 			tests.check(not home.status_spinner.is_visible_in_tree(), "The startup spinner disappears after the first response")
+			tests.check(header == home.home_header.get_global_rect() and picker == home.profile.get_global_rect() and add_button == home.add_profile.get_global_rect(), "An empty response keeps the header and selector in place")
+		)
+
+		await tests.it("shows Disconnect directly when the VPN is already active at startup", func() -> void:
+			await story.open(Vector2i(1280, 800), 0, true)
+			var home: KitHome = story.shell.home
+			tests.check(not home.power.is_visible_in_tree(), "No action is offered before the first snapshot")
+			var status_y: float = home.hero_status.global_position.y
+			var confirmed: VpnView = VpnView.new()
+			confirmed.received = true
+			confirmed.synchronized = true
+			confirmed.snapshot.state = Constants.ConnectionState.CONNECTED
+			VpnControl.set_fixture_view(confirmed)
+			await story.frames()
+			tests.check(story.fits(home.power) and home.power.text == "Отключить" and not home.power.disabled, "An existing session immediately offers Disconnect")
+			tests.check(status_y == home.hero_status.global_position.y, "The confirmed status stays in place")
 		)
 
 		await tests.it("warns about the service only after a failed state check and clears the warning on recovery", func() -> void:

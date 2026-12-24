@@ -79,8 +79,7 @@ def build_release(options: argparse.Namespace, version: str, output: Path) -> li
     if not options.windows_installer:
         run(sys.executable, "packaging/windows/build_windows.py", *common, "--output", str(windows),
             "--unsigned", "--wintun", dll, "--wintun-license", license_file)
-    run(sys.executable, "packaging/android/build_android.py", *common, "--output", str(android), "--release",
-        "--update-channel", "github")
+    run(sys.executable, "packaging/android/build_android.py", *common, "--output", str(android), "--release")
 
     artifacts = [
         linux / f"TunGo-Setup-{version}-linux-x86_64.run",

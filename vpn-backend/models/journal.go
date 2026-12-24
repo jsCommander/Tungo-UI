@@ -17,6 +17,7 @@ type JournalEntry struct {
 }
 
 type JournalQuery struct {
+	Period       string   `json:"period"`
 	BeforeID     int64    `json:"before_id"`
 	Limit        int      `json:"limit"`
 	Search       string   `json:"search"`

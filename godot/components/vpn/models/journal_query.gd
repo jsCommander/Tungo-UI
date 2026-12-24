@@ -11,12 +11,14 @@ var session_id: String = ""
 var from: String = ""
 var until: String = ""
 var before_id: int = 0
-var limit: int = 100
+var limit: int = 500
+var period: Constants.JournalExportPeriod = Constants.JournalExportPeriod.ALL
 
 # --- Public ---
 
 func parameters() -> String:
 	var filters: Dictionary = {
+		"period": Constants.JOURNAL_EXPORT_PERIODS[period],
 		"search": search, "component": component,
 		"backend_run_id": backend_run_id, "session_id": session_id, "from": from, "until": until,
 		"before_id": str(before_id), "limit": str(limit),

@@ -387,9 +387,6 @@ msgstr "No events yet"
 msgid "Нет профилей"
 msgstr "No profiles"
 
-msgid "Станет доступно после загрузки настроек"
-msgstr "Available after settings finish loading"
-
 msgid "%s/с"
 msgstr "%s/s"
 
@@ -549,8 +546,8 @@ msgstr "Disconnecting…"
 msgid "Не удалось подключиться"
 msgstr "Could not connect"
 
-msgid "Читаем настройки…"
-msgstr "Loading settings…"
+msgid "Инициализация…"
+msgstr "Initializing…"
 
 msgid "Статус VPN неизвестен"
 msgstr "VPN status unknown"
@@ -750,14 +747,11 @@ msgstr "Install"
 msgid "Установить %s"
 msgstr "Install %s"
 
-msgid "Открыть магазин"
-msgstr "Open store"
+msgid "Скачать APK"
+msgstr "Download APK"
 
-msgid "в магазине"
-msgstr "in the app store"
-
-msgid "магазин недоступен"
-msgstr "app store unavailable"
+msgid "APK недоступен"
+msgstr "APK unavailable"
 
 msgid "проверяем…"
 msgstr "checking…"
@@ -792,8 +786,8 @@ msgstr "The update file could not be verified. Tap Install to download it again.
 msgid "Служба TunGo не ответила. Подождите и нажмите «Проверить» снова."
 msgstr "The TunGo service did not respond. Wait a moment, then tap Check again."
 
-msgid "Не удалось открыть магазин. Откройте его вручную и найдите TunGo."
-msgstr "Could not open the store. Open it manually and search for TunGo."
+msgid "Не удалось открыть страницу обновления. Повторите проверку."
+msgstr "Could not open the update page. Check for updates again."
 
 msgid "Не удалось открыть GitHub. Откройте страницу релизов TunGo в браузере."
 msgstr "Could not open GitHub. Open the TunGo releases page in your browser."

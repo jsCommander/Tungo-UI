@@ -8,6 +8,11 @@ signal manual_scroll
 
 @export var viewport: ScrollContainer
 @export var slider: VSlider
+@export var show_compact_slider: bool = true
+
+# --- State ---
+
+var _show_slider: bool = true
 
 # --- Lifecycle ---
 
@@ -57,8 +62,10 @@ func set_enabled(enabled: bool) -> void:
 
 func apply_density(density: Constants.UiDensity) -> void:
 	var compact: bool = density == Constants.UiDensity.COMPACT
+	_show_slider = not compact or show_compact_slider
 	slider.theme_type_variation = &"KitTouchVerticalScale" if compact else &"KitVerticalScale"
 	slider.custom_minimum_size.x = 48.0 if compact else 24.0
+	_sync()
 
 
 # --- Private ---
@@ -70,4 +77,4 @@ func _sync() -> void:
 	slider.max_value = limit
 	slider.set_value_no_signal(limit - bar.value)
 	slider.set_block_signals(false)
-	slider.visible = viewport.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED and limit > 0.0
+	slider.visible = _show_slider and viewport.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED and limit > 0.0

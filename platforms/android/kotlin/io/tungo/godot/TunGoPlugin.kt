@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.VpnService
-import android.net.Uri
 import android.provider.DocumentsContract
 import android.os.Handler
 import android.os.IBinder
@@ -14,7 +13,6 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.util.Log
-import io.tungo.vpn.BuildConfig
 import io.tungo.vpn.TunGoVpnService
 import io.tungo.vpn.VpnNotificationPermission
 import org.godotengine.godot.Godot
@@ -69,36 +67,11 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot fun get_density(): Double = context.resources.displayMetrics.density.toDouble()
 
-    @UsedByGodot fun has_update_store(): Boolean =
-        BuildConfig.UPDATE_CHANNEL == "fdroid" || BuildConfig.UPDATE_CHANNEL == "play"
-
-    @UsedByGodot fun open_update_store(): Boolean {
-        if (!has_update_store() || destroyed) return false
-        val activity = activity ?: return false
-        val fdroid = BuildConfig.UPDATE_CHANNEL == "fdroid"
-        val page = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
-            .setPackage(if (fdroid) "org.fdroid.fdroid" else "com.android.vending")
-        try {
-            activity.startActivity(page)
-            return true
-        } catch (_: android.content.ActivityNotFoundException) {
-            val url = if (fdroid) "https://jscommander.github.io/fdroid-repo/"
-                else "https://play.google.com/store/apps/details?id=${context.packageName}"
-            return try {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                true
-            } catch (_: android.content.ActivityNotFoundException) {
-                Log.w("TunGo", "Could not open the update store")
-                false
-            }
-        }
-    }
-
     @UsedByGodot fun install_update(path: String, version: String) {
         main.post {
             if (destroyed) return@post
             val host = activity
-            val result = if (BuildConfig.UPDATE_CHANNEL == "github" && host != null && !host.isFinishing) {
+            val result = if (host != null && !host.isFinishing) {
                 openUpdateInstaller(host, path, version)
             } else {
                 UpdateInstallOutcome(UpdateInstallResult.UNAVAILABLE)

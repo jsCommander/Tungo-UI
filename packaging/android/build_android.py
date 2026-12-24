@@ -96,8 +96,7 @@ def main(args: argparse.Namespace) -> None:
     assets.mkdir(parents=True,exist_ok=True)
     (assets/"THIRD-PARTY-NOTICES.txt").write_text(collect(args.go))
     shutil.copy2(ROOT/"LICENSE",assets/"TUNGO-LICENSE.txt")
-    env=dict(os.environ,JAVA_HOME=str(java),ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk),
-             TUNGO_ANDROID_UPDATE_CHANNEL=args.update_channel)
+    env=dict(os.environ,JAVA_HOME=str(java),ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk))
     args.java, args.sdk = str(java), str(sdk)
     subprocess.run(["sh",str(template/"gradlew"),"-p",str(ANDROID),"assembleRelease","--no-daemon",f"-PgodotAar={aar}"],env=env,check=True)
     output=UI/"addons/tungo"
@@ -198,6 +197,8 @@ def export_apk(args: argparse.Namespace, env: dict[str, str]) -> None:
         if not actual or actual[1].upper()!=expected_certificate:
             raise RuntimeError("Exported APK does not match ANDROID_RELEASE_KEY; nothing may be published.")
     metadata=subprocess.check_output([str(Path(args.sdk)/"build-tools/36.1.0/aapt"),"dump","badging",str(apk)],env=env,text=True)
+    if "android.permission.REQUEST_INSTALL_PACKAGES" not in metadata:
+        raise RuntimeError("APK cannot request installation of updates.")
     import configparser
     presets=configparser.ConfigParser(interpolation=None)
     presets.read(UI/"export_presets.cfg")
@@ -220,5 +221,4 @@ if __name__=="__main__":
     p.add_argument("--sdk",default=environment["ANDROID_HOME"])
     p.add_argument("--java",default=environment["JAVA_HOME"])
     p.add_argument("--templates",help="Directory with matching Godot export templates")
-    p.add_argument("--update-channel", choices=("github", "fdroid", "play"), default="fdroid")
     main(p.parse_args())

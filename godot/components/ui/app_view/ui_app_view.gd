@@ -123,7 +123,7 @@ func _on_viewport_resized() -> void:
 		else:
 			navigation_panel.remove_from_group(KitSelect.POPUP_BOTTOM_BAR_GROUP)
 		_density = density
-	_frame.content_margin_left = 6.0 if compact else 0.0
+	_frame.content_margin_left = 10.0 if compact else 0.0
 	_frame.content_margin_right = _frame.content_margin_left
 	_frame.content_margin_top = 6.0 if compact else 0.0
 	_frame.content_margin_bottom = 10.0 if compact else 0.0
@@ -145,7 +145,7 @@ func _on_viewport_resized() -> void:
 	if settings_page != null:
 		settings_page.apply_density(_density)
 	if journal_screen != null:
-		journal_screen.apply_density(_density, window_width)
+		journal_screen.apply_density(_density)
 	_present_navigation()
 	_position_notice.call_deferred()
 
@@ -241,7 +241,7 @@ func _mount_page(page: Constants.Page) -> Control:
 		Constants.Page.LOGS:
 			journal_screen = screen as JournalScreen
 			journal_screen.dialog_manager = dialog_manager
-			journal_screen.apply_density(_density, get_viewport().get_visible_rect().size.x)
+			journal_screen.apply_density(_density)
 			journal_screen.apply_theme(root.theme)
 			journal_screen.present(_view)
 		Constants.Page.ABOUT:

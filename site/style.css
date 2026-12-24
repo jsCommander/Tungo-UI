@@ -188,7 +188,7 @@ figcaption {
 }
 
 .platform-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-top: 1.25rem;
 }
 
@@ -241,11 +241,16 @@ code {
 .footer-inner p { margin-top: .25rem; }
 .footer-inner nav { flex-wrap: wrap; }
 
+@media (max-width: 68rem) {
+  .platform-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 46rem) {
   .platform-grid, .feature-list { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 34rem) {
+  .header-inner { padding-block: .75rem; }
   .screenshots { grid-template-columns: minmax(0, 1fr); }
   .phone-preview {
     width: min(100%, 12.5rem);

@@ -224,6 +224,10 @@ func TestJournalDiagnosticsAreFilteredPagedAndExportedAcrossBackendRuns(t *testi
 		!strings.Contains(runs.Entries[1].Message, "stopped") {
 		t.Fatal("backend runs were not separated across restart", runs)
 	}
+	current := readPage(second, "/journal?component=BACKEND&period=run")
+	if len(current.Entries) != 1 || current.Entries[0].ID != runs.Entries[0].ID {
+		t.Fatal("current session included a previous backend run", current)
+	}
 	missing := filepath.Join(dir, "unavailable-system-temp")
 	for _, variable := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(variable, missing)

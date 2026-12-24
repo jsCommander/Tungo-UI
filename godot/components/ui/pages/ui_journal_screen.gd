@@ -4,13 +4,10 @@ class_name JournalScreen extends KitSection
 
 const JOURNAL_FILTER_DIALOG: PackedScene = preload("res://components/ui/journal_filter_dialog/ui_journal_filter_dialog.tscn")
 const JOURNAL_EXPORT_DIALOG: PackedScene = preload("res://components/ui/journal_export_dialog/ui_journal_export_dialog.tscn")
-const JOURNAL_INLINE_FILTER_WIDTH: float = 900.0
 
 # --- @onready ---
 
 @onready var log_search: LineEdit = %LogSearch
-@onready var log_search_row: BoxContainer = %SearchRow
-@onready var log_filters: JournalFilterGroup = %LogFilters
 @onready var log_filters_button: Button = %LogFiltersButton
 @onready var log_follow: CheckBox = %LogFollow
 @onready var log_panel: KitScrollPanel = %LogPanel
@@ -35,6 +32,7 @@ var _journal_entries: Array[JournalEntry] = []
 var _journal_unsaved: Array[JournalEntry] = []
 var _journal_pending: bool = false
 var _journal_query: JournalQuery
+var _filters: JournalQuery = JournalQuery.new()
 var _journal_request_revision: int = -1
 var _journal_request_instance: String = ""
 var _journal_request_reset: int = 0
@@ -62,7 +60,6 @@ func _input(event: InputEvent) -> void:
 
 func _ready() -> void:
 	super._ready()
-	log_filters.changed.connect(_on_log_filter)
 	log_filters_button.pressed.connect(_on_log_filters_requested)
 	log_search.text_changed.connect(_on_log_filter.unbind(1))
 	log_follow.toggled.connect(_on_log_follow)
@@ -91,10 +88,10 @@ func _on_journal_local_entries_changed() -> void:
 func _on_log_filters_requested() -> void:
 	if dialog_manager.is_open:
 		return
-	var result: Dictionary = await dialog_manager.open_dialog(JOURNAL_FILTER_DIALOG, {"filters": log_filters.filters()})
+	var result: Dictionary = await dialog_manager.open_dialog(JOURNAL_FILTER_DIALOG, {"filters": _filters})
 	var query: JournalQuery = result.get("filters") as JournalQuery
 	if query != null:
-		log_filters.present(query)
+		_filters = query
 		_on_log_filter()
 
 
@@ -185,13 +182,8 @@ func apply_theme(next_theme: Theme) -> void:
 	export_dialog.theme = next_theme
 	_refresh_colors()
 
-func apply_density(density: Constants.UiDensity, window_width: float) -> void:
+func apply_density(density: Constants.UiDensity) -> void:
 	var compact: bool = density == Constants.UiDensity.COMPACT
-	log_filters.visible = not compact
-	log_filters_button.visible = compact
-	var stack_filters: bool = not compact and window_width < JOURNAL_INLINE_FILTER_WIDTH
-	log_search_row.vertical = stack_filters
-	log_filters.columns = 2 if stack_filters else 3
 	log_export.text = "" if compact else "Экспорт"
 	log_clear.text = "" if compact else "Очистить"
 	for action: Button in [log_export, log_clear]:
@@ -299,7 +291,11 @@ func _current_journal_request() -> bool:
 
 
 func _journal_filters() -> JournalQuery:
-	var query: JournalQuery = log_filters.filters()
+	var query: JournalQuery = JournalQuery.new()
+	query.sources = _filters.sources
+	query.levels = _filters.levels
+	query.limit = _filters.limit
+	query.period = _filters.period
 	query.search = log_search.text
 	return query
 
@@ -361,7 +357,7 @@ func _collect_logs() -> void:
 	for entry: JournalEntry in _displayed_logs:
 		if not entry.client_id.is_empty():
 			persisted[entry.client_id] = true
-	var latest_page_full: bool = _journal_entries.size() >= log_filters.recent_count.get_selected_id()
+	var latest_page_full: bool = _journal_entries.size() >= _filters.limit
 	for entry: JournalEntry in _local_journal_entries:
 		var update_failure: bool = entry.component == "UPDATE" and entry.level == "WARN"
 		if not persisted.has(entry.client_id) and (update_failure or (not latest_page_full and not entry.submitted)):

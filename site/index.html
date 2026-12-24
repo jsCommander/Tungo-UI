@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="TunGo UI: графический интерфейс для VPN TunGo на macOS, Linux и Android. Управление подключением, статистика трафика и диагностика.">
-  <title>TunGo UI — графический интерфейс для VPN TunGo</title>
+  <meta name="description" content="Скачай TunGo UI для Windows, macOS, Linux или Android. Подключайся к серверу TunGo по WSS, UDP или TCP. Для подключения нужна конфигурация клиента.">
+  <title>TunGo UI — VPN-клиент для Windows, macOS, Linux и Android</title>
   <link rel="canonical" href="https://tungo-ui.ru/">
   <link rel="icon" href="assets/frog.webp" type="image/webp">
   <link rel="stylesheet" href="style.css">
@@ -28,19 +28,19 @@
 
   <main id="main" class="container">
     <section class="hero" aria-labelledby="hero-title">
-      <h1 id="hero-title">Графический интерфейс для VPN TunGo</h1>
-      <p>Управление VPN, статистика трафика и диагностика на macOS, Linux и Android.</p>
+      <h1 id="hero-title">VPN-клиент для сервера TunGo</h1>
+      <p>Добавь конфигурацию клиента из файла или буфера обмена и нажми «Подключить».</p>
       <div class="screenshots">
         <figure>
           <a href="assets/desktop.webp">
-            <img class="screenshot" src="assets/desktop.webp" width="1560" height="1050"
+            <img class="screenshot" src="assets/desktop.webp" width="1040" height="700"
                  alt="Главный экран на компьютере: VPN подключён, внизу статистика сеанса">
           </a>
           <figcaption>На компьютере</figcaption>
         </figure>
         <figure class="phone-preview">
           <a href="assets/mobile.webp">
-            <img class="screenshot" src="assets/mobile.webp" width="520" height="1125"
+            <img class="screenshot" src="assets/mobile.webp" width="390" height="844"
                  alt="Главный экран на телефоне с кнопкой «Подключить»">
           </a>
           <figcaption>На телефоне</figcaption>
@@ -53,19 +53,27 @@
           </svg>
           Скачать TunGo UI
         </a>
-        <p>Последний релиз на GitHub: macOS, Linux и Android</p>
+        <p>На GitHub выбери установщик для Windows, macOS, Linux или Android.</p>
       </div>
     </section>
 
     <section id="platforms" class="platforms" aria-labelledby="platforms-title" tabindex="-1">
-      <h2 id="platforms-title">Поддерживаемые платформы</h2>
+      <h2 id="platforms-title">Как установить TunGo UI</h2>
       <div class="platform-grid">
+        <article class="platform-card">
+          <svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="3" width="20" height="14" rx="2"/>
+            <path d="M12 17v4m-5 0h10"/>
+          </svg>
+          <h3>Windows</h3>
+          <p>x86-64. Запусти файл <code>.exe</code> и разреши мастеру установить службу VPN.</p>
+        </article>
         <article class="platform-card">
           <svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 17V6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v11M2 17h20l-1.5 2h-17z"/>
           </svg>
           <h3>macOS</h3>
-          <p>Intel и Apple Silicon. Распакуй <code>.zip</code> и перенеси TunGo в «Программы».</p>
+          <p>macOS 13 и новее, Intel или Apple Silicon. Распакуй <code>.zip</code> и запусти «TunGo Setup».</p>
         </article>
         <article class="platform-card">
           <svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -73,7 +81,7 @@
             <path d="m7 9 3 3-3 3m6 0h4"/>
           </svg>
           <h3>Linux</h3>
-          <p>x86-64. Скачай <code>.run</code> и запусти его через <code>sh</code>: откроется установщик.</p>
+          <p>x86-64 с systemd и <code>pkexec</code>. В папке загрузок выполни от обычного пользователя <code>sh ./TunGo-Setup-*.run</code>.</p>
         </article>
         <article class="platform-card">
           <svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -81,7 +89,7 @@
             <path d="M11 18.5h2"/>
           </svg>
           <h3>Android</h3>
-          <p>ARM64. Скачай и установи <code>.apk</code>.</p>
+          <p>Android 8 и новее, ARM64. Установи <code>.apk</code>. При первом подключении разреши TunGo создать VPN.</p>
         </article>
       </div>
     </section>
@@ -90,8 +98,8 @@
       <h2 id="features-title">Возможности TunGo UI</h2>
       <ul class="feature-list">
         <li>
-          <h3>Российские IP и приложения без VPN</h3>
-          <p>Трафик к российским IP-адресам можно направить напрямую. На Android это также доступно для российских приложений из встроенного списка.</p>
+          <h3>Обход VPN</h3>
+          <p>Можно направить трафик к российским IP-адресам в обход VPN. На Android список адресов ограничен. Отдельно можно включить обход для Android-приложений из встроенного списка.</p>
         </li>
         <li>
           <h3>Проверка доступности</h3>
@@ -99,11 +107,11 @@
         </li>
         <li>
           <h3>Трафик и журнал</h3>
-          <p>Скорость, объём трафика, время сеанса и число обрывов видны на главном экране. Журнал можно сохранить в файл.</p>
+          <p>Во время подключения видны скорость, объём трафика и число обрывов. В журнале можно найти события за нужный период и сохранить их в файл.</p>
         </li>
         <li>
           <h3>Несколько серверов</h3>
-          <p>Храни конфигурации нескольких серверов и переключайся между ними в приложении.</p>
+          <p>Сохрани отдельный профиль для каждого сервера и выбирай нужный перед подключением. TunGo поддерживает WSS, UDP и TCP.</p>
         </li>
       </ul>
     </section>

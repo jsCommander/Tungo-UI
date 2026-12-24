@@ -45,6 +45,8 @@ func _run() -> void:
 			await story.tap(story.shell.settings_page.section_profiles)
 			var scroll: ScrollContainer = story.shell.page_scroll
 			var row: ProfileRow = story.shell.profiles_page.profile_rows.get_child(1) as ProfileRow
+			tests.check(row.global_position.x == 10.0 and row.get_global_rect().end.x == 380.0, "A long profile list keeps equal phone margins while scrollable")
+			await story.capture("scrollable-profiles")
 			await story.swipe(row.edit_button.get_global_rect().get_center())
 			tests.check(scroll.scroll_vertical > 0 and not story.shell.dialog_manager.is_open, "A swipe starting on Edit scrolls without opening the editor")
 			for _attempt: int in 6:

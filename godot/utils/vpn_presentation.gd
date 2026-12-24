@@ -187,7 +187,7 @@ const ERROR_MESSAGES: Dictionary[int, String] = {
 	Constants.ErrorCode.UPDATE_VERSION_CHANGED: "Версия обновления изменилась. Нажмите «Проверить».",
 	Constants.ErrorCode.UPDATE_CONTROL_FAILED: "Служба TunGo не ответила. Подождите и нажмите «Проверить» снова.",
 	Constants.ErrorCode.UPDATE_RELEASE_OPEN_FAILED: "Не удалось открыть GitHub. Откройте страницу релизов TunGo в браузере.",
-	Constants.ErrorCode.UPDATE_STORE_OPEN_FAILED: "Не удалось открыть магазин. Откройте его вручную и найдите TunGo.",
+	Constants.ErrorCode.UPDATE_STORE_OPEN_FAILED: "Не удалось открыть страницу обновления. Повторите проверку.",
 	Constants.ErrorCode.UPDATE_INSTALL_UNAVAILABLE: "Встроенная установка недоступна. Скачайте обновление через «Открыть GitHub».",
 	Constants.ErrorCode.UPDATE_INSTALL_INVALID_LOCATION: "Не удалось открыть загруженный APK. Скачайте TunGo с GitHub.",
 	Constants.ErrorCode.UPDATE_INSTALL_APK_MISSING: "Не удалось открыть загруженный APK. Проверьте обновления и скачайте его заново.",
@@ -221,7 +221,7 @@ static func journal_color_name(entry: JournalEntry) -> StringName:
 
 static func status(view: VpnView) -> String:
 	if not view.received:
-		return TranslationServer.translate("Читаем настройки…" if view.sync_message.is_empty() else "Статус VPN неизвестен")
+		return TranslationServer.translate("Инициализация…" if view.sync_message.is_empty() else "Статус VPN неизвестен")
 	var current: String = "Нет профилей"
 	if view.snapshot.state == Constants.ConnectionState.ERROR:
 		current = error_identifier(_snapshot_error_code(view.snapshot))

@@ -10,6 +10,7 @@ extends BaseDialog
 
 func _ready() -> void:
 	filters.recent_count.popup_bottom_limit = apply
+	filters.period_field.select.popup_bottom_limit = apply
 	cancel.pressed.connect(_on_cancel)
 	apply.pressed.connect(_on_apply)
 

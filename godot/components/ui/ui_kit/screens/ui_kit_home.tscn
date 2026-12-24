@@ -119,6 +119,12 @@ theme_type_variation = &"KitHeroStatus"
 horizontal_alignment = 1
 text_overrun_behavior = 3
 
+[node name="PowerSpace" type="Control" parent="Grid/Upper/VisualCell/Display/Actions"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+
 [node name="Power" parent="Grid/Upper/VisualCell/Display/Actions" instance=ExtResource("3")]
 unique_name_in_owner = true
 layout_mode = 2

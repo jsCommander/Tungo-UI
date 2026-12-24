@@ -31,6 +31,7 @@ signal statistics_layout_changed
 @onready var add_profile: Button = %AddProfile
 @onready var check_connection: Button = %CheckConnection
 @onready var power: Button = %Power
+@onready var power_space: Control = %PowerSpace
 @onready var scope: KitScope = %Scope
 @onready var grid: VBoxContainer = %Grid
 @onready var upper: BoxContainer = %Upper
@@ -113,7 +114,7 @@ func present_profiles(profiles: Array[ProfileInfo], selected: int) -> void:
 	profile.clear()
 	profile.accessibility_description = ""
 	if profiles.is_empty():
-		profile.add_item("Нет профилей")
+		profile.add_item("Профиль VPN")
 		profile.select(0)
 		return
 	for index: int in profiles.size():
@@ -154,17 +155,17 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 	add_profile.disabled = not view.synchronized
 	check_connection.disabled = not connected
 	power.disabled = not view.synchronized or stopping
-	if classic_panel and loading:
-		power.theme_type_variation = &"KitUnavailableAction"
-		power.icon = CONNECT_ICON
-	elif classic_panel:
+	power.visible = view.received
+	power_space.visible = not view.received
+	if classic_panel:
 		_present_power_style(has_profiles, disconnect)
 	else:
 		power.theme_type_variation = &"KitDisconnect" if disconnect else &"KitConnect"
 		power.set_pressed_no_signal(disconnect and not stopping)
-	power.text = "Подключить" if loading else VpnPresentation.action_text(disconnect, has_profiles)
-	power.tooltip_text = "Станет доступно после загрузки настроек" if loading else ""
+	power.text = VpnPresentation.action_text(disconnect, has_profiles)
 	power.accessibility_name = power.text
+	if power_space.visible:
+		power_space.custom_minimum_size.y = power.get_combined_minimum_size().y
 	rx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.rx_bytes_per_second) if connected else "—"
 	tx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.tx_bytes_per_second) if connected else "—"
 	var session_running: bool = connected or (view.synchronized and state == Constants.ConnectionState.RECONNECTING)
@@ -174,8 +175,6 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 	var interruptions: int = snapshot.stats.interruptions if session_running else -1
 	session_interruptions.text = str(interruptions) if interruptions >= 0 else "—"
 	if classic_panel:
-		profile_row.visible = has_profiles
-		header_actions.visible = has_profiles
 		# Keep the responsive readout in the layout so the frog and action never jump.
 		status_cell.modulate.a = 1.0 if session_running else 0.0
 		status_cell.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if session_running else Control.MOUSE_BEHAVIOR_DISABLED

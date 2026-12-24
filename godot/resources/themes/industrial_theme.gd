@@ -85,11 +85,11 @@ func _configure() -> void:
 	var hover_face: Color = Color.WHITE if light else face.lightened(0.1)
 	var normal: StyleBox = _metal(button_face, high, button_rim, shadow, 9, 3, Vector4(16, 12, 16, 12))
 	set_type_variation(&"KitRaisedCard", &"PanelContainer")
-	var card_insets: Vector4 = Vector4(16, 10, 10, 10)
+	var card_insets: Vector4 = Vector4(10, 10, 10, 10)
 	var card: StyleBox = _metal(button_face, high, button_rim, shadow, 11, 3, card_insets) if light else _metal(face.lightened(0.06), high, steel.darkened(0.18), shadow, 11, 4, card_insets)
 	set_stylebox("panel", "KitRaisedCard", card)
 	set_type_variation(&"KitProfileRow", &"PanelContainer")
-	var profile_row: StyleBoxFlat = _flat(button_face if light else face.lightened(0.06), 16, 10, 10, 10)
+	var profile_row: StyleBoxFlat = _flat(button_face if light else face.lightened(0.06), 10, 10, 10, 10)
 	profile_row.set_corner_radius_all(9)
 	profile_row.corner_detail = 1
 	set_stylebox("panel", "KitProfileRow", profile_row)
@@ -161,13 +161,6 @@ func _configure() -> void:
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		set_color("icon_%s_color" % state, "KitLabeledIconButton", text)
 	set_color("icon_disabled_color", "KitLabeledIconButton", Color(muted, 0.65))
-	set_type_variation(&"KitUnavailableAction", &"KitLabeledIconButton")
-	var unavailable: IndustrialStyleBox = get_stylebox("normal", "KitLabeledIconButton").duplicate() as IndustrialStyleBox
-	unavailable.face = face.lerp(background, 0.3)
-	unavailable.highlight = high.lerp(unavailable.face, 0.7)
-	set_stylebox("disabled", "KitUnavailableAction", unavailable)
-	set_color("font_disabled_color", "KitUnavailableAction", muted.lerp(background, 0.25))
-	set_color("icon_disabled_color", "KitUnavailableAction", muted.lerp(background, 0.25))
 	_set_button_insets(&"KitLabeledToggleButton", &"KitToggleButton", Vector4(12, 6, 12, 6))
 	for variant: String in ["NavButton", "KitLabeledToggleButton"]:
 		set_constant("h_separation", variant, 8)

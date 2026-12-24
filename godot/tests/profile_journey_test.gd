@@ -52,7 +52,7 @@ func _run() -> void:
 			SB.vpn_state_changed.connect(_on_view)
 			SB.operation_finished.connect(_on_operation)
 			SB.vpn_stopped.connect(_on_stopped)
-			tests.check(story.shell.home.hero_status.text == "Читаем настройки…" and story.shell.home.power.disabled and story.shell.home.profile.disabled, "Startup disables connection and selection until the service responds")
+			tests.check(story.shell.home.hero_status.text == "Инициализация…" and story.shell.home.power.disabled and story.shell.home.profile.disabled, "Startup disables connection and selection until the service responds")
 			await story.click(story.shell.nav_logs)
 			var logs: RichTextLabel = story.shell.journal_screen.log_text
 			tests.check(logs.get_parsed_text().contains("[UI/APP] Interface opened"), "Logs show application startup before the service starts")
@@ -209,7 +209,7 @@ func _run() -> void:
 			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button)
 			await story.until(func() -> bool: return story.shell.profiles_page.profiles_empty.is_visible_in_tree(), "Confirmed deletion restores the empty profile list")
 			await story.click(story.shell.nav_home)
-			tests.check(story.shell.home.power.text == "Добавить профиль" and not story.shell.home.profile.is_visible_in_tree() and not story.shell.home.add_profile.is_visible_in_tree(), "Deleting the last profile restores the empty Home page")
+			tests.check(story.shell.home.power.text == "Добавить профиль" and story.shell.home.profile.disabled and story.shell.home.add_profile.is_visible_in_tree(), "Deleting the last profile keeps the import action and disables selection")
 		)
 	)
 	await tests.finish()

@@ -74,6 +74,7 @@ func (s *Server) queryJournal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filters := journalFilters(r)
+	filters.Period = query.Get("period")
 	filters.BeforeID, filters.Limit = before, int(limit)
 	s.execute(w, "query_journal", Arguments{Query: filters})
 }

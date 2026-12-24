@@ -18,7 +18,7 @@ func _run() -> void:
 		await tests.it("offers profile import on first launch and cancels without changing connection state", func() -> void:
 			await story.open(Vector2i(390, 844), 0)
 			tests.check(story.shell.home.power.text == "Добавить профиль" and story.shell.home.hero_status.text == "Нет профилей", "An empty store offers import, not a fictional server or connection")
-			tests.check(not story.shell.home.profile.is_visible_in_tree() and not story.shell.home.add_profile.is_visible_in_tree(), "First launch has one import action and no empty picker")
+			tests.check(story.fits(story.shell.home.profile) and story.shell.home.profile.disabled and story.fits(story.shell.home.add_profile) and not story.shell.home.add_profile.disabled, "First launch keeps the selector disabled and enables import in the header")
 			await story.capture("first-launch")
 			await story.click(story.shell.home.power)
 			tests.check(story.shell.dialog_manager.is_open, "The primary action opens profile import")
@@ -33,6 +33,7 @@ func _run() -> void:
 			await story.open(Vector2i(320, 480), 12)
 			var shell: AppView = story.shell
 			var selector: KitSelect = shell.home.profile
+			tests.check(selector.global_position.x == 10.0 and selector.get_global_rect().end.x == 310.0, "The narrow Home selector keeps equal side margins")
 			var graphical: bool = DisplayServer.get_name() != "headless"
 			if graphical:
 				get_window().grab_focus()
@@ -87,6 +88,8 @@ func _run() -> void:
 			await story.click(shell.nav_settings)
 			tests.check(not shell.home.home_header.is_visible_in_tree(), "The TunGo header only appears on Home")
 			tests.check(shell.settings_page.settings_sections.is_visible_in_tree() and shell.page_title.text == "Настройки", "Settings show the section links")
+			var settings_button: Rect2 = shell.settings_page.section_profiles.get_global_rect()
+			tests.check(settings_button.position.x == 10.0 and settings_button.end.x == 380.0, "Settings buttons keep equal side margins")
 			tests.check(shell.settings_page.section_profiles.global_position.y < shell.settings_page.section_logs.global_position.y and shell.settings_page.section_logs.global_position.y < shell.settings_page.section_appearance.global_position.y and shell.settings_page.section_routing.global_position.y < shell.settings_page.section_about.global_position.y, "Phone Settings follow the sidebar order, with About last")
 			var links: Array[Button] = [
 				shell.settings_page.section_appearance, shell.settings_page.section_profiles, shell.settings_page.section_logs,
@@ -110,6 +113,8 @@ func _run() -> void:
 					tests.check(shell.sound_page.sfx_toggle.button_pressed, "Sound effects can be turned back on")
 				if link == shell.settings_page.section_profiles:
 					var row: ProfileRow = shell.profiles_page.profile_rows.get_child(0) as ProfileRow
+					tests.check(row.get_global_rect().position.x == settings_button.position.x and row.get_global_rect().end.x == settings_button.end.x, "Profiles align with Settings buttons")
+					tests.check(row.title_label.global_position.x - row.global_position.x == row.get_global_rect().end.x - row.delete_button.get_global_rect().end.x, "Profile names and actions have equal inner padding")
 					for profile_index: int in transports.size():
 						var profile_row: ProfileRow = shell.profiles_page.profile_rows.get_child(profile_index) as ProfileRow
 						tests.check(story.fits(profile_row.transport_badge) and profile_row.transport_badge.accessibility_name == transports[profile_index].to_upper() and profile_row.transport_badge.texture == choices.get_item_icon(profile_index), "Profiles and the selector show the same readable transport badge")

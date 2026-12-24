@@ -124,6 +124,11 @@ func (j *Journal) Clear() error {
 func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if query.Period != "" {
+		if err := j.applyPeriod(&query); err != nil {
+			return models.JournalPage{}, err
+		}
+	}
 	page, err := j.db.QueryJournal(query)
 	if err == nil && query.BeforeID == 0 && j.failure != nil {
 		for _, entry := range j.entries {

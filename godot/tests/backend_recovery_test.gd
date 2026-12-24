@@ -88,6 +88,14 @@ func _run() -> void:
 				var text: String = story.shell.journal_screen.log_text.get_parsed_text()
 				return text.contains("[HTTP · run") and text.contains("Request completed: GET /state · HTTP 200") and text.contains("[UI/HTTP · run") and text.contains("[UI/WEBSOCKET · run") and text.contains("WebSocket /events unavailable") and text.contains("VPN event subscription opened")
 			, "The journal contains HTTP request results and WebSocket recovery diagnostics")
+			var logs: RichTextLabel = story.shell.journal_screen.log_text
+			await story.until(func() -> bool: return logs.get_parsed_text().count("TunGo backend started") == 2, "All periods include both service runs")
+			await story.click(story.shell.journal_screen.log_filters_button)
+			filters_dialog = story.shell.dialog_manager.current_dialog
+			filters = filters_dialog.get_node("%Filters") as JournalFilterGroup
+			await story.choose(filters.period_field.select, filters.period_field.select.get_item_index(Constants.JournalExportPeriod.RUN))
+			await story.click(filters_dialog.get_node("%Apply") as Button)
+			await story.until(func() -> bool: return logs.get_parsed_text().count("TunGo backend started") == 1, "This session excludes the previous service run")
 		)
 	)
 	await tests.finish()

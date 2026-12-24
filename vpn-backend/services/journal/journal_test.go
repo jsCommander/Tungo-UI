@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +64,15 @@ func TestExportPeriods(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.period, func(t *testing.T) {
+			page, err := currentRun.Query(models.JournalQuery{Period: tc.period})
+			if err != nil || len(page.Entries) != tc.previousCount+1 {
+				t.Fatalf("unexpected %s query: %d entries, %v", tc.period, len(page.Entries), err)
+			}
+			for _, entry := range page.Entries {
+				if entry.Message != "current run today" && !slices.Contains(previousMessages[:tc.previousCount], entry.Message) {
+					t.Errorf("unexpected entry for %s: %s", tc.period, entry.Message)
+				}
+			}
 			var output strings.Builder
 			if err := currentRun.ExportPeriod(context.Background(), tc.period, &output); err != nil {
 				t.Fatal(err)

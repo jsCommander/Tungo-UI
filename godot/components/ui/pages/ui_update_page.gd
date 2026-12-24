@@ -28,7 +28,6 @@ var _downloaded: float = 0.0
 var _reading: bool = false
 var _target_version: String = ""
 var _waiting_for_service: bool = false
-var _store_host: Object
 
 # --- Lifecycle ---
 
@@ -40,21 +39,12 @@ func _ready() -> void:
 	SB.app_update_install_finished.connect(_on_install_finished)
 	SB.vpn_state_changed.connect(_on_vpn_state_changed)
 	SD.language_changed.connect(_present)
-	if OS.has_feature("android") and Engine.has_singleton("TunGoPlatform"):
-		var platform: Object = Engine.get_singleton("TunGoPlatform")
-		if bool(platform.call("has_java_method", "has_update_store")) and bool(platform.call("has_update_store")):
-			_store_host = platform
 	_present()
 
 
 # --- Handlers ---
 
 func _on_check_pressed() -> void:
-	if _store_host != null:
-		if not bool(_store_host.call("open_update_store")):
-			_set_phase("store_failed")
-			VpnControl.report_update_error(Constants.ErrorCode.UPDATE_STORE_OPEN_FAILED)
-		return
 	open(true)
 
 
@@ -100,7 +90,7 @@ func _on_install_finished(phase: String) -> void:
 # --- Public ---
 
 func open(user_requested: bool = false) -> void:
-	if _store_host != null or _busy():
+	if _busy():
 		return
 	var api: VpnApiClient = VpnControl.release_update_api()
 	_waiting_for_service = api == null
@@ -156,6 +146,11 @@ func _accept(response: VpnApiClient.Response, verified_for_install: bool = false
 	var state: Dictionary = response.body
 	var phase: String = String(state.get("phase", "connection_failed"))
 	var version: String = String(state.get("version", ""))
+	if OS.has_feature("android") and phase in ["manual", "unavailable"]:
+		_target_version = ""
+		_available_version = ""
+		_set_phase("apk_unavailable")
+		return
 	if phase == "version_changed" or (not _target_version.is_empty() and version != _target_version):
 		_target_version = ""
 		_available_version = ""
@@ -207,12 +202,14 @@ func _show_connection_error() -> void:
 func _present() -> void:
 	version_label.text = tr("Текущая версия %s") % _installed_version()
 	var updating: bool = _update_in_progress()
-	check.text = tr("Проверить") if _store_host == null else tr("Открыть магазин")
+	check.text = tr("Проверить")
 	check.visible = not updating
 	check.disabled = _busy()
 	var manual: bool = _phase in ["manual", "unavailable"]
 	install.visible = manual or (not _available_version.is_empty() and _phase in ["available", "ready", "download_failed", "install_failed"])
 	install.text = tr("Открыть GitHub") if manual else tr("Установить %s") % _available_version
+	if OS.has_feature("android") and _phase in ["available", "download_failed"]:
+		install.text = tr("Скачать APK")
 	_present_install_hint(VpnControl.view)
 	progress.visible = updating
 	if updating:
@@ -252,8 +249,6 @@ func _present_progress() -> void:
 
 
 func _status_text() -> String:
-	if _store_host != null:
-		return tr("магазин недоступен") if _phase == "store_failed" else tr("в магазине")
 	match _phase:
 		"checking":
 			return tr("проверяем…")
@@ -267,6 +262,8 @@ func _status_text() -> String:
 			return tr("нет связи")
 		"unavailable":
 			return tr("на GitHub")
+		"apk_unavailable":
+			return tr("APK недоступен")
 	return ""
 
 
