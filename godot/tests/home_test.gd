@@ -56,6 +56,8 @@ func _run() -> void:
 			await story.open()
 			SD.set_theme_mode(Constants.ThemeMode.LIGHT)
 			await story.frames()
+			var action_y: float = story.shell.home.power.global_position.y
+			tests.check(story.shell.home.status_cell.modulate.a == 0.0, "Home hides statistics before the session starts")
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.view.snapshot.active_profile_id = story.view.profiles[0].id
 			story.view.snapshot.stats.elapsed_seconds = 42.0
@@ -74,9 +76,10 @@ func _run() -> void:
 			story.shell.present(story.view)
 			await story.frames()
 			tests.check(story.shell.home.power.text == "Отключить" and story.shell.home.connection_status.text == "Подключено", "A confirmed session offers Disconnect")
+			tests.check(is_equal_approx(action_y, story.shell.home.power.global_position.y), "Showing statistics keeps the primary action in place")
 			tests.check(not story.shell.home.status_spinner.is_visible_in_tree() and story.shell.home.power.theme_type_variation == &"KitErrorAction" and story.shell.home.power.icon == KitHome.DISCONNECT_ICON, "The spinner stops and the Disconnect action keeps its red style and icon")
 			tests.check(story.shell.home.power.get_theme_color("font_color") == Color.WHITE, "Disconnect keeps white text")
-			tests.check(story.fits(story.shell.home.status_block) and story.shell.home.rx.text == "4.0 КиБ/с" and story.shell.home.tx.text == "2.0 КиБ/с", "Home shows traffic rates independently of diagnostic results")
+			tests.check(story.shell.home.status_cell.modulate.a == 1.0 and story.fits(story.shell.home.status_block) and story.shell.home.rx.text == "4.0 КиБ/с" and story.shell.home.tx.text == "2.0 КиБ/с", "Home shows traffic rates independently of diagnostic results")
 			tests.check(story.shell.home.hero_status.text == "Подключено" and story.shell.home.hero_status.get_global_rect().end.y <= story.shell.home.power.get_global_rect().position.y, "The confirmed connection status is prominent above the action")
 			tests.check(story.fits(story.shell.home.session_rx) and story.fits(story.shell.home.session_tx) and story.shell.home.session_rx.text == "1.0 МиБ" and story.shell.home.session_tx.text == "1.0 КиБ", "The traffic readout shows received and sent totals from the VPN session")
 			var interruptions: Label = story.shell.home.session_interruptions
@@ -164,7 +167,7 @@ func _run() -> void:
 			story.view.snapshot.stats.interruptions = 3
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(home.session_interruptions.text == "3" and home.rx.text == "—", "The counter remains readable while VPN reconnects")
+			tests.check(story.fits(home.session_interruptions) and home.session_interruptions.text == "3" and home.rx.text == "—", "The counter remains readable while VPN reconnects")
 			tests.check(home.hero_status.text == "Восстанавливаем связь…" and home.status_spinner.is_visible_in_tree() and home.power.icon == KitHome.DISCONNECT_ICON, "Reconnection shows its own status and keeps the Disconnect icon")
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.shell.present(story.view)
@@ -176,7 +179,7 @@ func _run() -> void:
 			story.view.snapshot.state = Constants.ConnectionState.DISCONNECTING
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.rx.text == "—" and story.shell.home.tx.text == "—", "Stale rates are hidden when the tunnel stops carrying traffic")
+			tests.check(home.status_cell.modulate.a == 0.0, "Stale statistics are hidden when the tunnel stops carrying traffic")
 			await story.click(story.shell.home.power)
 			tests.check(story.disconnections == 1 and story.shell.home.connection_status.text == "Отключение…", "Repeated activation cannot interrupt ongoing cleanup")
 		)

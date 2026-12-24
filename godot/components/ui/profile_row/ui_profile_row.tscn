@@ -7,7 +7,7 @@
 
 [node name="ProfileRow" type="PanelContainer"]
 mouse_filter = 1
-theme_type_variation = &"KitRaisedCard"
+theme_type_variation = &"KitProfileRow"
 script = ExtResource("script")
 
 [node name="Row" type="HBoxContainer" parent="."]

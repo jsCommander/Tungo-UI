@@ -178,7 +178,7 @@ func quit_application() -> void:
 	if _quitting or not _update_installer.is_empty():
 		return
 	_quitting = true
-	SB.app_notice_requested.emit("Завершение VPN и очистка сетевых ресурсов…", Constants.AlertKind.INFO)
+	SB.app_notice_requested.emit("Отключаем VPN…", Constants.AlertKind.INFO)
 	get_tree().create_timer(QUIT_GRACE_SECONDS).timeout.connect(_on_stopped)
 	SB.vpn_shutdown_requested.emit()
 

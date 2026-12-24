@@ -260,7 +260,7 @@ func _finish_unsent(exchange: Exchange) -> void:
 	if _closed:
 		exchange.finished.emit(Response.new(Outcome.CANCELLED))
 	else:
-		exchange.finished.emit(Response.new(Outcome.NOT_SENT, "Команда не отправлена: требуется сверка состояния VPN-службы."))
+		exchange.finished.emit(Response.new(Outcome.NOT_SENT, "Проверяем состояние VPN. Повторите попытку через несколько секунд."))
 
 
 func _read_response(result: int, code: int, raw: PackedByteArray, exchange: Exchange) -> Response:

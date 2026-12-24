@@ -222,7 +222,7 @@ static func journal_color_name(entry: JournalEntry) -> StringName:
 static func status(view: VpnView) -> String:
 	if not view.received:
 		return TranslationServer.translate("Читаем настройки…" if view.sync_message.is_empty() else "Статус VPN неизвестен")
-	var current: String = "Добавьте профиль"
+	var current: String = "Нет профилей"
 	if view.snapshot.state == Constants.ConnectionState.ERROR:
 		current = error_identifier(_snapshot_error_code(view.snapshot))
 	elif not view.profiles.is_empty():

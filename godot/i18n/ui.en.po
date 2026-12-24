@@ -42,8 +42,8 @@ msgstr "Version %s"
 msgid "Пока нет профилей. Добавьте JSON-конфигурацию."
 msgstr "No profiles yet. Add a JSON configuration."
 
-msgid "Ожидаем список профилей от VPN-службы…"
-msgstr "Loading VPN profiles…"
+msgid "Загружаем профили…"
+msgstr "Loading profiles…"
 
 msgid "Поиск в логах"
 msgstr "Search logs"
@@ -114,11 +114,8 @@ msgstr "*.log ; Log file"
 msgid "*.json ; Конфигурация TunGo"
 msgstr "*.json ; TunGo configuration"
 
-msgid "УДАЛИТЬ ПРОФИЛЬ?"
-msgstr "DELETE PROFILE?"
-
-msgid "Удалить профиль из приложения?"
-msgstr "Delete this profile from the app?"
+msgid "Удалить профиль «%s»?"
+msgstr "Delete profile “%s”?"
 
 msgid "Исходный JSON-файл останется без изменений."
 msgstr "The original JSON file will stay unchanged."
@@ -176,9 +173,6 @@ msgstr "Not on the blocklists"
 
 msgid "ДОБАВИТЬ ПРОФИЛЬ"
 msgstr "ADD PROFILE"
-
-msgid "Выберите источник конфигурации"
-msgstr "Choose a configuration source"
 
 msgid "Название профиля (необязательно)"
 msgstr "Profile name (optional)"
@@ -297,8 +291,8 @@ msgstr "Russian IPs bypass VPN"
 msgid "Когда включено, трафик к российским IP-адресам идёт в обход VPN."
 msgstr "When enabled, traffic to Russian IP addresses bypasses the VPN."
 
-msgid "Ожидаем данные от VPN-службы…"
-msgstr "Waiting for VPN settings…"
+msgid "Загружаем настройки…"
+msgstr "Loading settings…"
 
 msgid "VPN не подключён. %s"
 msgstr "VPN is disconnected. %s"
@@ -420,8 +414,8 @@ msgstr "Quit"
 msgid "Системный трей недоступен. Окно TunGo восстановлено."
 msgstr "The system tray is unavailable. The TunGo window has been restored."
 
-msgid "Завершение VPN и очистка сетевых ресурсов…"
-msgstr "Stopping VPN and restoring network settings…"
+msgid "Отключаем VPN…"
+msgstr "Disconnecting VPN…"
 
 msgid "Не удалось прочитать настройки интерфейса. Используются стандартные."
 msgstr "Could not load interface settings. Using the defaults."
@@ -528,8 +522,8 @@ msgstr "The VPN service is unavailable. Wait for it to reconnect."
 msgid "Клиент управления VPN занят."
 msgstr "TunGo is busy. Wait a moment and try again."
 
-msgid "Команда не отправлена: требуется сверка состояния VPN-службы."
-msgstr "The request was not sent. Wait for TunGo to check the VPN status."
+msgid "Проверяем состояние VPN. Повторите попытку через несколько секунд."
+msgstr "Checking VPN status. Try again in a few seconds."
 
 msgid "Ответ не получен: результат команды неизвестен. Запрос не будет повторён."
 msgstr "No reply was received. The result is unknown and the request will not be retried automatically."
@@ -560,9 +554,6 @@ msgstr "Loading settings…"
 
 msgid "Статус VPN неизвестен"
 msgstr "VPN status unknown"
-
-msgid "Добавьте профиль"
-msgstr "Add a profile"
 
 msgid "Последний статус: %s"
 msgstr "Last known status: %s"

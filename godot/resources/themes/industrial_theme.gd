@@ -88,6 +88,11 @@ func _configure() -> void:
 	var card_insets: Vector4 = Vector4(16, 10, 10, 10)
 	var card: StyleBox = _metal(button_face, high, button_rim, shadow, 11, 3, card_insets) if light else _metal(face.lightened(0.06), high, steel.darkened(0.18), shadow, 11, 4, card_insets)
 	set_stylebox("panel", "KitRaisedCard", card)
+	set_type_variation(&"KitProfileRow", &"PanelContainer")
+	var profile_row: StyleBoxFlat = _flat(button_face if light else face.lightened(0.06), 16, 10, 10, 10)
+	profile_row.set_corner_radius_all(9)
+	profile_row.corner_detail = 1
+	set_stylebox("panel", "KitProfileRow", profile_row)
 	var hover: StyleBox = _metal(hover_face, high.lightened(0.15), button_rim.lightened(0.2), shadow, 9, 3, Vector4(16, 12, 16, 12))
 	var pressed: StyleBox = _metal(face.darkened(0.08 if light else 0.13), face, button_rim, shadow, 9, 0, Vector4(16, 12, 16, 12))
 	pressed.set("recessed", true)

@@ -23,18 +23,19 @@ func _on_profile_edit_requested(profile: ProfileInfo) -> void:
 		dialog_manager.open_dialog(IMPORT_DIALOG, {"profile": profile})
 
 
-func _on_profile_delete_requested(profile_id: String) -> void:
+func _on_profile_delete_requested(profile: ProfileInfo) -> void:
 	if dialog_manager.is_open:
 		return
-	var result: Dictionary = await dialog_manager.open_dialog(CONFIRM_DIALOG, {})
+	var title: String = tr("Удалить профиль «%s»?") % profile.name
+	var result: Dictionary = await dialog_manager.open_dialog(CONFIRM_DIALOG, {"title": title})
 	if result.get("confirmed", false):
-		SB.profile_delete_requested.emit(profile_id)
+		SB.profile_delete_requested.emit(profile.id)
 
 # --- Public ---
 
 func present(view: VpnView) -> void:
 	profiles_empty.visible = view.profiles.is_empty()
-	profiles_empty.text = "Пока нет профилей. Добавьте JSON-конфигурацию." if view.received else "Ожидаем список профилей от VPN-службы…"
+	profiles_empty.text = "Пока нет профилей. Добавьте JSON-конфигурацию." if view.received else "Загружаем профили…"
 	var signature: String = VpnPresentation.profile_signature(view, "")
 	if signature == _signature:
 		return

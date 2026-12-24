@@ -199,6 +199,9 @@ func _run() -> void:
 			row = story.shell.profiles_page.profile_rows.get_child(0) as ProfileRow
 			tests.check(row.title_label.text == "Рабочий профиль" and row.endpoint_label.text == "udp://example.invalid:9090" and row.transport_badge.accessibility_name == "UDP", "The list shows the confirmed name, UDP endpoint and transport badge")
 			await story.click(row.delete_button)
+			var title: Label = story.shell.dialog_manager.current_dialog.get_node("%Title") as Label
+			tests.check(story.fits(title) and title.text == "Удалить профиль «Рабочий профиль»?", "Confirmation identifies the renamed profile")
+			await story.capture("delete-profile")
 			tests.check(story.fits(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button), "Requesting deletion first shows a confirmation action")
 			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Cancel") as Button)
 			tests.check(story.fits(row.edit_button) and not story.shell.dialog_manager.is_open, "Cancel preserves the profile on screen")
@@ -206,7 +209,7 @@ func _run() -> void:
 			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button)
 			await story.until(func() -> bool: return story.shell.profiles_page.profiles_empty.is_visible_in_tree(), "Confirmed deletion restores the empty profile list")
 			await story.click(story.shell.nav_home)
-			tests.check(story.shell.home.power.text == "Добавить профиль" and story.shell.home.profile.disabled, "Deleting the last profile restores the empty Home page")
+			tests.check(story.shell.home.power.text == "Добавить профиль" and not story.shell.home.profile.is_visible_in_tree() and not story.shell.home.add_profile.is_visible_in_tree(), "Deleting the last profile restores the empty Home page")
 		)
 	)
 	await tests.finish()

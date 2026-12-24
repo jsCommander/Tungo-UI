@@ -52,10 +52,11 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
 [node name="Description" type="Label" parent="Center/Panel/ScrollLane/Content/Column"]
+visible = false
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"KitMuted"
-text = "Выберите источник конфигурации"
+text = "Название профиля"
 autowrap_mode = 3
 
 [node name="ProfileName" parent="Center/Panel/ScrollLane/Content/Column" instance=ExtResource("field")]

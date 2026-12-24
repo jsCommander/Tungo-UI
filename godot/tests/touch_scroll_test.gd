@@ -80,10 +80,11 @@ func _run() -> void:
 			await story.open(Vector2i(320, 480))
 			await story.tap(story.shell.home.add_profile)
 			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
-			await story.tap(dialog.get_node("%Manual") as Button)
+			var manual: Button = dialog.get_node("%Manual") as Button
+			await story.tap(manual)
 			var column: VBoxContainer = dialog.get_node("%Column") as VBoxContainer
 			var scroll: ScrollContainer = column.get_parent() as ScrollContainer
-			await story.swipe(column.global_position + Vector2(6, 8), -96.0, true)
+			await story.swipe(manual.get_global_rect().get_center(), -96.0, true)
 			tests.check(scroll.scroll_vertical > 0, "The expanded form scrolls instead of trapping touch input")
 			var cancel: Button = dialog.get_node("%Cancel") as Button
 			if not await story.until(func() -> bool: return story.fits(cancel), "The fling brings the import actions into reach"):

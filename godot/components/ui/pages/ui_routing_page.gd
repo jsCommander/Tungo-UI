@@ -84,7 +84,7 @@ func _render() -> void:
 		code = VpnPresentation.connection_error_code(_view)
 		kind = Constants.AlertKind.WARNING
 	elif not _view.received:
-		message = "Ожидаем данные от VPN-службы…"
+		message = "Загружаем настройки…"
 	elif routing.error != null:
 		code = routing.error.code
 		message = VpnPresentation.error_message(code)

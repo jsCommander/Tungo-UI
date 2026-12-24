@@ -3,7 +3,7 @@ class_name ProfileRow extends PanelContainer
 # --- Signals ---
 
 signal edit_requested(profile: ProfileInfo)
-signal delete_requested(profile_id: String)
+signal delete_requested(profile: ProfileInfo)
 
 # --- @onready ---
 
@@ -30,7 +30,7 @@ func _on_edit() -> void:
 
 
 func _on_delete() -> void:
-	delete_requested.emit(_profile.id)
+	delete_requested.emit(_profile)
 
 # --- Public ---
 

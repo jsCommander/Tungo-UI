@@ -93,7 +93,7 @@ func set_data(data: Dictionary) -> void:
 	if _profile == null:
 		return
 	panel.caption = "ИЗМЕНИТЬ ПРОФИЛЬ"
-	description.text = "Название профиля"
+	description.show()
 	name_field.text = _profile.name
 	name_field.placeholder_text = "По умолчанию — адрес сервера"
 	clipboard_button.hide()

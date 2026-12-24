@@ -174,6 +174,11 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 	var interruptions: int = snapshot.stats.interruptions if session_running else -1
 	session_interruptions.text = str(interruptions) if interruptions >= 0 else "—"
 	if classic_panel:
+		profile_row.visible = has_profiles
+		header_actions.visible = has_profiles
+		# Keep the responsive readout in the layout so the frog and action never jump.
+		status_cell.modulate.a = 1.0 if session_running else 0.0
+		status_cell.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if session_running else Control.MOUSE_BEHAVIOR_DISABLED
 		if interruptions > 0:
 			session_interruptions.theme_type_variation = &"KitWarningText"
 		elif interruptions == 0:

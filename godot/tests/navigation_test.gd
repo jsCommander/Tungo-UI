@@ -17,7 +17,9 @@ func _run() -> void:
 	await tests.describe("Navigation and appearance", func() -> void:
 		await tests.it("offers profile import on first launch and cancels without changing connection state", func() -> void:
 			await story.open(Vector2i(390, 844), 0)
-			tests.check(story.shell.home.power.text == "Добавить профиль" and story.shell.home.connection_status.text == "Добавьте профиль", "An empty store offers import, not a fictional server or connection")
+			tests.check(story.shell.home.power.text == "Добавить профиль" and story.shell.home.hero_status.text == "Нет профилей", "An empty store offers import, not a fictional server or connection")
+			tests.check(not story.shell.home.profile.is_visible_in_tree() and not story.shell.home.add_profile.is_visible_in_tree(), "First launch has one import action and no empty picker")
+			await story.capture("first-launch")
 			await story.click(story.shell.home.power)
 			tests.check(story.shell.dialog_manager.is_open, "The primary action opens profile import")
 			await story.capture("import-sources")
