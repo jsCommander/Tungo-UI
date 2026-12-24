@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -79,9 +80,8 @@ func worker(data []byte, extension bool, action, channel string) int {
 	if !exists("/run/systemd/system") {
 		return 4
 	}
-	if err := checkPaths(); err != nil {
-		r.step("log", 0, "Unsafe installation path or unmanaged systemd unit.")
-		return failed
+	if code := r.checkPaths(); code != 0 {
+		return code
 	}
 	if exists(backupDir) {
 		r.step("log", 0, "Recovering an interrupted installation.")
@@ -162,57 +162,125 @@ func busy() bool {
 	return false
 }
 
-func protectedDirectory(path string) error {
-	if path == "/" {
-		return nil
-	}
-	if err := protectedDirectory(filepath.Dir(path)); err != nil {
-		return err
-	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || info.Sys().(*syscall.Stat_t).Uid != 0 || info.Mode().Perm()&0022 != 0 {
-		return os.ErrPermission
+const (
+	wrongOwner    = 14
+	unsafeMode    = 15
+	unmanagedUnit = 16
+	wrongType     = 17
+	pathFailure   = 18
+)
+
+type pathIssue struct {
+	code   int
+	path   string
+	detail string
+	owner  string
+}
+
+func (r report) logPathIssue(issue *pathIssue) int {
+	_ = json.NewEncoder(r.out).Encode(event{
+		Step: "log", Code: issue.code, Path: issue.path, Owner: issue.owner,
+		Message: fmt.Sprintf("Cannot use %s: %s", issue.path, issue.detail),
+	})
+	return issue.code
+}
+
+func checkMetadata(path string, mode os.FileMode, uid uint32, directory bool) *pathIssue {
+	switch {
+	case mode&os.ModeSymlink != 0:
+		return &pathIssue{code: wrongType, path: path, detail: "symbolic links are not allowed."}
+	case directory && !mode.IsDir():
+		return &pathIssue{code: wrongType, path: path, detail: "expected a directory."}
+	case !directory && !mode.IsRegular():
+		return &pathIssue{code: wrongType, path: path, detail: "expected a regular file."}
+	case uid != 0:
+		id := strconv.FormatUint(uint64(uid), 10)
+		owner := "UID " + id
+		if account, err := user.LookupId(id); err == nil && account.Username != "" {
+			owner = account.Username
+		}
+		return &pathIssue{code: wrongOwner, path: path, owner: owner, detail: fmt.Sprintf("owner UID is %d; expected root (UID 0).", uid)}
+	case mode.Perm()&0022 != 0:
+		return &pathIssue{code: unsafeMode, path: path, detail: fmt.Sprintf("mode %04o allows group or other users to write.", mode.Perm())}
 	}
 	return nil
 }
 
-func checkPaths() error {
+func protectedDirectory(path string) *pathIssue {
+	if path == "/" {
+		return nil
+	}
+	if issue := protectedDirectory(filepath.Dir(path)); issue != nil {
+		return issue
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return &pathIssue{code: pathFailure, path: path, detail: err.Error()}
+	}
+	return checkMetadata(path, info.Mode(), info.Sys().(*syscall.Stat_t).Uid, true)
+}
+
+func (r report) checkPaths() int {
+	code := 0
+	// Report independent directory failures together, but don't create more
+	// directories after a failure or inspect files below an unsafe parent.
 	for _, path := range []string{"/opt", filepath.Dir(linuxHelper), filepath.Clean(desktopDir), filepath.Clean(unitDir)} {
-		if err := os.MkdirAll(path, 0755); err != nil {
-			return err
+		if !exists(path) {
+			if code != 0 {
+				continue
+			}
+			if err := os.MkdirAll(path, 0755); err != nil {
+				return r.logPathIssue(&pathIssue{code: pathFailure, path: path, detail: err.Error()})
+			}
 		}
-		if err := protectedDirectory(path); err != nil {
-			return err
+		if issue := protectedDirectory(path); issue != nil {
+			result := r.logPathIssue(issue)
+			if code == 0 {
+				code = result
+			}
 		}
 	}
+	if code != 0 {
+		return code
+	}
 	if exists(appDir) {
-		if err := protectedDirectory(appDir); err != nil {
-			return err
+		if issue := protectedDirectory(appDir); issue != nil {
+			return r.logPathIssue(issue)
 		}
 		if !exists(backupDir) && checkDestination(appDir, "TunGo", "tungo-backend") != nil {
-			return os.ErrInvalid
+			return r.logPathIssue(&pathIssue{code: pathFailure, path: appDir, detail: "could not verify both TunGo and tungo-backend as regular files. Refusing to replace this directory."})
 		}
 	}
 	for _, path := range systemFiles {
 		if !exists(path) {
 			continue
 		}
-		if err := protectedDirectory(filepath.Dir(path)); err != nil {
-			return err
+		if issue := protectedDirectory(filepath.Dir(path)); issue != nil {
+			return r.logPathIssue(issue)
 		}
 		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Sys().(*syscall.Stat_t).Uid != 0 || info.Mode().Perm()&0022 != 0 {
-			return os.ErrPermission
+		if err != nil {
+			return r.logPathIssue(&pathIssue{code: pathFailure, path: path, detail: err.Error()})
+		}
+		if issue := checkMetadata(path, info.Mode(), info.Sys().(*syscall.Stat_t).Uid, false); issue != nil {
+			return r.logPathIssue(issue)
 		}
 		if strings.HasPrefix(path, unitDir) {
-			b, err := os.ReadFile(path)
-			if err != nil || !strings.HasPrefix(string(b), "# Managed by TunGo Setup.\n") {
-				return os.ErrInvalid
+			if issue := checkUnit(path); issue != nil {
+				return r.logPathIssue(issue)
 			}
 		}
+	}
+	return 0
+}
+
+func checkUnit(path string) *pathIssue {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return &pathIssue{code: pathFailure, path: path, detail: err.Error()}
+	}
+	if !strings.HasPrefix(string(b), "# Managed by TunGo Setup.\n") {
+		return &pathIssue{code: unmanagedUnit, path: path, detail: "systemd unit has no TunGo Setup marker. Refusing to modify it."}
 	}
 	return nil
 }
@@ -410,8 +478,8 @@ func (r report) installLinux(stage string, account *user.User) (code int) {
 	if busy() {
 		return running
 	}
-	if checkPaths() != nil {
-		return failed
+	if code := r.checkPaths(); code != 0 {
+		return code
 	}
 	previous := exists(appDir)
 	owner := account.Uid

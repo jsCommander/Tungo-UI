@@ -58,6 +58,7 @@ var publicErrorNumbers = map[string]int{
 	"busy":                     250,
 	"cleanup_required":         251,
 	"session_failure":          252,
+	"journal_read":             253,
 
 	// 4xx: privilege boundary and elevated tunnel process
 	"permission":            401,

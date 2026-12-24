@@ -30,6 +30,8 @@ type event struct {
 	Step     string `json:"step"`
 	Progress int    `json:"progress"`
 	Message  string `json:"message,omitempty"`
+	Path     string `json:"path,omitempty"`
+	Owner    string `json:"owner,omitempty"`
 	Code     int    `json:"code"`
 }
 

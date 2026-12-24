@@ -89,7 +89,7 @@ func (d *Database) QueryJournal(query models.JournalQuery) (models.JournalPage, 
 		selectEntries = selectEntries.Where("id < ?", query.BeforeID)
 	}
 	if err := selectEntries.Scan(&page.Entries).Error; err != nil {
-		return page, storageError()
+		return page, models.NewError("journal_read", "could not read journal entries")
 	}
 	if len(page.Entries) > query.Limit {
 		page.HasMore = true
@@ -175,7 +175,9 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 	if query.Component != "" {
 		selection = selection.Where("LOWER(component) = ?", strings.ToLower(query.Component))
 	}
-	if query.BackendRunID != "" {
+	if query.Period == "run" && query.BackendRunID != "" {
+		selection = selection.Where("backend_run_id = ?", query.BackendRunID)
+	} else if query.BackendRunID != "" {
 		selection = selection.Where("instr(LOWER(backend_run_id), ?) = 1", strings.ToLower(query.BackendRunID))
 	}
 	if query.SessionID != "" {

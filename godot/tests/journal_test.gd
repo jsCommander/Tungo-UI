@@ -38,7 +38,7 @@ func _run() -> void:
 			await story.frames()
 			var filters: JournalFilterGroup = await _open_filters()
 			var recent_count: KitSelect = filters.recent_count
-			tests.check(filters.period_field.select.get_selected_id() == Constants.JournalExportPeriod.ALL, "The viewer starts with the entire journal")
+			tests.check(filters.period_field.select.get_selected_id() == Constants.JournalExportPeriod.RUN, "The viewer starts with the current service run")
 			await story.capture("logs-filters-desktop")
 			var text: String = story.shell.journal_screen.log_text.get_parsed_text()
 			tests.check(text.contains("Запись журнала 505") and text.contains("Запись журнала 006") and not text.contains("Запись журнала 005") and recent_count.get_selected_id() == 500, "The list defaults to 500 records")

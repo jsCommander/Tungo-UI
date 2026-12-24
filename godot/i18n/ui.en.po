@@ -231,8 +231,11 @@ msgstr "Copy"
 msgid "За последний час"
 msgstr "Last hour"
 
-msgid "За эту сессию"
-msgstr "This session"
+msgid "С запуска службы"
+msgstr "Since service start"
+
+msgid "Не удалось загрузить журнал. Выберите более короткий период или повторите попытку позже."
+msgstr "Could not load the journal. Select a shorter period or try again later."
 
 msgid "За последние 6 часов"
 msgstr "Last 6 hours"

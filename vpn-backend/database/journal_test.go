@@ -10,6 +10,25 @@ import (
 	"tungo-app/vpn-backend/models"
 )
 
+func TestCurrentRunIsExactWhileManualRunFilterAcceptsPrefixes(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, id := range []string{"abc", "abcdef"} {
+		if _, err := db.AppendJournalEntry(models.JournalEntry{BackendRunID: id, Level: "info", Source: "UI", Message: "ready"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for period, want := range map[string]int{"run": 1, "all": 2} {
+		page, err := db.QueryJournal(models.JournalQuery{Period: period, BackendRunID: "abc"})
+		if err != nil || len(page.Entries) != want || page.Entries[want-1].BackendRunID != "abc" {
+			t.Fatalf("period %q: got %d entries, want %d: %v", period, len(page.Entries), want, err)
+		}
+	}
+}
+
 func TestJournalKeepsHistoryBeyondTenThousandEntries(t *testing.T) {
 	directory := t.TempDir()
 	db, err := Open(directory)

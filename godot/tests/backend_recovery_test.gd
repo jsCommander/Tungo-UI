@@ -81,6 +81,7 @@ func _run() -> void:
 			await story.click(story.shell.journal_screen.log_filters_button)
 			var filters_dialog: BaseDialog = story.shell.dialog_manager.current_dialog
 			var filters: JournalFilterGroup = filters_dialog.get_node("%Filters") as JournalFilterGroup
+			await story.choose(filters.period_field.select, filters.period_field.select.get_item_index(Constants.JournalExportPeriod.ALL))
 			await story.menu_item(filters.level, 0)
 			await story.key(KEY_ESCAPE, filters.level.get_popup())
 			await story.click(filters_dialog.get_node("%Apply") as Button)

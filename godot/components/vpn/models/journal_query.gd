@@ -12,7 +12,7 @@ var from: String = ""
 var until: String = ""
 var before_id: int = 0
 var limit: int = 500
-var period: Constants.JournalExportPeriod = Constants.JournalExportPeriod.ALL
+var period: Constants.JournalExportPeriod = Constants.JournalExportPeriod.RUN
 
 # --- Public ---
 

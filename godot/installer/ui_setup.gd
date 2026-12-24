@@ -24,6 +24,11 @@ const RESULTS := {
 	11: "Unsupported Linux distribution.",
 	12: "Installation rolled back. New application files removed.",
 	13: "Could not start the installation worker.",
+	14: "A system path is not owned by root.",
+	15: "A system path allows group or other users to write.",
+	16: "Setup cannot modify a systemd unit it does not manage.",
+	17: "Unexpected file type in the installation path.",
+	18: "Could not verify the installation path.",
 	126: "Administrator approval cancelled.",
 	127: "Administrator approval was not granted.",
 }
@@ -40,6 +45,7 @@ const OPERATIONS: Dictionary = {
 # --- State ---
 
 var _worker := Thread.new()
+var _issue_paths: Dictionary[int, PackedStringArray] = {}
 var _remove: bool = "--uninstall" in OS.get_cmdline_user_args()
 var _next: Action = Action.INSTALL
 var _ru := OS.get_locale_language() == "ru"
@@ -290,6 +296,7 @@ func _pressed() -> void:
 	_start_worker(_next == Action.CHECK_SERVICE)
 
 func _start_worker(check_only: bool) -> void:
+	_issue_paths.clear()
 	_show_step(3 if check_only else 1)
 	if _worker.start(_run_install.bind(check_only)) != OK:
 		_finish(13)
@@ -367,6 +374,8 @@ func _run_package(path: String, operation: String) -> int:
 			else:
 				result = 1
 		elif (step == "log" or OPERATIONS.has(step)) and entry.get("progress") is float and entry.get("message", "") is String:
+			if step == "log" and entry.get("path") is String and entry.get("code") is float:
+				_record_path.call_deferred(int(entry.code), String(entry.path).left(200), String(entry.get("owner", "")))
 			_worker_event.call_deferred(step, clampi(int(entry.progress), 0, 94), String(entry.get("message", "")).left(300))
 		else:
 			result = 1
@@ -377,6 +386,14 @@ func _run_package(path: String, operation: String) -> int:
 		_journal.record.call_deferred("Installer process ended without a matching result (exit code %d)." % exit_code)
 		return 1
 	return result
+
+func _record_path(code: int, path: String, owner: String) -> void:
+	if code == 14 and not owner.is_empty():
+		path += _text(" — владелец: ", " — owner: ") + owner
+	var paths: PackedStringArray = _issue_paths.get(code, PackedStringArray())
+	if not paths.has(path):
+		paths.append(path)
+		_issue_paths[code] = paths
 
 func _worker_event(step: String, progress: int, message: String) -> void:
 	if not message.is_empty():
@@ -414,7 +431,7 @@ func _show_result(result: int, extension: bool) -> void:
 		_feedback(&"log_core")
 		_heading.text = _text("TunGo удалён", "TunGo uninstalled")
 		_message.text = _text("Ваши профили сохранены.", "Your profiles have been kept.")
-	elif _remove and result not in [2, 4, 5, 6, 11, 13, 127]:
+	elif _remove and result not in [2, 4, 5, 6, 11, 13, 14, 15, 16, 17, 18, 127]:
 		_next = Action.INSTALL
 		_feedback(&"log_warn" if result == 126 else &"log_error")
 		_heading.text = _text("Удаление отменено", "Uninstall cancelled") if result == 126 else _text("Удаление не завершено", "Uninstall incomplete")
@@ -481,11 +498,32 @@ func _show_result(result: int, extension: bool) -> void:
 			13:
 				_heading.text = _text("Мастер не может продолжить", "Setup can’t continue")
 				_message.text = _text("Закройте установщик и откройте его снова.", "Close setup and open it again.")
+			14, 15:
+				_heading.text = _text("Неверные права доступа", "Incorrect permissions")
+				var paths: PackedStringArray = PackedStringArray()
+				paths.append_array(_issue_paths.get(14, PackedStringArray()))
+				paths.append_array(_issue_paths.get(15, PackedStringArray()))
+				_message.text = "\n".join(paths)
+				if _issue_paths.has(14):
+					_message.text += _text("\nОжидаемый владелец: root", "\nExpected owner: root")
+				if _issue_paths.has(15):
+					_message.text += _text("\nПраво записи — только у владельца.", "\nOnly the owner may write.")
+			16:
+				_heading.text = _text("Конфликт настроек systemd", "Conflicting systemd unit")
+				_message.text = _text("Файл не помечен как созданный TunGo. Мастер оставил его без изменений. Попросите администратора проверить файл:", "This unit has no TunGo Setup marker. Setup left it unchanged. Ask your administrator to review it:")
+			17:
+				_heading.text = _text("Неожиданный тип файла", "Unexpected file type")
+				_message.text = _text("Проверьте тип файла или каталога. Символические ссылки здесь недопустимы:", "Check the file or directory type. Symbolic links are not allowed here:")
+			18:
+				_heading.text = _text("Не удалось проверить путь", "Path check failed")
+				_message.text = _text("Проверьте доступ и содержимое по указанному пути. Подробности в журнале:", "Check access and contents at this path. See the log for details:")
 			127:
 				_heading.text = _text("Нет прав администратора", "Approval not granted")
 				_message.text = _text("Linux не разрешил установку. Попросите администратора установить TunGo для вашей учётной записи.", "Linux denied installation. Ask your administrator to install TunGo for your account.")
 			_:
 				_heading.text = _text("Установка не завершена", "Installation incomplete")
 				_message.text = _text("TunGo не готов к работе. Сохраните журнал и отправьте его в поддержку TunGo.", "TunGo isn’t ready. Save the log and send it to TunGo support.")
+		if result not in [14, 15] and _issue_paths.has(result):
+			_message.text += "\n" + "\n".join(_issue_paths[result])
 		_feedback(&"log_warn" if result in [4, 5, 6, 11, 127] else &"log_error")
 	_action.grab_focus()
