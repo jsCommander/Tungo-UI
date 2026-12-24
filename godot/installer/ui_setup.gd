@@ -27,32 +27,20 @@ const RESULTS := {
 	126: "Administrator approval cancelled.",
 	127: "Administrator approval was not granted.",
 }
-const LINUX_INSTALL := """set -eu
-echo '[Permissions] Administrator approval granted.'
-PATH=/usr/sbin:/usr/bin:/sbin:/bin
-export PATH
-umask 077
-work=$(mktemp -d /var/tmp/tungo.XXXXXXXX)
-trap 'rm -rf -- "$work"' EXIT
-cd "$work"
-cp -- "$1" package
-printf '%s  package\\n' "$2" | sha256sum -c -
-tar --no-same-owner -xzf package
-/bin/sh ./install.sh "$PKEXEC_UID"
-"""
-const MAC_INSTALL := """on run argv
-set sourceFile to quoted form of item 1 of argv
-set digest to quoted form of item 2 of argv
-try
-do shell script "set -eu; d=$(/usr/bin/mktemp -d /private/tmp/tungo.XXXXXXXX); trap '/bin/rm -rf \\"$d\\"' EXIT; cd \\"$d\\"; /bin/cp " & sourceFile & " app.pkg; echo " & digest & "'  app.pkg' | /usr/bin/shasum -a 256 -c -; /usr/sbin/installer -pkg app.pkg -target /" with administrator privileges
-on error number -128
-return "cancelled"
-end try
-end run"""
+const OPERATIONS: Dictionary = {
+	"system": ["Проверяем систему", "Checking system"],
+	"backup": ["Создаём резервную копию", "Backing up TunGo"],
+	"files": ["Копируем файлы", "Copying files"],
+	"service": ["Настраиваем VPN", "Setting up VPN"],
+	"verify": ["Проверяем установку", "Verifying installation"],
+	"rollback": ["Восстанавливаем файлы", "Restoring files"],
+	"remove": ["Удаляем TunGo", "Removing TunGo"],
+}
 
 # --- State ---
 
 var _worker := Thread.new()
+var _remove: bool = "--uninstall" in OS.get_cmdline_user_args()
 var _next: Action = Action.INSTALL
 var _ru := OS.get_locale_language() == "ru"
 var _test := "--test-profile" in OS.get_cmdline_user_args()
@@ -74,6 +62,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	_action.pressed.connect(_pressed)
 	if _test and "--check-package" in OS.get_cmdline_user_args():
+		_remove = false
 		_start_worker(false)
 		return
 	_check_start()
@@ -220,7 +209,11 @@ func _show_start(installed: bool) -> void:
 	_heading.text = _text("Установка TunGo %s", "TunGo %s Setup") % _version
 	_message.text = _text("Для настройки VPN нужны права администратора.", "VPN setup requires administrator approval.")
 	_action.text = _text("Установить", "Install")
-	if installed:
+	if _remove:
+		_heading.text = _text("Удалить TunGo?", "Uninstall TunGo?")
+		_message.text = _text("Приложение и служба VPN будут удалены. Ваши профили сохранятся.", "The app and VPN service will be removed. Your profiles will be kept.")
+		_action.text = _text("Удалить TunGo", "Uninstall TunGo")
+	elif installed:
 		_heading.text = _text("Переустановка TunGo %s", "Reinstall TunGo %s") % _version
 		_message.text = _text("Для переустановки нужны права администратора. Ваши профили сохранятся.", "Reinstallation requires administrator approval. Your profiles will be kept.")
 		_action.text = _text("Переустановить", "Reinstall")
@@ -233,17 +226,19 @@ func _show_step(step: int) -> void:
 	_message.hide()
 	_progress.show()
 	_heading.text = _text("Установка TunGo %s", "TunGo %s Setup") % _version
+	if _remove:
+		_heading.text = _text("Удаление TunGo", "Uninstalling TunGo")
 	var caption: String
 	match step:
 		1: caption = _text("Проверяем файлы установщика", "Checking setup files")
 		2:
 			_journal.record("Installer files verified.")
 			_journal.record("Requesting administrator approval.")
-			caption = _text("Настраиваем VPN", "Setting up VPN")
+			caption = _text("Запрашиваем права", "Requesting approval")
 		3:
 			_journal.record("Checking installed files and user access.")
 			caption = _text("Проверяем установку", "Verifying installation")
-	_progress.present([0.0, 25.0, 60.0, 90.0][step], caption)
+	_progress.present([0.0, 2.0, 5.0, 95.0][step], caption)
 
 func _open_journal() -> void:
 	var window := get_window()
@@ -307,22 +302,27 @@ func _install() -> int:
 	var digest := str(ProjectSettings.get_setting("setup/sha256", ""))
 	if digest.length() != 64 or FileAccess.get_sha256(PAYLOAD) != digest:
 		return 2
-	var suffix := ".exe" if OS.get_name() == "Windows" else ".bin"
-	var path := OS.get_user_data_dir().path_join(Crypto.new().generate_random_bytes(16).hex_encode() + suffix)
+	var suffix := ".exe" if OS.get_name() == "Windows" else ""
+	var path := OS.get_user_data_dir().path_join("TunGo-" + Crypto.new().generate_random_bytes(16).hex_encode() + suffix)
 	if DirAccess.copy_absolute(PAYLOAD, path) != OK or FileAccess.get_sha256(path) != digest:
 		DirAccess.remove_absolute(path)
 		return 10
-	if _test:
+	var private_mode: int = FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER | FileAccess.UNIX_EXECUTE_OWNER
+	if OS.get_name() != "Windows" and FileAccess.set_unix_permissions(path, private_mode) != OK:
 		DirAccess.remove_absolute(path)
-		return 126
+		return 10
+	if _test:
+		var checked: bool = "--check-package" not in OS.get_cmdline_user_args() or _run_package(path, "--check-package") == 0
+		DirAccess.remove_absolute(path)
+		return 126 if checked else 2
 	var blocker: int = _prerequisite_error()
 	if blocker != 0:
 		DirAccess.remove_absolute(path)
 		return blocker
 	_report_step.call_deferred(2)
-	var result := _run_package(path, digest)
+	var result := _run_package(path, "--remove" if _remove else "--install")
 	DirAccess.remove_absolute(path)
-	if result != 0:
+	if result != 0 or _remove:
 		return result
 	_report_step.call_deferred(3)
 	return _verify_installation()
@@ -346,58 +346,44 @@ func _report_step(step: int) -> void:
 	if _worker.is_started():
 		_show_step(step)
 
-func _run_package(path: String, digest: String) -> int:
-	var output: Array = []
-	match OS.get_name():
-		"Linux":
-			return _stream_linux(["/usr/bin/pkexec", "--disable-internal-agent", "/bin/sh", "-c", LINUX_INSTALL, "TunGo", path, digest])
-		"macOS":
-			_journal.record.call_deferred("Starting the macOS installer package.")
-			var code := OS.execute("/usr/bin/osascript", ["-e", MAC_INSTALL, path, digest], output)
-			_journal.record.call_deferred("macOS installer returned code %d." % code)
-			return 126 if str(output).contains("cancelled") else (0 if code == 0 else 1)
-		"Windows":
-			_journal.record.call_deferred("Starting Windows setup and VPN service registration.")
-			var ps := OS.get_environment("SystemRoot").path_join("System32/WindowsPowerShell/v1.0/powershell.exe")
-			var command := "$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value; try { $p=Start-Process -FilePath '%s' -Verb RunAs -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /OWNER='+$sid) -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode } catch {if ($_.Exception.GetBaseException().NativeErrorCode -eq 1223) {exit 126}; exit 1}" % path.replace("'", "''")
-			var exit_code := OS.execute(ps, ["-NoProfile", "-NonInteractive", "-Command", command], output, true)
-			_journal.record.call_deferred("Windows setup returned code %d." % exit_code)
-			return exit_code if exit_code in [0, 126] else 1
-	return 1
-
-func _stream_linux(args: PackedStringArray) -> int:
-	# Read both streams in order. The shell reports the exit code after the last line.
-	var command := PackedStringArray(["-c", "\"$@\" 2>&1; printf '\\nTunGoExit:%d\\n' \"$?\"", "TunGo"])
-	command.append_array(args)
-	var process := OS.execute_with_pipe("/bin/sh", command)
+func _run_package(path: String, operation: String) -> int:
+	var process: Dictionary = OS.execute_with_pipe(path, [operation])
 	if process.is_empty():
-		return 1
+		return 13
 	var pipe: FileAccess = process.stdio
-	var result := 1
-	var reason := 1
-	var authorized := false
+	var result: int = -1
 	while pipe.get_error() == OK:
-		var line := pipe.get_line()
-		if line.begins_with("TunGoExit:"):
-			result = line.trim_prefix("TunGoExit:").to_int()
+		var line: String = pipe.get_line()
+		if line.is_empty():
 			continue
-		# Do not persist arbitrary package manager output or authentication diagnostics.
-		for prefix: String in ["[System check]", "[Dependencies]", "[Permissions]", "[Backup]", "[Files]", "[VPN service]", "[Verification]", "[Recovery]", "[Complete]", "TunGo setup error:"]:
-			if line.begins_with(prefix):
-				_journal.record.call_deferred(line.left(300))
-				break
-		if line == "[Permissions] Administrator approval granted.":
-			authorized = true
-		if line.contains("TunGo is still running"):
-			reason = 6
-		elif line == "[Recovery] Reverted this update.":
-			reason = 7
-		elif line == "[Recovery] Removed this installation.":
-			reason = 12
-	if result == 0 or (not authorized and result in [126, 127]):
-		return result
-	_journal.record.call_deferred("System installer exited with code %d." % result)
-	return reason
+		var entry: Variant = JSON.parse_string(line)
+		if result >= 0 or not entry is Dictionary or not entry.get("step") is String:
+			result = 1
+			continue
+		var step: String = entry.step
+		if step == "result":
+			if entry.get("code") is float and entry.code == floorf(entry.code) and RESULTS.has(int(entry.code)):
+				result = int(entry.code)
+			else:
+				result = 1
+		elif (step == "log" or OPERATIONS.has(step)) and entry.get("progress") is float and entry.get("message", "") is String:
+			_worker_event.call_deferred(step, clampi(int(entry.progress), 0, 94), String(entry.get("message", "")).left(300))
+		else:
+			result = 1
+	while OS.is_process_running(process.pid):
+		OS.delay_msec(10)
+	var exit_code: int = OS.get_process_exit_code(process.pid)
+	if result < 0 or result != exit_code:
+		_journal.record.call_deferred("Installer process ended without a matching result (exit code %d)." % exit_code)
+		return 1
+	return result
+
+func _worker_event(step: String, progress: int, message: String) -> void:
+	if not message.is_empty():
+		_journal.record(message)
+	if OPERATIONS.has(step):
+		var captions: Array = OPERATIONS[step]
+		_progress.present(progress, _text(captions[0], captions[1]))
 
 func _finish(result: int) -> void:
 	if _worker.is_started():
@@ -415,13 +401,26 @@ func _show_launch_error() -> void:
 
 func _show_result(result: int, extension: bool) -> void:
 	if _journal.visible:
-		_journal.record(RESULTS.get(result, "Installation failed."))
+		if _remove:
+			_journal.record("Uninstall returned code %d." % result)
+		else:
+			_journal.record(RESULTS.get(result, "Installation failed."))
 	_progress.hide()
 	_message.show()
 	_action.show()
 	_next = Action.CLOSE
 	_action.text = _text("Закрыть", "Close")
-	if result == 0:
+	if _remove and result == 0:
+		_feedback(&"log_core")
+		_heading.text = _text("TunGo удалён", "TunGo uninstalled")
+		_message.text = _text("Ваши профили сохранены.", "Your profiles have been kept.")
+	elif _remove and result not in [2, 4, 5, 6, 11, 13, 127]:
+		_next = Action.INSTALL
+		_feedback(&"log_warn" if result == 126 else &"log_error")
+		_heading.text = _text("Удаление отменено", "Uninstall cancelled") if result == 126 else _text("Удаление не завершено", "Uninstall incomplete")
+		_message.text = _text("Повторите удаление и подтвердите запрос прав администратора.", "Retry and approve the administrator prompt.")
+		_action.text = _text("Повторить", "Retry")
+	elif result == 0:
 		_next = Action.OPEN
 		_feedback(&"log_core")
 		_frog.pet()

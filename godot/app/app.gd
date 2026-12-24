@@ -116,7 +116,7 @@ func _on_stopped() -> void:
 	if not _update_installer.is_empty():
 		var path: String = _update_installer
 		_update_installer = ""
-		var started: bool = OS.create_process("/bin/sh", PackedStringArray([path])) > 0 if OS.has_feature("linux") else OS.shell_open(path) == OK
+		var started: bool = _launch_update(path)
 		if started:
 			get_tree().quit()
 		else:
@@ -183,6 +183,21 @@ func quit_application() -> void:
 	SB.vpn_shutdown_requested.emit()
 
 # --- Private ---
+
+func _launch_update(path: String) -> bool:
+	if OS.has_feature("linux"):
+		return OS.create_process("/bin/sh", [path]) > 0
+	if OS.has_feature("macos"):
+		var directory: String = path.get_base_dir().path_join("setup-" + Crypto.new().generate_random_bytes(16).hex_encode())
+		if DirAccess.make_dir_absolute(directory) != OK:
+			return false
+		if OS.execute("/usr/bin/ditto", ["-x", "-k", path, directory]) != 0:
+			return false
+		var setup: String = directory.path_join("TunGo Setup.app")
+		if OS.execute("/usr/bin/codesign", ["--verify", "--deep", "--strict", setup]) != 0:
+			return false
+		return OS.execute("/usr/bin/open", [setup]) == 0
+	return OS.shell_open(path) == OK
 
 func _report_update_install_failure(error_code: int, detail: String = "") -> void:
 	var manual: bool = error_code in [

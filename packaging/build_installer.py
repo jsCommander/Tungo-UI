@@ -1,11 +1,44 @@
 """Export the installer scene from a private subset of the application project."""
 from pathlib import Path
 import hashlib
+import os
 import re
 import shutil
+import subprocess
 import tempfile
+import zipfile
 
 from build_desktop import ROOT, UI, run_godot
+
+
+def build_worker(go: str, target: str, files: dict[str, Path], output: Path, *,
+                 extension=False, lipo="lipo") -> None:
+    """Compile the exact allowlisted files into a standalone Go executable."""
+    temp = ROOT / "temp"
+    temp.mkdir(exist_ok=True)
+    (temp / ".gdignore").touch()
+    with tempfile.TemporaryDirectory(dir=temp) as work:
+        stage = Path(work)
+        if files:
+            with zipfile.ZipFile(stage / "bundle.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+                for name, path in sorted(files.items()):
+                    if path.is_symlink() or not path.is_file():
+                        raise ValueError(f"Invalid installer input: {name}")
+                    archive.write(path, name)
+        source = stage / "main.go"
+        source.write_text('package main\nimport ("os"; "tungo-app/installer")\n'
+                          + ('import _ "embed"\n//go:embed bundle.zip\n' if files else '')
+                          + 'var bundle []byte\n'
+                          + f'func main() {{ os.Exit(installer.Main(bundle, {str(extension).lower()})) }}\n')
+        binaries = []
+        for arch in (("amd64", "arm64") if target == "darwin" else ("amd64",)):
+            binary = stage / arch if target == "darwin" else output.resolve()
+            subprocess.run([go, "build", "-trimpath", "-ldflags=-s -w", "-o", str(binary),
+                            str(source)], cwd=ROOT, check=True,
+                           env=dict(os.environ, GOOS=target, GOARCH=arch, CGO_ENABLED="0"))
+            binaries.append(binary)
+        if target == "darwin":
+            subprocess.run([lipo, "-create", *binaries, "-output", output], check=True)
 
 
 def stage_project(stage: Path, payload: Path, extension: bool = False) -> None:

@@ -33,7 +33,7 @@
 Вот [свежий релиз на GitHub](https://github.com/jsCommander/Tungo-UI/releases/latest). Оттуда качаешь файл под свою систему:
 
 - **Linux x86-64 с systemd:** поддерживаются Ubuntu, Debian, Linux Mint, Pop!_OS, Fedora, Arch Linux и Manjaro. Для запроса прав нужен `pkexec`. Скачай `.run` и запусти `sh ./TunGo-Setup-*.run` от обычного пользователя. Профили сохранятся.
-- **macOS (Intel и Apple Silicon):** открой `.dmg` и запусти `TunGo Setup`.
+- **macOS (Intel и Apple Silicon):** распакуй `TunGo-Setup-…-macos-universal.zip` и запусти `TunGo Setup`. Для сборки без Developer ID macOS может запросить разрешение в «Системных настройках → Конфиденциальность и безопасность».
 - **Windows x86-64:** запусти `TunGo-Setup-…exe`.
 - **Android ARM64:** скачиваешь и ставишь `.apk`.
 

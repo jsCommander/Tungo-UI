@@ -45,7 +45,7 @@ def main(args: argparse.Namespace) -> None:
         bundle = Path(work)
         build_bundle(args, bundle)
         setup = bundle / f"TunGo-Setup-{version}-linux-x86_64.run"
-        create_godot_setup(bundle, setup, args.godot)
+        create_godot_setup(bundle, setup, args.godot, args.go)
         digest = hashlib.sha256(setup.read_bytes()).hexdigest()
         output.mkdir(parents=True)
         shutil.move(setup, output / setup.name)

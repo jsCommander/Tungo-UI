@@ -77,8 +77,8 @@ func TestGitHubReleaseDownload(t *testing.T) {
 func TestDesktopUpdatesSelectGodotInstaller(t *testing.T) {
 	for target, suffix := range map[string]string{
 		"linux/amd64":   "linux-x86_64.run",
-		"darwin/amd64":  "macos-universal.dmg",
-		"darwin/arm64":  "macos-universal.dmg",
+		"darwin/amd64":  "macos-universal.zip",
+		"darwin/arm64":  "macos-universal.zip",
 		"windows/amd64": "windows-x86_64.exe",
 	} {
 		if got := packageName(target, "1.2.3"); got != "TunGo-Setup-1.2.3-"+suffix {

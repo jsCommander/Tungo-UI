@@ -2,13 +2,12 @@
 from pathlib import Path
 import sys
 import shutil
-import tarfile
 import tempfile
 import gzip
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_desktop import UI
-from build_installer import export_installer
+from build_installer import build_worker, export_installer
 from build_tray import LIBRARY
 
 COMPONENT = "io.github.jscommander.tungo"
@@ -26,28 +25,24 @@ def require_linux_x64(path: Path) -> None:
         raise RuntimeError(f"Expected a Linux x86-64 ELF binary: {path}")
 
 
-def create_godot_setup(bundle: Path, output: Path, godot: str) -> None:
+def create_godot_setup(bundle: Path, output: Path, godot: str, go: str = "go") -> None:
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
     for name in FILES[:4]:
         require_linux_x64(bundle / name)
     with tempfile.TemporaryDirectory(dir=bundle) as work:
         stage = Path(work)
+        build_worker(go, "linux", {}, stage / "TunGoMaintenance")
         shutil.copyfile(UI.parent / "branding/frog-chill-192.png", stage / "tungo.png")
         for suffix, title, command in (("", "TunGo", "TunGo"),
-                                       (".maintenance", "Uninstall TunGo", "TunGoMaintenance")):
+                                       (".maintenance", "Uninstall TunGo", "TunGoMaintenance --remove")):
             (stage / f"{COMPONENT}{suffix}.desktop").write_text(
                 f"[Desktop Entry]\nType=Application\nName={title}\nExec=/opt/TunGo/{command}\n"
                 f"Terminal={'true' if suffix else 'false'}\nIcon=/opt/TunGo/tungo.png\nCategories=Network;\n")
-        payload = stage / "payload.tar.gz"
+        payload = stage / "tungo-installer"
         sources = [*stage.iterdir(), *(bundle / name for name in FILES),
-                   *(TEMPLATES / name for name in ("setup.sh", "install.sh", "uninstall.sh",
-                                                    "tungo-vpn.socket.in", "tungo-vpn@.service.in"))]
-        with tarfile.open(payload, "w:gz") as archive:
-            for source in sources:
-                if source.is_symlink() or not source.is_file():
-                    raise ValueError(f"Invalid installer input: {source.name}")
-                archive.add(source, arcname=source.name)
+                   *(TEMPLATES / name for name in ("tungo-vpn.socket.in", "tungo-vpn@.service.in"))]
+        build_worker(go, "linux", {path.name: path for path in sources}, payload)
         binary = stage / "TunGoSetup"
         export_installer(godot, "Linux", payload, binary)
         # Existing TunGo versions invoke /bin/sh <update.run>.

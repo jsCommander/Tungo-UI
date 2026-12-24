@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build TunGo packages and publish them as the latest GitHub Release in jsCommander/Tungo-UI."""
+"""Build four TunGo installers locally. Upload only with --publish."""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
-import platform
+import shutil
+import zipfile
 import re
 import subprocess
 import sys
@@ -42,65 +43,85 @@ def validate_release(version: str) -> str:
     return tag
 
 
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def build_release(options: argparse.Namespace, version: str, output: Path) -> list[Path]:
-    linux, macos, android = (output / name for name in ("linux", "macos", "android"))
+    work = output / "build"
+    work.mkdir()
+    linux, macos, android, windows = (work / name for name in ("linux", "macos", "android", "windows"))
     common = ["--go", options.go, "--godot", options.godot]
-    linux_args = ["--zig", options.zig]
-    macos_args = ["--installer-sign", options.macos_installer_sign]
+    linux_args = ["--zig", options.zig] if options.zig else []
+    macos_args = []
+    if not options.macos_sign:
+        macos_args.append("--unsigned")
     for flag, value in (("--lipo", options.lipo), ("--sign", options.macos_sign),
                         ("--network-extension-app-profile", options.macos_app_profile),
                         ("--network-extension-tunnel-profile", options.macos_tunnel_profile),
                         ("--notary-profile", options.macos_notary_profile)):
         if value:
             macos_args.extend((flag, value))
-    run(sys.executable, "packaging/linux/build_linux.py", *common, "--output", str(linux), *linux_args)
+    if not options.windows_installer:
+        archive = options.wintun_archive
+        if sha256(archive) != "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51":
+            raise RuntimeError("Expected the official wintun-0.14.1.zip")
+        with zipfile.ZipFile(archive) as wintun:
+            dll = wintun.extract("wintun/bin/amd64/wintun.dll", work)
+            license_file = wintun.extract("wintun/LICENSE.txt", work)
     run(sys.executable, "packaging/macos/build_macos.py", *common, "--output", str(macos),
         *macos_args)
+    run(sys.executable, "packaging/linux/build_linux.py", *common, "--output", str(linux), *linux_args)
+    if not options.windows_installer:
+        run(sys.executable, "packaging/windows/build_windows.py", *common, "--output", str(windows),
+            "--unsigned", "--wintun", dll, "--wintun-license", license_file)
     run(sys.executable, "packaging/android/build_android.py", *common, "--output", str(android), "--release",
         "--update-channel", "github")
 
     artifacts = [
         linux / f"TunGo-Setup-{version}-linux-x86_64.run",
-        macos / f"TunGo-Setup-{version}-macos-universal.dmg",
+        macos / f"TunGo-Setup-{version}-macos-universal.zip",
         android / f"TunGo-{version}-android-arm64.apk",
-        macos / f"TunGo-{version}-source.tar.gz",
+        options.windows_installer or windows / f"TunGo-Setup-{version}-windows-x86_64.exe",
     ]
-    if options.windows_installer:
-        artifacts.append(options.windows_installer)
-    checksums = []
+    checksums = {}
     for artifact in artifacts:
         if not artifact.is_file() or artifact.stat().st_size == 0:
             raise RuntimeError(f"Missing release artifact: {artifact}")
-        with artifact.open("rb") as stream:
-            digest = hashlib.sha256()
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(block)
-        checksums.append(f"{digest.hexdigest()}  {artifact.name}\n")
-    manifest = output / "SHA256SUMS"
-    manifest.write_text("".join(checksums))
-    return [*artifacts, manifest]
+        checksums[artifact] = sha256(artifact)
+    manifest = work / "SHA256SUMS"
+    manifest.write_text("".join(f"{digest}  {path.name}\n" for path, digest in checksums.items()))
+    for artifact, checksum in checksums.items():
+        copied = Path(shutil.copy2(artifact, output))
+        if sha256(copied) != checksum:
+            raise RuntimeError(f"Release copy failed checksum verification: {copied.name}")
+    return [output / artifact.name for artifact in artifacts]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--go", default=os.environ.get("GO_BIN") or "go")
     parser.add_argument("--godot", default=os.environ.get("GODOT_BIN") or "godot")
-    parser.add_argument("--zig", default="zig", help="Linux x86-64 tray compiler")
+    parser.add_argument("--zig", help="Optional Linux x86-64 tray cross-compiler")
     parser.add_argument("--lipo", help="Universal Mach-O packager")
-    parser.add_argument("--macos-sign", required=True, help="Developer ID Application identity")
-    parser.add_argument("--macos-installer-sign", required=True, help="Developer ID Installer identity")
+    parser.add_argument("--macos-sign", help="Developer ID Application identity")
     parser.add_argument("--macos-app-profile", help="Developer ID provisioning profile for TunGo on macOS")
     parser.add_argument("--macos-tunnel-profile", help="Developer ID provisioning profile for the macOS packet tunnel")
-    parser.add_argument("--macos-notary-profile", required=True, help="notarytool keychain profile")
+    parser.add_argument("--macos-notary-profile", help="notarytool keychain profile")
+    parser.add_argument("--wintun-archive", type=Path, default=ROOT / "temp/wintun-0.14.1.zip")
     parser.add_argument("--windows-installer", type=Path, help="Signed installer from packaging/windows/build_windows.py")
     parser.add_argument("--output", type=Path, help="Fresh directory; defaults to releases/v<version>")
-    parser.add_argument("--build-only", action="store_true", help="Build and verify without uploading to GitHub")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--build-only", action="store_true", help="Build without uploading (default)")
+    mode.add_argument("--publish", action="store_true", help="Publish all four installers to GitHub")
     options = parser.parse_args()
-    if platform.system() != "Darwin":
-        raise RuntimeError("Run the release script on macOS to sign and notarize the installer")
     if not os.environ.get("ANDROID_RELEASE_KEY"):
         raise RuntimeError("ANDROID_RELEASE_KEY is required to sign the release APK")
-    for field, name in (("go", "Go"), ("godot", "Godot"), ("zig", "Zig")):
+    for field, name in (("go", "Go"), ("godot", "Godot")):
         setattr(options, field, require_tool(getattr(options, field), name))
     version = re.search(r'^config/version="(\d+\.\d+\.\d+)"$', (ROOT / "godot/project.godot").read_text(), re.M)
     if version is None:
@@ -109,15 +130,15 @@ def main() -> None:
         options.windows_installer = options.windows_installer.resolve()
         if options.windows_installer.name != f"TunGo-Setup-{version[1]}-windows-x86_64.exe" or not options.windows_installer.is_file():
             raise RuntimeError("Supply the signed Windows installer for the same version")
-    elif not options.build_only:
-        raise RuntimeError("Supply --windows-installer to publish all four platforms")
     output = (options.output or ROOT / "releases" / f"v{version[1]}").resolve()
-    if not options.build_only:
+    if options.publish:
         gh = require_tool("gh", "GitHub CLI")
         tag = validate_release(version[1])
     output.mkdir(parents=True)
     artifacts = build_release(options, version[1], output)
-    if not options.build_only:
+    if options.publish:
+        if validate_release(version[1]) != tag:
+            raise RuntimeError("Release tag changed during build")
         run(gh, "release", "create", tag, "--repo", REPOSITORY, "--verify-tag", "--latest",
             "--title", f"TunGo {version[1]}", "--generate-notes", *(str(path) for path in artifacts))
     print(f"Release files: {output}")

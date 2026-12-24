@@ -43,10 +43,7 @@ if tool == "godot":
         app = Path(args[args.index("--export-release") + 2])
         app.write_bytes(elf)
         if app.name == "TunGoSetup":
-            import tarfile
-            with tarfile.open("payload.bin") as archive:
-                assert archive.extractfile("libtungo_tray.linux.x86_64.so").read() == elf
-                assert b"linux.x86_64" in archive.extractfile("linux_tray.gdextension").read()
+            assert Path("payload.bin").read_bytes() == elf
         library = app.parent / "native/libfixture.so"
         library.parent.mkdir()
         library.write_text("exported native library")
@@ -60,6 +57,11 @@ elif tool == "go":
     elif args[:2] == ["list", "-m"]:
         print("{}")
     elif args[0] == "build":
+        if args[-1].endswith("main.go") and Path(args[-1]).with_name("bundle.zip").exists():
+            import zipfile
+            with zipfile.ZipFile(Path(args[-1]).with_name("bundle.zip")) as archive:
+                assert archive.read("libtungo_tray.linux.x86_64.so") == elf
+                assert b"linux.x86_64" in archive.read("linux_tray.gdextension")
         Path(args[args.index("-o") + 1]).write_bytes(elf if os.getenv("INSTALLER") else (os.environ["GOOS"] + "/" + os.environ["GOARCH"]).encode())
 '''
 

@@ -16,11 +16,12 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_desktop import build, require_tool
-from build_installer import export_installer
+from build_installer import build_worker, export_installer
 from network_extension import embed_and_sign
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,38 +39,60 @@ def run(arguments: list[str], *, env: dict[str, str] | None = None, cwd: Path = 
     return result.stdout
 
 
-def create_dmg(app: Path, destination: Path, staging: Path) -> None:
-    """Expose just the setup application in a verified read-only disk image."""
-    if destination.exists() or destination.is_symlink():
-        raise RuntimeError(f"DMG already exists; choose a fresh output: {destination}")
-    if destination.suffix != ".dmg":
-        raise RuntimeError("The macOS disk image output must end in .dmg")
-    if app.suffix != ".app" or not (app / "Contents/Info.plist").is_file():
-        raise RuntimeError(f"Missing macOS application bundle: {app}")
-    staging.mkdir()
-    shutil.copytree(app, staging / app.name, symlinks=True)
-    run(["/usr/bin/hdiutil", "create", "-volname", "TunGo Setup", "-srcfolder", str(staging),
-         "-fs", "HFS+", "-format", "UDZO", str(destination)])
-    run(["/usr/bin/hdiutil", "verify", str(destination)])
+def create_zip(app: Path, destination: Path) -> None:
+    if destination.suffix != ".zip" or app.name != "TunGo Setup.app" or app.is_symlink():
+        raise ValueError("Expected TunGo Setup.app and a .zip destination")
+    plist = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    executable = app / "Contents/MacOS" / plist["CFBundleExecutable"]
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise ValueError("Missing executable in setup bundle")
+    with zipfile.ZipFile(destination, "x", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(app.rglob("*")):
+            if path.is_symlink():
+                raise ValueError("Unexpected symlink in setup bundle")
+            if path.is_file():
+                archive.write(path, path.relative_to(app.parent).as_posix())
+    with zipfile.ZipFile(destination) as archive:
+        if archive.testzip() is not None:
+            raise RuntimeError("Damaged macOS installer archive")
+
+
+def check_adhoc(signer: str, lipo: str, binary: Path) -> None:
+    subprocess.run([lipo, str(binary), "-verify_arch", "arm64", "x86_64"], check=True)
+    info = subprocess.check_output([signer, "print-signature-info", str(binary)], text=True)
+    if info.count("flags: CodeSignatureFlags(ADHOC)") != 2 or info.count("cms: null") != 2:
+        raise RuntimeError(f"Expected two ad hoc signatures: {binary.name}")
+    # rcodesign 0.29 attempts to decode even the empty CMS slot of ad hoc
+    # signatures. Accept only this exact pair of diagnostics, never hash errors.
+    result = subprocess.run([signer, "verify", str(binary)], text=True, capture_output=True)
+    if result.returncode:
+        lines = (result.stdout + result.stderr).splitlines()
+        errors = [line for line in lines if not line.startswith("(the verify command is known to be buggy")]
+        if errors != ["@0: CMS error: missing further values (at position 0)",
+                      "@1: CMS error: missing further values (at position 0)",
+                      "Error: problems reported during verification"]:
+            raise RuntimeError(f"Signature verification failed for {binary.name}: {errors}")
 
 
 def main(options: argparse.Namespace) -> None:
-    if platform.system() != "Darwin":
-        raise RuntimeError("Build and notarize the macOS installer on a Mac")
-    installer_sign = options.installer_sign
+    native = platform.system() == "Darwin"
+    if not native and not options.unsigned:
+        raise RuntimeError("Use --unsigned for cross-building the launchd installer")
     notary_profile = options.notary_profile
     app_profile = getattr(options, "network_extension_app_profile", None)
     tunnel_profile = getattr(options, "network_extension_tunnel_profile", None)
     network_extension = app_profile is not None or tunnel_profile is not None
     if network_extension and not (app_profile and tunnel_profile):
         raise RuntimeError("Network Extension builds require both provisioning profiles")
-    if options.unsigned and (installer_sign or options.sign or notary_profile or network_extension):
+    if options.unsigned and (options.sign or notary_profile or network_extension):
         raise RuntimeError("--unsigned is only available for launchd without signing options")
-    if not options.unsigned and (not installer_sign or not options.sign or options.sign == "-" or not notary_profile):
-        raise RuntimeError("Developer ID Application and Installer identities and a notary profile are required")
+    if not options.unsigned and (not options.sign or options.sign == "-" or not notary_profile):
+        raise RuntimeError("Developer ID Application identity and a notary profile are required")
     go = require_tool(options.go, "Go")
     godot = require_tool(options.godot, "Godot")
-    lipo = require_tool(options.lipo or "lipo", "Universal Mach-O packager")
+    lipo = require_tool(options.lipo or ("lipo" if native else "llvm-lipo"), "Universal Mach-O packager")
+    if not native:
+        rcodesign = require_tool("rcodesign", "Ad hoc Mach-O signer")
     version = re.search(r'^config/version="([^"]+)"', (UI / "project.godot").read_text(), re.M)[1]
     output = Path(options.output).resolve() if options.output else ROOT / "releases" / f"macos-{version}"
     if output.exists():
@@ -122,8 +145,20 @@ def main(options: argparse.Namespace) -> None:
     executable = app / "Contents/MacOS" / plist["CFBundleExecutable"]
     # Apple Silicon requires ad hoc code signatures even without Developer ID.
     signing_flags = ["--sign", "-"] if options.unsigned else ["--options", "runtime", "--timestamp", "--sign", options.sign]
+    def sign(path: Path) -> None:
+        if native:
+            run(["/usr/bin/codesign", "--force", *signing_flags, str(path)])
+            run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(path)])
+        else:
+            run([rcodesign, "sign", "--config-file", "/dev/null", str(path)])
+            binary = path
+            if path.is_dir():
+                info = plistlib.loads((path / "Contents/Info.plist").read_bytes())
+                binary = path / "Contents/MacOS" / info["CFBundleExecutable"]
+            check_adhoc(rcodesign, lipo, binary)
+
     for binary in [backend_helper, *app.rglob("*.dylib"), executable if network_extension else helper]:
-        run(["/usr/bin/codesign", "--force", *signing_flags, str(binary)])
+        sign(binary)
     if network_extension:
         embed_and_sign(go, lipo, app, work, plist, options.sign, app_profile, tunnel_profile)
         executable = app / "Contents/MacOS" / plist["CFBundleExecutable"]
@@ -133,54 +168,37 @@ def main(options: argparse.Namespace) -> None:
         run(["xcrun", "stapler", "staple", str(app)])
         run(["xcrun", "stapler", "validate", str(app)])
     else:
-        run(["/usr/bin/codesign", "--force", "--deep", *signing_flags, str(app)])
-    run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)])
-    run([str(executable), "--headless", "--quit-after", "10", "--", "--test-profile"],
-        check_engine_logs=True)
+        sign(app)
+    if native:
+        run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)])
+        run([str(executable), "--headless", "--quit-after", "10", "--", "--test-profile"],
+            check_engine_logs=True)
     output.mkdir(parents=True)
-    image = output / f"TunGo-Setup-{version}-macos-universal.dmg"
+    image = output / f"TunGo-Setup-{version}-macos-universal.zip"
 
     def build_setup() -> None:
-        installer = work / "payload.pkg"
-        component = work / "component.pkg"
-        components = work / "components.plist"
-        app_root = work / "application"
-        app_root.mkdir()
-        shutil.copytree(app, app_root / app.name, symlinks=True)
-        run(["pkgbuild", "--analyze", "--root", str(app_root), str(components)])
-        with components.open("rb") as stream:
-            component_info = plistlib.load(stream)
-        for bundle in component_info:
-            bundle["BundleIsRelocatable"] = False
-        with components.open("wb") as stream:
-            plistlib.dump(component_info, stream)
-        script_args = []
-        if not network_extension:
-            scripts = work / "scripts"
-            scripts.mkdir()
-            post = scripts / "postinstall"
-            shutil.copyfile(Path(__file__).with_name("postinstall"), post)
-            post.chmod(0o755)
-            script_args = ["--scripts", str(scripts)]
-        run(["pkgbuild", *script_args, "--root", str(app_root), "--component-plist", str(components),
-             "--identifier", plist["CFBundleIdentifier"] + ".installer", "--version", version,
-             "--install-location", "/Applications", str(component)])
-        if options.unsigned:
-            component.rename(installer)
-        else:
-            run(["productbuild", "--package", str(component), "--sign", installer_sign, str(installer)])
-            run(["xcrun", "notarytool", "submit", str(installer), "--keychain-profile", notary_profile, "--wait"])
-            run(["xcrun", "stapler", "staple", str(installer)])
-            run(["xcrun", "stapler", "validate", str(installer)])
+        installer = work / "tungo-installer"
+        files = {path.relative_to(app).as_posix(): path for path in app.rglob("*")
+                 if path.is_file() or path.is_symlink()}
+        build_worker(go, "darwin", files, installer, extension=network_extension, lipo=lipo)
+        sign(installer)
         setup = work / "TunGo Setup.app"
         export_installer(godot, "macOS", installer, setup, network_extension)
-        run(["/usr/bin/codesign", "--force", "--deep", *signing_flags, str(setup)])
-        run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(setup)])
-        create_dmg(setup, image, work / "setup-image")
+        sign(setup)
+        if native:
+            info = plistlib.loads((setup / "Contents/Info.plist").read_bytes())
+            setup_executable = setup / "Contents/MacOS" / info["CFBundleExecutable"]
+            run([str(setup_executable), "--headless", "--", "--test-profile", "--check-package"],
+                check_engine_logs=True)
         if not options.unsigned:
-            run(["xcrun", "notarytool", "submit", str(image), "--keychain-profile", notary_profile, "--wait"])
-            run(["xcrun", "stapler", "staple", str(image)])
-            run(["xcrun", "stapler", "validate", str(image)])
+            submission = work / "setup-notary.zip"
+            create_zip(setup, submission)
+            run(["xcrun", "notarytool", "submit", str(submission), "--keychain-profile", notary_profile, "--wait"])
+            run(["xcrun", "stapler", "staple", str(setup)])
+            run(["xcrun", "stapler", "validate", str(setup)])
+            run(["/usr/bin/ditto", "-c", "-k", "--keepParent", str(setup), str(image)])
+        else:
+            create_zip(setup, image)
     build_setup()
     source_path = output / f"TunGo-{version}-source.tar.gz"
     core = modules.get("tungo")
@@ -222,7 +240,6 @@ if __name__ == "__main__":
     parser.add_argument("--output", help="Fresh directory for app, package, sources and checksums")
     parser.add_argument("--unsigned", action="store_true", help="Ad hoc launchd build without Developer ID or notarization")
     parser.add_argument("--sign", help="Developer ID Application identity")
-    parser.add_argument("--installer-sign", help="Developer ID Installer identity for the embedded package")
     parser.add_argument("--notary-profile", help="notarytool keychain profile")
     parser.add_argument("--network-extension-app-profile", type=Path, help="Developer ID provisioning profile for TunGo")
     parser.add_argument("--network-extension-tunnel-profile", type=Path, help="Developer ID provisioning profile for TunGo's packet tunnel")

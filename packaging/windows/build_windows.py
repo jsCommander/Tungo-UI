@@ -14,14 +14,13 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_desktop import ROOT, UI, build, require_tool, run_godot
 from build_notices import collect
-from build_installer import export_installer
+from build_installer import build_worker, export_installer
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--go", default="go")
     parser.add_argument("--godot", default="godot")
-    parser.add_argument("--iscc", default="ISCC.exe")
     parser.add_argument("--signtool", default="signtool.exe")
     parser.add_argument("--unsigned", action="store_true", help="Build without Authenticode")
     parser.add_argument("--publisher-thumbprint", help="Authenticode signing certificate in the Windows certificate store")
@@ -30,8 +29,8 @@ def main() -> None:
     parser.add_argument("--wintun-license", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    if os.name != "nt":
-        raise RuntimeError("Run the Windows installer build on Windows")
+    if os.name != "nt" and not args.unsigned:
+        raise RuntimeError("Use --unsigned when cross-building without Windows SignTool")
     if args.unsigned and (args.publisher_thumbprint or args.timestamp_url):
         parser.error("--unsigned cannot be combined with signing options")
     if not args.unsigned and not (args.publisher_thumbprint and args.timestamp_url):
@@ -54,7 +53,8 @@ def main() -> None:
     shutil.copy2(args.wintun_license, staging / "Wintun-LICENSE.txt")
     shutil.copy2(ROOT / "LICENSE", staging)
     (staging / "THIRD-PARTY-NOTICES.txt").write_text(collect(args.go), encoding="utf-8")
-    iscc = require_tool(args.iscc, "Inno Setup compiler")
+    build_worker(args.go, "windows", {}, staging / "TunGoMaintenance.exe")
+
     def sign(binary: Path) -> None:
         if args.unsigned:
             return
@@ -65,12 +65,12 @@ def main() -> None:
 
     for binary in staging.glob("*.exe"):
         sign(binary)
-    inner = staging.parent / ("setup-" + uuid4().hex)
-    inner.mkdir()
-    subprocess.run([iscc, f"/DAppVersion={version}", f"/DBundleDir={staging}", f"/O{inner}",
-                    str(Path(__file__).with_name("TunGo.iss"))], check=True)
     installer = output / f"TunGo-Setup-{version}-windows-x86_64.exe"
-    payload = inner / installer.name
+    payload = staging.parent / ("worker-" + uuid4().hex + ".exe")
+    files = {name: staging / name for name in (
+        "TunGo.exe", "tungo-backend.exe", "tungo-tunnel.exe", "TunGoMaintenance.exe",
+        "wintun.dll", "Wintun-LICENSE.txt", "LICENSE", "THIRD-PARTY-NOTICES.txt")}
+    build_worker(args.go, "windows", files, payload)
     sign(payload)
     export_installer(godot, "Windows", payload, installer)
     sign(installer)
