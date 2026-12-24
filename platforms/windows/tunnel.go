@@ -97,7 +97,7 @@ func runConnection(ctx context.Context, c net.Conn, config clientconfig.Configur
 	}
 }
 func serveConnection(c net.Conn) error {
-	decoder := json.NewDecoder(io.LimitReader(c, profiles.MaxImportBytes+4096))
+	decoder := json.NewDecoder(io.LimitReader(c, profiles.MaxSessionBytes+4096))
 	_ = c.SetDeadline(time.Now().Add(8 * time.Second))
 	raw, err := vpnconnection.ReadSession(c, decoder)
 	if err != nil || raw == nil {
@@ -110,7 +110,7 @@ func serveConnection(c net.Conn) error {
 		return err
 	}
 	defer windows.CloseHandle(h)
-	config, err := profiles.Decode(raw)
+	config, err := profiles.DecodeSession(raw)
 	if err != nil {
 		return err
 	}

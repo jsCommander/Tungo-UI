@@ -273,7 +273,7 @@ func serveTunnelConnection(parent context.Context, conn *net.UnixConn, uid int, 
 	send := vpnconnection.NewTunnelSender(conn)
 	finish := func(err *models.AppError) error { return send(vpnconnection.TunnelEvent{Done: true, Error: err}) }
 	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-	decoder := json.NewDecoder(io.LimitReader(conn, profiles.MaxImportBytes+1024))
+	decoder := json.NewDecoder(io.LimitReader(conn, profiles.MaxSessionBytes+1024))
 	var raw json.RawMessage
 	if decoder.Decode(&raw) != nil {
 		return finish(models.NewError("ipc", "invalid configuration message"))
@@ -281,7 +281,7 @@ func serveTunnelConnection(parent context.Context, conn *net.UnixConn, uid int, 
 	if handled, err := vpnconnection.AnswerProbe(conn, raw); handled {
 		return err
 	}
-	config, err := profiles.Decode(raw)
+	config, err := profiles.DecodeSession(raw)
 	if err != nil {
 		var safe *models.AppError
 		errors.As(err, &safe)

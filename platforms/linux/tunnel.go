@@ -143,7 +143,7 @@ func serveConnection(c *net.UnixConn, uid uint32) error {
 	finish := func(err *models.AppError) error {
 		return send(vpnconnection.TunnelEvent{Done: true, Error: err})
 	}
-	dec := json.NewDecoder(io.LimitReader(c, profiles.MaxImportBytes+4096))
+	dec := json.NewDecoder(io.LimitReader(c, profiles.MaxSessionBytes+4096))
 	_ = c.SetDeadline(time.Now().Add(8 * time.Second))
 	raw, err := vpnconnection.ReadSession(c, dec)
 	if err != nil || raw == nil {
@@ -158,7 +158,7 @@ func serveConnection(c *net.UnixConn, uid uint32) error {
 	if unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
 		return finish(models.NewError("helper_busy", "another tunnel process is running"))
 	}
-	config, err := profiles.Decode(raw)
+	config, err := profiles.DecodeSession(raw)
 	if err != nil {
 		var safe *models.AppError
 		if !errors.As(err, &safe) {

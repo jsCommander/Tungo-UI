@@ -3,6 +3,7 @@ package vpnconnection
 import (
 	"context"
 	"encoding/json"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/profiles"
 	"tungo-app/vpn-backend/services/routing"
 	"tungo/vpn"
 )
@@ -283,17 +285,30 @@ func TestIPRoutePresetReplacesAndRestoresSessionRoutes(t *testing.T) {
 		}
 	}
 	custom := awaitConfig()
-	if len(custom.TunnelRoutesV4) != 3778 || len(custom.TunnelRoutesV6) != 2609 ||
-		!slices.Contains(custom.TunnelRoutesV4, "8.8.8.0/24") ||
-		!slices.Contains(custom.TunnelRoutesV6, "2001:4860::/32") {
-		t.Fatal("session did not receive both complete preset lists")
-	}
 	raw, err := json.Marshal(custom)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := vpn.Decode(raw); err != nil {
-		t.Fatalf("VPN core rejected the preset: %v", err)
+	decoded, err := profiles.DecodeSession(raw)
+	if err != nil {
+		t.Fatalf("tunnel helper rejected the preset: %v", err)
+	}
+	for address, want := range map[string]bool{
+		"8.8.8.8": true, "2001:4860:4860::8888": true,
+		"66.254.114.41": true, "82.163.7.232": true, "185.203.114.132": true,
+		"77.88.8.8": false, "2a02:6b8::2": false,
+		"192.168.1.1": false, "fe80::1": false,
+	} {
+		ip := netip.MustParseAddr(address)
+		routes := decoded.TunnelRoutesV4
+		if ip.Is6() {
+			routes = decoded.TunnelRoutesV6
+		}
+		if slices.ContainsFunc(routes, func(s string) bool {
+			return netip.MustParsePrefix(s).Contains(ip)
+		}) != want {
+			t.Errorf("expected tunnel routing for %s: %t", address, want)
+		}
 	}
 	settings := f.manager.RoutingView().Settings
 	settings.IPRoutePreset = false

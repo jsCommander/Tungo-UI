@@ -1,24 +1,25 @@
 package routing
 
 import (
-	_ "embed"
 	"encoding/json"
+	"runtime"
 	"slices"
 
 	"tungo/vpn"
 )
 
-//go:embed ip_routes.json
-var ipRoutePresetJSON []byte
-
 type ipRoutes struct {
-	TunnelRoutesV4 []string
-	TunnelRoutesV6 []string
+	TunnelRoutesV4   []string
+	TunnelRoutesV6   []string
+	ExcludedRoutesV4 []string
+	ExcludedRoutesV6 []string
 }
 
 var ipRoutePreset = func() ipRoutes {
 	var routes ipRoutes
-	if err := json.Unmarshal(ipRoutePresetJSON, &routes); err != nil || len(routes.TunnelRoutesV4) == 0 || len(routes.TunnelRoutesV6) == 0 {
+	if err := json.Unmarshal(ipRoutePresetJSON, &routes); err != nil ||
+		len(routes.TunnelRoutesV4) == 0 || len(routes.TunnelRoutesV6) == 0 ||
+		(runtime.GOOS == "android" && (len(routes.ExcludedRoutesV4) == 0 || len(routes.ExcludedRoutesV6) == 0)) {
 		panic("invalid embedded IP routing preset")
 	}
 	return routes

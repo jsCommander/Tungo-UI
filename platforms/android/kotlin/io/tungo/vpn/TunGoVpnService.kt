@@ -4,18 +4,43 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.IpPrefix
 import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.SystemClock
+import android.util.Log
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.net.InetAddress
+
+internal fun VpnService.Builder.installRoutes(routes: JSONArray?, defaultRoute: String, exclude: Boolean) {
+    if (exclude) {
+        require(Build.VERSION.SDK_INT >= 33 && routes != null && routes.length() > 0)
+        addRoute(InetAddress.getByName(defaultRoute), 0)
+        for (i in 0 until routes.length()) {
+            val route = routes.getString(i).split('/')
+            val address = InetAddress.getByName(route[0])
+            // Android rejects loopback routes; the local table already owns them.
+            if (!address.isLoopbackAddress) excludeRoute(IpPrefix(address, route[1].toInt()))
+        }
+    } else if (routes == null || routes.length() == 0) {
+        addRoute(InetAddress.getByName(defaultRoute), 0)
+    } else {
+        for (i in 0 until routes.length()) {
+            val route = routes.getString(i).split('/')
+            addRoute(InetAddress.getByName(route[0]), route[1].toInt())
+        }
+    }
+}
 
 class TunGoVpnService : VpnService() {
     private companion object {
@@ -96,30 +121,41 @@ class TunGoVpnService : VpnService() {
                 // A preset entry may be absent, or removed since it was listed.
             }
         }
+        val excludeRoutes = config.optBoolean("exclude_routes")
+        val started = SystemClock.elapsedRealtime()
         for ((key, routesKey, defaultRoute) in listOf(Triple("ipv4", "routes4", "0.0.0.0"), Triple("ipv6", "routes6", "::"))) {
             val cidr = config.optString(key)
             if (cidr.isEmpty()) continue
             val parts = cidr.split('/')
             builder.addAddress(parts[0], parts[1].toInt())
             val routes = config.optJSONArray(routesKey)
-            if (routes == null || routes.length() == 0) builder.addRoute(defaultRoute, 0)
-            else for (i in 0 until routes.length()) {
-                val route = routes.getString(i).split('/')
-                builder.addRoute(route[0], route[1].toInt())
-            }
+            Log.i("TunGoVPN", "Preparing $key routes: count=${routes?.length() ?: 0}, exclude=$excludeRoutes")
+            builder.installRoutes(routes, defaultRoute, excludeRoutes)
         }
         for (key in listOf("dns4", "dns6")) {
             val servers = config.optJSONArray(key) ?: continue
-            for (i in 0 until servers.length()) builder.addDnsServer(servers.getString(i))
+            for (i in 0 until servers.length()) {
+                val server = servers.getString(i)
+                builder.addDnsServer(server)
+                // Preserve the core's resolver host routes even inside an excluded prefix.
+                if (excludeRoutes && config.has(if (key == "dns4") "routes4" else "routes6")) {
+                    builder.addRoute(server, if (key == "dns4") 32 else 128)
+                }
+            }
         }
-        builder.establish()?.detachFd() ?: TUN_PERMISSION
+        val prepared = SystemClock.elapsedRealtime()
+        Log.i("TunGoVPN", "Routes ready in ${prepared - started} ms; establishing VPN")
+        val descriptor = builder.establish()
+        Log.i("TunGoVPN", "VPN establish returned in ${SystemClock.elapsedRealtime() - prepared} ms, success=${descriptor != null}")
+        descriptor?.detachFd() ?: TUN_PERMISSION
     } catch (_: SecurityException) {
         TUN_PERMISSION
     } catch (_: IllegalArgumentException) {
         TUN_CONFIGURATION
     } catch (_: JSONException) {
         TUN_CONFIGURATION
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        Log.e("TunGoVPN", "VPN setup failed: ${error.javaClass.simpleName}, cause=${error.cause?.javaClass?.simpleName}")
         TUN_SYSTEM
     }
 

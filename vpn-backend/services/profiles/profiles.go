@@ -23,6 +23,9 @@ import (
 
 const MaxImportBytes = 1024 * 1024
 
+// MaxSessionBytes includes routes added by the backend after profile import.
+const MaxSessionBytes = 4 << 20
+
 type Profiles struct {
 	mu    sync.RWMutex
 	db    *database.Database
@@ -139,6 +142,14 @@ func (s *Profiles) Delete(id string) error {
 func Decode(raw []byte) (vpn.Configuration, error) {
 	if len(raw) > MaxImportBytes {
 		return vpn.Configuration{}, models.NewError("import_size", "profile exceeds 1 MiB")
+	}
+	return DecodeSession(raw)
+}
+
+// DecodeSession validates a configuration received by the tunnel helper.
+func DecodeSession(raw []byte) (vpn.Configuration, error) {
+	if len(raw) > MaxSessionBytes {
+		return vpn.Configuration{}, models.NewError("import_size", "tunnel configuration exceeds 4 MiB")
 	}
 	config, err := vpn.Decode(raw)
 	if err != nil {

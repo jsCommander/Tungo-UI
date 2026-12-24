@@ -4,6 +4,7 @@ package main
 
 /*
 #include <stdlib.h>
+#include <android/api-level.h>
 int platform_open_tun(const char *configuration);
 int platform_protect(int fd);
 */
@@ -31,9 +32,10 @@ type Runner struct{}
 // The factory creates an unopened adapter. Only Open asks VpnService for a TUN.
 // The adapter owns the transferred descriptor until Close.
 type tunnel struct {
-	config   vpn.Configuration
-	excluded []string
-	file     *os.File
+	config        vpn.Configuration
+	excluded      []string
+	useExclusions bool
+	file          *os.File
 }
 
 func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
@@ -47,8 +49,12 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 	args := map[string]any{
 		"mtu": active.MTU, "ipv4": "", "ipv6": "",
 		"dns4": active.DNSv4, "dns6": active.DNSv6,
-		"routes4": t.config.TunnelRoutesV4, "routes6": t.config.TunnelRoutesV6,
 		"excluded_apps": t.excluded,
+	}
+	routes4, routes6 := t.config.TunnelRoutesV4, t.config.TunnelRoutesV6
+	if t.useExclusions {
+		routes4, routes6 = routing.ExcludedIPRoutes()
+		args["exclude_routes"] = true
 	}
 	if active.IPv4.IsValid() {
 		cidr, err := active.IPv4CIDR()
@@ -56,6 +62,7 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 			return nil, err
 		}
 		args["ipv4"] = cidr
+		args["routes4"] = routes4
 	}
 	if active.IPv6.IsValid() {
 		cidr, err := active.IPv6CIDR()
@@ -63,6 +70,7 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 			return nil, err
 		}
 		args["ipv6"] = cidr
+		args["routes6"] = routes6
 	}
 	raw, err := json.Marshal(args)
 	if err != nil {
@@ -106,12 +114,19 @@ func (t *tunnel) Close() error {
 }
 
 func (Runner) Run(ctx context.Context, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+	settings := vpnconnection.SessionRouting(ctx)
+	useExclusions := settings.IPRoutePreset && C.android_get_device_api_level() >= 33
+	if useExclusions {
+		// Android 13+ uses exclusions instead of the legacy inclusion list.
+		config.TunnelRoutesV4, config.TunnelRoutesV6 = nil, nil
+	}
 	return vpnconnection.RunTunnel(ctx, config, update, vpn.Options{
 		ProtectSocket: func(fd int) bool { return C.platform_protect(C.int(fd)) != 0 },
 		TunFactory: func(config *vpn.Configuration) (vpn.TunManager, error) {
 			return &tunnel{
-				config:   *config,
-				excluded: routing.ExcludedPackages(vpnconnection.SessionRouting(ctx)),
+				config:        *config,
+				excluded:      routing.ExcludedPackages(settings),
+				useExclusions: useExclusions,
 			}, nil
 		},
 	})
