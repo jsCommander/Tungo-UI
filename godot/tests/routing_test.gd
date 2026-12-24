@@ -39,7 +39,8 @@ func _run() -> void:
 			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.settings_page.section_routing)
 			var page: RoutingPage = story.shell.routing_page
-			tests.check(page.status.message_label.text == "Применяем изменения…" and story.fits(page.ip_route_toggle), "An automatic routing restart is shown as pending, not as already applied or a request for manual action")
+			await story.until(func() -> bool: return page.status.visible and page.status.message_label.text == "Применяем изменения…", "A longer automatic restart shows progress")
+			tests.check(story.fits(page.ip_route_toggle), "The IP preset stays reachable during automatic restart")
 			tests.check(story.connections == 0 and story.disconnections == 0, "Opening the pending page does not send duplicate connection commands")
 			await story.capture("routing-applying")
 		)

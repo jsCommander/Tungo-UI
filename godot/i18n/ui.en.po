@@ -300,9 +300,6 @@ msgstr "Loading settings…"
 msgid "VPN не подключён. %s"
 msgstr "VPN is disconnected. %s"
 
-msgid "Сохранение…"
-msgstr "Saving…"
-
 msgid "Применяем изменения…"
 msgstr "Applying changes…"
 

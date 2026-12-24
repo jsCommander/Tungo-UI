@@ -36,6 +36,27 @@ func _run() -> void:
 			tests.check(page.preset_toggle.button_pressed and not page.status.visible, "The real backend supplies an enabled Russian default without a manual apply action")
 			tests.check(page.ip_route_toggle.button_pressed, "The real backend enables the IP route preset by default")
 			await story.capture("routing-default-dark")
+			var center: Vector2 = page.ip_route_toggle.get_global_rect().get_center()
+			var left: Vector2 = center - Vector2(14, 0)
+			var right: Vector2 = center + Vector2(14, 0)
+			story.pointer_button(right, true)
+			story.move_pointer(center, true)
+			await story.capture("routing-halfway")
+			tests.check(page.ip_route_toggle.button_pressed and not page.ip_route_toggle.disabled, "Moving the thumb does not save before release")
+			story.move_pointer(right, true)
+			story.pointer_button(right, false)
+			tests.check(page.ip_route_toggle.button_pressed and not page.ip_route_toggle.disabled, "Returning the thumb cancels the change")
+			story.pointer_button(right, true)
+			story.move_pointer(left, true)
+			story.pointer_button(left, false)
+			tests.check(not page.feedback.visible and not page.ip_route_toggle.button_pressed, "Release keeps the new position without flashing a saving banner")
+			if not await story.until(func() -> bool: return not page.ip_route_toggle.disabled and not page.ip_route_toggle.button_pressed, "Dragging left disables the IP preset"):
+				return
+			story.pointer_button(left, true)
+			story.move_pointer(right, true)
+			story.pointer_button(right, false)
+			if not await story.until(func() -> bool: return not page.ip_route_toggle.disabled and page.ip_route_toggle.button_pressed, "Dragging right enables the IP preset"):
+				return
 			await story.click(page.ip_route_toggle)
 			if not await story.until(func() -> bool: return not page.ip_route_toggle.button_pressed and not page.ip_route_toggle.disabled, "The backend confirms disabling the IP route preset independently of application routing"):
 				return

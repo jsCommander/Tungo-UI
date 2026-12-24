@@ -171,18 +171,23 @@ func click(control: Control) -> void:
 	var point: Vector2 = control.get_global_rect().get_center()
 	move_pointer(point)
 	for pressed: bool in [true, false]:
-		var event: InputEventMouseButton = InputEventMouseButton.new()
-		event.position = point
-		event.global_position = point
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
-		event.pressed = pressed
-		get_viewport().push_input(event, true)
+		pointer_button(point, pressed)
 	await frames()
 
 
-func move_pointer(point: Vector2) -> void:
+func pointer_button(point: Vector2, pressed: bool) -> void:
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.position = point
+	event.global_position = point
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	event.pressed = pressed
+	get_viewport().push_input(event, true)
+
+
+func move_pointer(point: Vector2, held: bool = false) -> void:
 	var event: InputEventMouseMotion = InputEventMouseMotion.new()
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
 	event.position = point
 	event.global_position = point
 	get_viewport().push_input(event, true)

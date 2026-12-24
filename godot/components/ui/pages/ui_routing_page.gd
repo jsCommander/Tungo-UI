@@ -18,10 +18,16 @@ signal back_requested
 
 var _view: VpnView = VpnView.new()
 var _saving: bool = false
+var _progress_delay: Timer = Timer.new()
+var _show_progress: bool = false
 
 # --- Lifecycle ---
 
 func _ready() -> void:
+	_progress_delay.one_shot = true
+	_progress_delay.wait_time = 0.4
+	_progress_delay.timeout.connect(_on_progress_delay)
+	add_child(_progress_delay)
 	back.pressed.connect(back_requested.emit)
 	preset_toggle.toggled.connect(_on_preset_toggled)
 	ip_route_toggle.toggled.connect(_on_ip_route_toggled)
@@ -52,6 +58,11 @@ func _on_routing_saved(_message: String) -> void:
 	_saving = false
 	_render()
 
+
+func _on_progress_delay() -> void:
+	_show_progress = true
+	_render()
+
 # --- Public ---
 
 func present(view: VpnView) -> void:
@@ -70,12 +81,18 @@ func _render() -> void:
 	var routing: AppRoutingView = _view.routing
 	var editable: bool = _view.synchronized and routing.error == null and not _saving
 	app_rules.visible = routing.supported
-	preset_toggle.set_pressed_no_signal(routing.settings.ru_preset)
+	if not _saving:
+		preset_toggle.set_pressed_no_signal(routing.settings.ru_preset)
+		ip_route_toggle.set_pressed_no_signal(routing.settings.ip_route_preset)
 	preset_toggle.disabled = not editable or not routing.supported
-	ip_route_toggle.set_pressed_no_signal(routing.settings.ip_route_preset)
 	ip_route_toggle.disabled = not editable
 	reset_button.visible = routing.error != null
 	reset_button.disabled = not _view.synchronized or _saving
+	if not routing.pending:
+		_progress_delay.stop()
+		_show_progress = false
+	elif not _show_progress and _progress_delay.is_stopped():
+		_progress_delay.start()
 	var message: String = ""
 	var code: int = Constants.ErrorCode.NONE
 	var kind: Constants.AlertKind = Constants.AlertKind.INFO
@@ -93,9 +110,7 @@ func _render() -> void:
 		code = _view.snapshot.last_error.code
 		message = tr("VPN не подключён. %s") % VpnPresentation.error_message(code)
 		kind = Constants.AlertKind.ERROR
-	elif _saving:
-		message = "Сохранение…"
-	elif routing.pending:
+	elif _show_progress and routing.pending:
 		message = "Применяем изменения…"
 	status.present(message, kind, false, code)
 	feedback.visible = status.visible or reset_button.visible
