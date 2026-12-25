@@ -15,7 +15,7 @@ class AndroidBuildContractTest(unittest.TestCase):
             "sleep","chill","grumpy","chill_left_mask","chill_right_mask","grumpy_left_mask","grumpy_right_mask"))
         paths.extend(f"emotions/{name}.png" for name in ("sleep_z","grumble_a","grumble_b"))
         for extra in ("", "assets/assets/ui/mascot/neutral.png.import",
-                      "assets/.godot/imported/happy.png-unused.ctex", "missing_active_texture"):
+                      "assets/.godot/imported/pupil.png-unused.ctex", "missing_active_texture"):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as work:
                 archive=Path(work)/"fixture.apk"
                 with ZipFile(archive,"w") as package:
