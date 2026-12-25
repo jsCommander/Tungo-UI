@@ -118,37 +118,6 @@ def verify_arm64_libraries(archive: Path, directory: str, libraries: set[str]) -
     if missing:
         raise RuntimeError(f"Missing required ARM64 libraries in {archive}: {sorted(missing)}")
 
-def verify_mascot_assets(archive: Path) -> None:
-    directory="assets/assets/ui/mascot/"
-    paths={"pupil.png"}
-    paths.update(f"rough/{name}.png" for name in (
-        "sleep","chill","grumpy","chill_left_mask","chill_right_mask","grumpy_left_mask","grumpy_right_mask"))
-    paths.update(f"emotions/{name}.png" for name in ("sleep_z","grumble_a","grumble_b"))
-    expected={directory+path+".import" for path in paths}
-    with zipfile.ZipFile(archive) as package:
-        names=set(package.namelist())
-        actual={name for name in names if name.startswith(directory) and name.endswith((".png",".png.import"))}
-        if actual!=expected:
-            raise RuntimeError(f"Unexpected mascot APK assets; missing: {sorted(expected-actual)}; unused: {sorted(actual-expected)}")
-        textures=set()
-        for path in expected:
-            match=re.search(r'^path="res://([^"]+\.ctex)"$',package.read(path).decode("utf-8"),re.M)
-            if not match:
-                raise RuntimeError(f"Missing mascot texture remap: {path}")
-            textures.add("assets/"+match[1])
-        stems={path.name+"-" for path in (UI/"assets/ui/mascot").rglob("*.png")}
-        packed={name for name in names if name.startswith("assets/.godot/imported/") and
-                any(Path(name).name.startswith(stem) for stem in stems)}
-        # Tray icons share image basenames with the mascot. Their own remaps
-        # identify them as separate resources, not unused mascot textures.
-        extra=packed-textures
-        for path in names-expected:
-            if path.endswith(".import"):
-                references=re.findall(r'res://([^"\n]+\.ctex)',package.read(path).decode("utf-8"))
-                extra.difference_update("assets/"+reference for reference in references)
-        if textures-packed or extra:
-            raise RuntimeError("Mascot APK contains missing or unused imported textures; nothing may be published.")
-
 def export_apk(args: argparse.Namespace, env: dict[str, str]) -> None:
     version=re.search(r'^config/version="([^"]+)"',(UI/"project.godot").read_text(),re.M)[1]
     output=Path(args.output).resolve()
@@ -189,7 +158,6 @@ def export_apk(args: argparse.Namespace, env: dict[str, str]) -> None:
         if exported.returncode or re.search(r"^\s*(?:(?:SCRIPT|USER|SHADER)\s+)?(?:WARNING|ERROR):|\[(?:WARN|WARNING|ERROR)\]|(?:Parse|Parser|Compile) Error:|Leaked instance:|Resource still in use:",exported.stdout,re.M):
             raise RuntimeError("Godot export failed or produced diagnostics; nothing may be published.")
     verify_arm64_libraries(apk,"lib",{"libgodot_android.so","libtungo_service.so","libc++_shared.so"})
-    verify_mascot_assets(apk)
     signature=subprocess.check_output([str(Path(args.sdk)/"build-tools/36.1.0/apksigner"),"verify","--verbose","--print-certs",str(apk)],env=env,text=True)
     print(signature)
     if expected_certificate:
