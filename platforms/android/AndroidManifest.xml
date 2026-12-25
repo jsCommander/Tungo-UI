@@ -17,7 +17,7 @@
         <activity android:name="com.godot.game.GodotApp" android:exported="false" />
         <activity-alias android:name="com.godot.game.GodotAppLauncher"
             android:targetActivity="com.godot.game.GodotApp" android:exported="true"
-            android:enabled="true" android:icon="@mipmap/frog_launcher_sleep" android:label="TunGo">
+            android:enabled="true" android:icon="@mipmap/frog_launcher_chill" android:label="TunGo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -27,7 +27,7 @@
              broadcast was skipped. It must remain a usable, static entry point. -->
         <activity-alias android:name="io.tungo.vpn.LauncherChill"
             android:targetActivity="com.godot.game.GodotApp" android:exported="true"
-            android:enabled="false" android:icon="@mipmap/frog_launcher_sleep" android:label="TunGo">
+            android:enabled="false" android:icon="@mipmap/frog_launcher_chill" android:label="TunGo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -35,7 +35,7 @@
         </activity-alias>
         <activity-alias android:name="io.tungo.vpn.LauncherGrumpy"
             android:targetActivity="com.godot.game.GodotApp" android:exported="true"
-            android:enabled="false" android:icon="@mipmap/frog_launcher_sleep" android:label="TunGo">
+            android:enabled="false" android:icon="@mipmap/frog_launcher_chill" android:label="TunGo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -1,6 +1,6 @@
 [gd_scene load_steps=4 format=3]
 [ext_resource type="Script" path="res://components/ui/mascot/ui_frog_mascot.gd" id="script"]
-[ext_resource type="PackedScene" path="res://components/ui/mascot/ui_frog_715.tscn" id="art"]
+[ext_resource type="PackedScene" path="res://components/ui/mascot/ui_frog_rig.tscn" id="art"]
 [ext_resource type="PackedScene" path="res://components/ui/mascot/ui_frog_mood_effects.tscn" id="effects"]
 [node name="FrogMascot" type="Control"]
 custom_minimum_size = Vector2(144, 118)
@@ -14,7 +14,7 @@ unique_name_in_owner = true
 unique_name_in_owner = true
 z_index = 1
 texture_filter = 4
-position = Vector2(-285.6, -456)
-scale = Vector2(0.56, 0.56)
+position = Vector2(-264, -416)
+scale = Vector2(0.5, 0.5)
 [node name="MoodEffects" parent="." instance=ExtResource("effects")]
 unique_name_in_owner = true

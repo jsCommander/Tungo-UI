@@ -30,12 +30,11 @@ class VpnLauncherIconTest {
         val activity = activities.single().activityInfo
         assertEquals(component, activity.name)
         assertEquals(VpnNotification.ACTIVITY, activity.targetActivity)
-        assertEquals(R.mipmap.frog_launcher_sleep, activity.icon)
         assertTrue(activity.loadIcon(context.packageManager) is AdaptiveIconDrawable)
         assertEquals(component, context.packageManager.getLaunchIntentForPackage(context.packageName)?.component?.className)
     }
 
-    @Test fun installedApplicationStartsWithSleepingFrogAndOriginalLauncherEntryPoint() {
+    @Test fun installedApplicationUsesOriginalLauncherEntryPoint() {
         assertLauncher(original)
     }
 

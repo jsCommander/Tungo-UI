@@ -134,6 +134,12 @@ text = "Подключить"
 alignment = 1
 emphasize_press_sound = true
 
+[node name="NoticeSpace" type="Control" parent="Grid/Upper/VisualCell/Display"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+
 [node name="StatusCell" type="PanelContainer" parent="Grid/Upper"]
 unique_name_in_owner = true
 layout_mode = 2

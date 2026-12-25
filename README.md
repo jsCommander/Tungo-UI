@@ -1,6 +1,6 @@
 # TunGo UI
 
-TunGo UI — графический клиент для VPN [TunGo](https://github.com/NLipatov/TunGo). Для подключения понадобится конфигурация клиента с сервера TunGo. Добавь её как профиль и нажми «Подключить». Ну и лягушка тут есть.
+TunGo UI — графический клиент для VPN [TunGo](https://github.com/NLipatov/TunGo) на Windows, macOS, Linux и Android. Добавь конфигурацию клиента с сервера TunGo как профиль и нажми «Подключить».
 
 ## Что умеет
 
@@ -11,7 +11,9 @@ TunGo UI — графический клиент для VPN [TunGo](https://gith
 
 ## Скриншоты
 
-### Десктопная версия
+Пока VPN выключен, лягуха спит. При подключении она задумывается, а когда соединение установлено, садится за клавиатуру или берёт телефон. Нажми на неё, чтобы угостить кофе.
+
+### На компьютере
 
 <a href="docs/screenshots/desktop.png"><img src="docs/screenshots/desktop.png" alt="TunGo на компьютере: активное подключение и статистика" width="720"></a>
 
@@ -22,9 +24,9 @@ TunGo UI — графический клиент для VPN [TunGo](https://gith
 
 </details>
 
-### Мобильная версия
+### На Android
 
-<a href="docs/screenshots/mobile.png"><img src="docs/screenshots/mobile.png" alt="Главный экран TunGo в мобильной компоновке" width="300"></a>
+<a href="docs/screenshots/mobile.png"><img src="docs/screenshots/mobile.png" alt="TunGo на Android: лягуха с телефоном и статистика подключения" width="300"></a>
 
 Профиль на скринах тестовый.
 

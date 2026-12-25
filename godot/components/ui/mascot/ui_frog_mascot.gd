@@ -11,7 +11,7 @@ signal petted
 # --- @onready ---
 
 @onready var rig: Node2D = %Rig
-@onready var artwork: Frog715 = %Artwork
+@onready var artwork: FrogRig = %Artwork
 @onready var mood_effects: FrogMoodEffects = %MoodEffects
 
 # --- State ---
@@ -31,8 +31,6 @@ var _rain_time: float = -1.0
 var _work_time: float = 0.0
 var _coffee_next: bool = true
 var _device_time: float = 0.0
-var _squash: float = 0.0
-var _pet_tween: Tween
 var _pet_pressed: bool = false
 
 # --- Lifecycle ---
@@ -137,22 +135,18 @@ func look_at_point(point: Vector2) -> void:
 
 
 func pet() -> void:
-	if _loading:
+	if _loading or _sip_time >= 0.0 or _rain_time >= 0.0:
 		return
 	if connection_state == Constants.ConnectionState.DISCONNECTED:
 		_peek_until = _time + 1.4
 		_motion_time = 0.0
 	if connection_state == Constants.ConnectionState.CONNECTED:
-		_sip_time = 0.0 if _coffee_next else -1.0
-		_rain_time = -1.0 if _coffee_next else 0.0
+		if _coffee_next:
+			_sip_time = 0.0
+		else:
+			_rain_time = 0.0
 		_coffee_next = not _coffee_next
 	_apply_expression()
-	if is_instance_valid(_pet_tween):
-		_pet_tween.kill()
-	_pet_tween = create_tween()
-	_pet_tween.tween_property(self, "_squash", 1.0, 0.09).set_trans(Tween.TRANS_QUAD)
-	_pet_tween.tween_property(self, "_squash", -0.35, 0.12)
-	_pet_tween.tween_property(self, "_squash", 0.0, 0.18)
 	petted.emit()
 
 # --- Private ---
@@ -205,25 +199,19 @@ func _pose() -> void:
 
 func _layout_rig() -> void:
 	var factor: float = minf(size.x / 512.0, size.y / 416.0)
-	var stretch: Vector2 = Vector2.ONE
 	var tilt: float = 0.0
 	var offset: float = 0.0
-	var desk: bool = artwork.monitor.visible
-	artwork.scale = Vector2.ONE * (0.48 if desk else 0.56)
-	artwork.position = Vector2(-276, -400.8) if desk else Vector2(-285.6, -456)
 	if expression == &"sleep":
-		var breath: float = sin(_motion_time * TAU / 3.6)
-		stretch = Vector2(1.0 - breath * 0.012, 1.0 + breath * 0.025)
+		tilt = sin(_motion_time * TAU / 3.6) * 0.009
 	elif expression == &"happy":
 		var sway: float = sin(_motion_time * TAU / 4.8)
 		tilt = sway * 0.038
 		offset = sway * 3.0
 	elif expression == &"error":
-		stretch = Vector2(1.08, 1.09)
 		var mutter: float = sin(_motion_time * 22.0) * sin(_motion_time * 7.0)
 		tilt = mutter * 0.012
 		offset = mutter * 2.5
-	rig.scale = factor * stretch * Vector2(1.0 + _squash * 0.12, 1.0 - _squash * 0.10)
+	rig.scale = Vector2.ONE * factor
 	rig.rotation = tilt
 	rig.position = Vector2(size.x / 2.0 + offset * factor, size.y)
 	mood_effects.scale = Vector2.ONE * factor

@@ -33,6 +33,7 @@ signal statistics_layout_changed
 @onready var power: Button = %Power
 @onready var power_space: Control = %PowerSpace
 @onready var scope: KitScope = %Scope
+@onready var notice_space: Control = %NoticeSpace
 @onready var grid: VBoxContainer = %Grid
 @onready var upper: BoxContainer = %Upper
 @onready var visual_cell: PanelContainer = %VisualCell
@@ -105,8 +106,11 @@ func apply_density(density: Constants.UiDensity) -> void:
 	display.add_theme_constant_override("separation", 3 if compact else 6)
 	actions.add_theme_constant_override("separation", 9 if compact else 12)
 	var height: float = 92.0 if compact else 108.0
-	var extra_space: float = maxf(0.0, get_viewport_rect().size.y - 700.0)
-	scope.custom_minimum_size = Vector2(0.0, minf(height + extra_space * 0.35, Constants.MASCOT_MAX_HEIGHT))
+	var extra_space: float = maxf(0.0, get_viewport_rect().size.y - 480.0)
+	scope.custom_minimum_size = Vector2(0.0, minf(height + extra_space * 0.6, Constants.MASCOT_MAX_HEIGHT))
+	# Keep room for notices below the action, even before an error appears.
+	notice_space.visible = classic_panel and extra_space > 0.0
+	notice_space.custom_minimum_size.y = minf(extra_space * 0.4, 128.0)
 
 
 func statistics_bounds() -> Rect2:

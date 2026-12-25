@@ -5,7 +5,7 @@ extends SceneTree
 
 # --- Constants ---
 
-const MASCOT: PackedScene = preload("res://components/ui/mascot/ui_frog_715.tscn")
+const MASCOT: PackedScene = preload("res://components/ui/mascot/ui_frog_rig.tscn")
 const OUTPUT: String = "res://temp/ui-review/frog-icons"
 const TRAY_OUTPUT: String = "res://assets/ui/tray"
 const TRAY_SIZE: int = 22
@@ -33,13 +33,13 @@ func _export() -> void:
 	viewport.transparent_bg = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
-	var mascot: Frog715 = MASCOT.instantiate() as Frog715
+	var mascot: FrogRig = MASCOT.instantiate() as FrogRig
 	viewport.add_child(mascot)
 	var clips: Array[StringName] = [&"sleep_peek", &"chill", &"grumble"]
 	var frames: Array[int] = [16, 0, 7]
 	var names: Array[String] = ["sleep", "chill", "grumpy"]
 	for index: int in clips.size():
-		mascot.pose(clips[index], frames[index] / 18.0)
+		mascot.pose_for_icon(clips[index], frames[index] / 18.0)
 		await process_frame
 		await RenderingServer.frame_post_draw
 		var image: Image = viewport.get_texture().get_image()
