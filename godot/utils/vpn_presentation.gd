@@ -227,8 +227,10 @@ static func status(view: VpnView) -> String:
 	var current: String = "Нет профилей"
 	if view.snapshot.state == Constants.ConnectionState.ERROR:
 		current = error_identifier(_snapshot_error_code(view.snapshot))
-	elif not view.profiles.is_empty():
+	elif view.snapshot.is_active() or not view.available_profiles().is_empty():
 		current = STATUS[view.snapshot.state]
+	elif not view.profiles.is_empty():
+		current = "Нет доступных профилей"
 	if not view.synchronized and not view.sync_message.is_empty():
 		return TranslationServer.translate("Последний статус: %s") % TranslationServer.translate(current)
 	return TranslationServer.translate(current)

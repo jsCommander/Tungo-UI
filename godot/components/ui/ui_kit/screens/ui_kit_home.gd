@@ -67,6 +67,7 @@ signal statistics_layout_changed
 
 # --- State ---
 
+var available_profiles: Array[ProfileInfo] = []
 var _recent_lines: Array[String] = []
 var _recent_capacity: int = 1
 
@@ -111,6 +112,7 @@ func statistics_bounds() -> Rect2:
 
 
 func present_profiles(profiles: Array[ProfileInfo], selected: int) -> void:
+	available_profiles = profiles
 	profile.clear()
 	profile.accessibility_description = ""
 	if profiles.is_empty():
@@ -119,7 +121,7 @@ func present_profiles(profiles: Array[ProfileInfo], selected: int) -> void:
 		return
 	for index: int in profiles.size():
 		var item: ProfileInfo = profiles[index]
-		profile.add_item(tr("Недействителен · %s") % item.name if item.invalid else item.name)
+		profile.add_item(item.name)
 		profile.set_item_icon(index, VpnPresentation.TRANSPORT_BADGES.get(item.transport))
 		profile.choices.set_item_tooltip(index, VpnPresentation.transport_name(item.transport))
 	profile.select(selected)
@@ -134,7 +136,7 @@ func set_tracking(enabled: bool) -> void:
 func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, intent: Constants.PowerIntent = Constants.PowerIntent.NONE) -> void:
 	var snapshot: ConnectionSnapshot = view.snapshot
 	var connected: bool = view.synchronized and snapshot.state == Constants.ConnectionState.CONNECTED
-	var has_profiles: bool = not view.profiles.is_empty()
+	var has_profiles: bool = not available_profiles.is_empty()
 	var failed: bool = snapshot.state == Constants.ConnectionState.ERROR or not view.sync_message.is_empty()
 	var loading: bool = not view.received and not failed
 	var state: Constants.ConnectionState = snapshot.state
@@ -154,8 +156,7 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 	profile.disabled = not has_profiles or disconnect or not view.synchronized
 	add_profile.disabled = not view.synchronized
 	check_connection.disabled = not connected
-	var invalid: bool = profile.selected >= 0 and profile.selected < view.profiles.size() and view.profiles[profile.selected].invalid
-	power.disabled = not view.synchronized or stopping or (invalid and not disconnect)
+	power.disabled = not view.synchronized or stopping
 	power.visible = view.received
 	power_space.visible = not view.received
 	if classic_panel:

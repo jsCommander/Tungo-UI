@@ -3,12 +3,61 @@ package database
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"modernc.org/sqlite"
 	"tungo-app/vpn-backend/models"
 )
+
+func TestJournalReadReason(t *testing.T) {
+	if journalReadReason(fmt.Errorf("query: %w", context.DeadlineExceeded)) != "database deadline exceeded" {
+		t.Fatal("missing deadline reason")
+	}
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	err = db.db.Exec("SELECT * FROM private_fixture").Error
+	if err == nil {
+		t.Fatal("missing table unexpectedly found")
+	}
+	if reason := journalReadReason(err); !strings.Contains(reason, "SQLite code 1 ") || strings.Contains(reason, "private_fixture") {
+		t.Fatal("expected SQLite code without raw SQL error")
+	}
+}
+
+func TestJournalPageOrderAcrossSourcesAndTimeBounds(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for i, date := range []string{"2026-01-02", "2026-01-03", "2026-01-01", "2026-01-04"} {
+		_, err := db.AppendJournalEntry(models.JournalEntry{Time: date + "T00:00:00Z", Source: []string{"UI", "CORE"}[i%2], Level: "info"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, until := range []string{"", "2026-01-04"} {
+		query := models.JournalQuery{Sources: []string{"UI", "CORE"}, Until: until, Limit: 2}
+		page, err := db.QueryJournal(query)
+		last := int64(4)
+		if until != "" {
+			last--
+		}
+		if err != nil || len(page.Entries) != 2 || !page.HasMore || page.Entries[0].ID != last || page.NextBeforeID != last-1 {
+			t.Fatal("unexpected first page", err)
+		}
+		query.BeforeID = page.NextBeforeID
+		page, err = db.QueryJournal(query)
+		if err != nil || len(page.Entries) == 0 || page.Entries[0].ID != last-2 || page.HasMore {
+			t.Fatal("unexpected second page", err)
+		}
+	}
+}
 
 func TestCurrentRunIsExactWhileManualRunFilterAcceptsPrefixes(t *testing.T) {
 	db, err := Open(t.TempDir())

@@ -190,6 +190,33 @@ func TestUpdateFailureExportsItsCodeAndAuditedReason(t *testing.T) {
 	}
 }
 
+func TestFailedReadsLogOnceWithoutSearchText(t *testing.T) {
+	db, err := database.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs, err := journal.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	query := models.JournalQuery{Period: "today", Limit: 500, Search: "private-search"}
+	for range 3 {
+		if _, err := logs.Query(query); err == nil {
+			t.Fatal("reading closed storage succeeded")
+		}
+	}
+	entries, _, _ := logs.Snapshot()
+	if len(entries) != 1 || entries[0].Component != "JOURNAL" || entries[0].Level != "error" {
+		t.Fatal("repeated read failures should produce one live diagnostic")
+	}
+	message := entries[0].Message
+	if !strings.Contains(message, "253_journal_read") || !strings.Contains(message, "period=today") ||
+		!strings.Contains(message, "elapsed=") || strings.Contains(message, query.Search) {
+		t.Fatal("missing or unsafe read diagnostic")
+	}
+}
+
 func TestJournalStorageFailureKeepsBoundedLiveDiagnosticsAndReportsFailure(t *testing.T) {
 	db, err := database.Open(t.TempDir())
 	if err != nil {

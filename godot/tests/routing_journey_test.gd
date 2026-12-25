@@ -33,7 +33,7 @@ func _run() -> void:
 				return
 			await story.click(story.shell.settings_page.section_routing)
 			var page: RoutingPage = story.shell.routing_page
-			tests.check(page.preset_toggle.button_pressed and not page.status.visible, "The real backend supplies an enabled Russian default without a manual apply action")
+			tests.check(page.preset_toggle.button_pressed and not story.shell.notice_overlay.alert.visible, "The real backend supplies an enabled Russian default without a manual apply action")
 			tests.check(page.ip_route_toggle.button_pressed, "The real backend enables the IP route preset by default")
 			await story.capture("routing-default-dark")
 			var center: Vector2 = page.ip_route_toggle.get_global_rect().get_center()
@@ -49,7 +49,7 @@ func _run() -> void:
 			story.pointer_button(right, true)
 			story.move_pointer(left, true)
 			story.pointer_button(left, false)
-			tests.check(not page.feedback.visible and not page.ip_route_toggle.button_pressed, "Release keeps the new position without flashing a saving banner")
+			tests.check(not story.shell.notice_overlay.alert.visible and not page.ip_route_toggle.button_pressed and page.ip_route_toggle.get_global_rect().get_center() == center, "Release keeps the switch in place without flashing a saving banner")
 			if not await story.until(func() -> bool: return not page.ip_route_toggle.disabled and not page.ip_route_toggle.button_pressed, "Dragging left disables the IP preset"):
 				return
 			story.pointer_button(left, true)

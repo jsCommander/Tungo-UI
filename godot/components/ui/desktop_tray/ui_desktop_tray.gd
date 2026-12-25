@@ -78,7 +78,8 @@ func present(view: VpnView, status: String) -> void:
 	var previous_icon: Texture2D = icon
 	super.present(view, status)
 	var action: String = "Отключить" if view.snapshot.is_active() else "Подключить"
-	var enabled: bool = view.synchronized and not view.profiles.is_empty() and view.snapshot.state != Constants.ConnectionState.DISCONNECTING
+	var enabled: bool = view.synchronized and view.snapshot.state != Constants.ConnectionState.DISCONNECTING \
+			and (view.snapshot.is_active() or view.can_connect_profile(SD.selected_profile_id))
 	popup.set_item_text(1, action)
 	popup.set_item_disabled(1, not enabled)
 	if _native != null:

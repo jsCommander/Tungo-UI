@@ -165,6 +165,7 @@ func show_page(page: Constants.Page) -> void:
 		var page_name: String = Constants.Page.keys()[page]
 		SB.journal_ui_event.emit("page_" + page_name.to_lower(), "NAVIGATION", "Opened " + page_name.capitalize())
 	screen.show()
+	notice_overlay.present_status(_view, page == Constants.Page.ROUTING)
 	_present_navigation()
 	_position_notice.call_deferred()
 	if page == Constants.Page.LOGS:
@@ -194,7 +195,7 @@ func apply_appearance() -> void:
 func present(next: VpnView) -> void:
 	_view = next
 	profiles_import.disabled = not next.synchronized
-	notice_overlay.present_status(next)
+	notice_overlay.present_status(next, _page == Constants.Page.ROUTING)
 	if home != null:
 		home.present_view(next)
 	if profiles_page != null:

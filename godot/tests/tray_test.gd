@@ -15,6 +15,17 @@ func _ready() -> void:
 
 func _run() -> void:
 	await tests.describe("Tray", func() -> void:
+		await tests.it("disables Connect until the selected profile is usable", func() -> void:
+			await story.open()
+			var tray: DesktopTray = story.app.get_node("Tray") as DesktopTray
+			story.view.profiles[0].invalid = true
+			await _present()
+			tests.check(tray.popup.is_item_disabled(1), "An invalid saved profile cannot connect from the tray")
+			story.view.profiles[0].invalid = false
+			await _present()
+			tests.check(not tray.popup.is_item_disabled(1), "The repaired profile can connect from the tray")
+		)
+
 		await tests.it("shows sleep or chill only from the supplied VPN state, never from a button press", func() -> void:
 			await story.open()
 			var tray: VpnTray = story.app.get_node("Tray") as VpnTray

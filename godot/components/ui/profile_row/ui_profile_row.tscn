@@ -28,18 +28,9 @@ text_overrun_behavior = 3
 autowrap_mode = 3
 max_lines_visible = 2
 
-[node name="Details" type="HBoxContainer" parent="Row/Labels"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="Transport" type="TextureRect" parent="Row/Labels/Details"]
+[node name="Endpoint" type="Label" parent="Row/Labels"]
 unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-
-[node name="Endpoint" type="Label" parent="Row/Labels/Details"]
-unique_name_in_owner = true
+mouse_filter = 1
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -47,15 +38,22 @@ theme_type_variation = &"KitMuted"
 theme_override_font_sizes/font_size = 12
 text_overrun_behavior = 3
 
-[node name="Invalid" type="Label" parent="Row/Labels"]
+[node name="Badges" type="HBoxContainer" parent="Row/Labels"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Transport" type="TextureRect" parent="Row/Labels/Badges"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="Status" type="Label" parent="Row/Labels/Badges"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"KitInvalidBadge"
-theme_override_font_sizes/font_size = 12
-text = "Недействителен"
-tooltip_text = "Измените профиль и вставьте новую конфигурацию."
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 11
 mouse_filter = 1
 
 [node name="Edit" parent="Row" instance=ExtResource("icon_button")]

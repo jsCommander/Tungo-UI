@@ -2,12 +2,14 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"modernc.org/sqlite"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/utils"
 )
@@ -84,12 +86,22 @@ func (d *Database) QueryJournal(query models.JournalQuery) (models.JournalPage, 
 	if err != nil {
 		return page, err
 	}
+	// A multi-source IN can make SQLite walk the entire source index and
+	// sort matches even for a short page. Keep exact run lookups indexed.
+	switch {
+	case query.Period == "run" && query.BackendRunID != "":
+		selectEntries = selectEntries.Table("journal_entries INDEXED BY journal_entries_backend_run_id")
+	case query.From != "" || query.Until != "":
+		selectEntries = selectEntries.Table("journal_entries INDEXED BY journal_entries_export_order")
+	case len(query.Sources) > 1:
+		selectEntries = selectEntries.Table("journal_entries NOT INDEXED")
+	}
 	selectEntries = selectEntries.Order("id DESC").Limit(query.Limit + 1)
 	if query.BeforeID != 0 {
 		selectEntries = selectEntries.Where("id < ?", query.BeforeID)
 	}
 	if err := selectEntries.Scan(&page.Entries).Error; err != nil {
-		return page, models.NewError("journal_read", "could not read journal entries")
+		return page, models.NewError("journal_read", journalReadReason(err))
 	}
 	if len(page.Entries) > query.Limit {
 		page.HasMore = true
@@ -99,6 +111,20 @@ func (d *Database) QueryJournal(query models.JournalQuery) (models.JournalPage, 
 		page.NextBeforeID = page.Entries[len(page.Entries)-1].ID
 	}
 	return page, nil
+}
+
+func journalReadReason(err error) string {
+	var failure *sqlite.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "database deadline exceeded"
+	case errors.Is(err, context.Canceled):
+		return "database operation cancelled"
+	case errors.As(err, &failure):
+		return fmt.Sprintf("SQLite code %d (%s)", failure.Code(), sqlite.ErrorCodeString[failure.Code()&255])
+	default:
+		return fmt.Sprintf("database read failed (%T)", err)
+	}
 }
 
 func (d *Database) WalkJournal(ctx context.Context, query models.JournalQuery, visit func(models.JournalEntry) error) error {

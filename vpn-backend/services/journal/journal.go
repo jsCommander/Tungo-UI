@@ -3,6 +3,7 @@ package journal
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -21,13 +22,14 @@ func NewEntry(level, message string) models.JournalEntry {
 }
 
 type Journal struct {
-	mu       sync.Mutex
-	db       *database.Database
-	entries  []models.JournalEntry
-	revision uint64
-	reset    uint64
-	failure  error
-	runID    string
+	mu              sync.Mutex
+	db              *database.Database
+	entries         []models.JournalEntry
+	revision        uint64
+	reset           uint64
+	failure         error
+	lastReadFailure string
+	runID           string
 }
 
 func New(db *database.Database) (*Journal, error) {
@@ -44,6 +46,10 @@ func New(db *database.Database) (*Journal, error) {
 func (j *Journal) Append(entry models.JournalEntry) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	j.appendLocked(entry)
+}
+
+func (j *Journal) appendLocked(entry models.JournalEntry) {
 	entry.BackendRunID = j.runID
 	saved, err := j.db.AppendJournalEntry(entry)
 	if err != nil {
@@ -118,6 +124,7 @@ func (j *Journal) Clear() error {
 	j.revision++
 	j.reset++
 	j.failure = nil
+	j.lastReadFailure = ""
 	return nil
 }
 
@@ -129,8 +136,25 @@ func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
 			return models.JournalPage{}, err
 		}
 	}
+	start := time.Now()
 	page, err := j.db.QueryJournal(query)
-	if err == nil && query.BeforeID == 0 && j.failure != nil {
+	if err != nil {
+		var failure *models.AppError
+		// Appending increments revision and triggers a viewer refresh. Log
+		// each failure once until reads recover to avoid a refresh loop.
+		if errors.As(err, &failure) && failure.Code == "journal_read" && j.lastReadFailure != failure.Message {
+			j.lastReadFailure = failure.Message
+			message := fmt.Sprintf("253_journal_read: %s; elapsed=%d ms, period=%s, limit=%d, search=%t",
+				failure.Message, time.Since(start).Milliseconds(), query.Period, query.Limit, query.Search != "")
+			entry := NewEntry("error", message)
+			entry.Component = "JOURNAL"
+			fmt.Fprintf(os.Stderr, "[%s] [ERROR] [JOURNAL] %s\n", entry.Time, message)
+			j.appendLocked(entry)
+		}
+		return page, err
+	}
+	j.lastReadFailure = ""
+	if query.BeforeID == 0 && j.failure != nil {
 		for _, entry := range j.entries {
 			if entry.ID == 0 {
 				page.Unsaved = append(page.Unsaved, entry)

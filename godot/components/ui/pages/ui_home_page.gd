@@ -40,16 +40,21 @@ func _on_connection_check_requested() -> void:
 func _on_power_requested() -> void:
 	if VpnControl.power_intent == Constants.PowerIntent.CONNECT or _view.snapshot.is_active():
 		SB.disconnection_requested.emit()
-	elif _view.profiles.is_empty():
+	elif available_profiles.is_empty():
 		import_requested.emit()
-	else:
+	elif profile.selected >= 0 and profile.selected < available_profiles.size():
+		var id: String = available_profiles[profile.selected].id
+		if not _view.can_connect_profile(id):
+			return
 		_command_error = Constants.ErrorCode.NONE
 		SB.app_notice_requested.emit("", Constants.AlertKind.ERROR)
-		SB.connection_requested.emit(SD.selected_profile_id)
+		SB.connection_requested.emit(id)
 
 
 func _on_profile_selected(index: int) -> void:
-	SD.select_profile(_view.profiles[index].id)
+	if index < 0 or index >= available_profiles.size():
+		return
+	SD.select_profile(available_profiles[index].id)
 	present_view(_view)
 
 
@@ -68,12 +73,11 @@ func present_view(next: VpnView) -> void:
 	var signature: String = VpnPresentation.profile_signature(next, SD.selected_profile_id)
 	if signature != _profile_signature:
 		_profile_signature = signature
-		var selected: int = -1
-		for index: int in next.profiles.size():
-			if next.profiles[index].id == SD.selected_profile_id:
-				selected = index
-				break
-		present_profiles(next.profiles, selected)
+		var active_id: String = next.active_profile_id()
+		var preferred: String = active_id if not active_id.is_empty() else SD.selected_profile_id
+		var items: Array[ProfileInfo] = next.available_profiles()
+		var selected: int = items.find_custom(func(item: ProfileInfo) -> bool: return item.id == preferred)
+		present_profiles(items, maxi(0, selected))
 	refresh_appearance()
 
 

@@ -1,9 +1,8 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://components/ui/pages/ui_routing_page.gd" id="script"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_switch.tscn" id="switch"]
-[ext_resource type="PackedScene" path="res://components/ui/alert/ui_alert.tscn" id="alert"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_back_button.tscn" id="back_button"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
 
@@ -28,21 +27,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"KitHeading"
 text = "Маршрутизация"
-
-[node name="Feedback" type="VBoxContainer" parent="."]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="RoutingStatus" parent="Feedback" instance=ExtResource("alert")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="ResetRouting" parent="Feedback" instance=ExtResource("button")]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 1
-text = "Сбросить правила"
 
 [node name="AppRules" parent="." instance=ExtResource("panel")]
 unique_name_in_owner = true
@@ -111,3 +95,9 @@ theme_type_variation = &"KitMuted"
 theme_override_font_sizes/font_size = 12
 text = "Когда включено, трафик к российским IP-адресам идёт в обход VPN."
 autowrap_mode = 3
+
+[node name="ResetRouting" parent="." instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Сбросить правила"

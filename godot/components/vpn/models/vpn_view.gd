@@ -20,6 +20,21 @@ var journal_error: VpnError
 
 # --- Public ---
 
+func can_connect_profile(id: String) -> bool:
+	for item: ProfileInfo in profiles:
+		if item.id == id:
+			return not item.invalid and not id.is_empty()
+	return false
+
+
+func available_profiles() -> Array[ProfileInfo]:
+	return profiles.filter(func(item: ProfileInfo) -> bool: return not item.invalid)
+
+
+func active_profile_id() -> String:
+	return snapshot.active_profile_id if synchronized and snapshot.is_active() else ""
+
+
 static func from_wire(data: Dictionary) -> VpnView:
 	var result: VpnView = VpnView.new()
 	result.received = true

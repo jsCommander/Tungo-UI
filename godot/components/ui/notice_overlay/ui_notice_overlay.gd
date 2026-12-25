@@ -10,6 +10,7 @@ var _animation: Tween
 var _density: Constants.UiDensity = Constants.UiDensity.REGULAR
 var _above_y: float = INF
 var _view: VpnView = VpnView.new()
+var _routing_open: bool = false
 var _status_message: String = ""
 var _status_error_code: int
 var _status_toast_code: int
@@ -43,7 +44,7 @@ func _on_operation_finished(message: String, error_code: int, connection_command
 
 
 func _on_language_changed() -> void:
-	present_status(_view)
+	present_status(_view, _routing_open)
 
 # --- Public ---
 
@@ -63,8 +64,9 @@ func show_notice(message: String, kind: Constants.AlertKind, error_code: int = C
 	alert.present(message, kind, true, error_code)
 
 
-func present_status(next: VpnView) -> void:
+func present_status(next: VpnView, routing_open: bool) -> void:
 	_view = next
+	_routing_open = routing_open
 	var message: String = ""
 	var error_code: int = VpnPresentation.connection_error_code(next)
 	var toast_code: int = Constants.ErrorCode.NONE
@@ -72,6 +74,10 @@ func present_status(next: VpnView) -> void:
 	if not next.synchronized and not next.sync_message.is_empty():
 		message = next.sync_message
 		kind = Constants.AlertKind.WARNING
+	elif routing_open and next.routing.error != null:
+		error_code = next.routing.error.code
+		toast_code = error_code
+		message = VpnPresentation.error_message(error_code)
 	elif next.snapshot.state == Constants.ConnectionState.ERROR:
 		message = VpnPresentation.error_message(error_code)
 	elif next.journal_error != null:

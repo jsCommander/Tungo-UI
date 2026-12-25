@@ -123,7 +123,7 @@ func _exit_tree() -> void:
 # --- Handlers ---
 
 func _on_connection_requested(profile_id: String) -> void:
-	if _power_intent != Constants.PowerIntent.NONE or _view.snapshot.is_active():
+	if _power_intent != Constants.PowerIntent.NONE or _view.snapshot.is_active() or not _view.can_connect_profile(profile_id):
 		return
 	_on_journal_ui_event("connect_requested", "CONNECTION", "User requested a connection")
 	if not _can_request(true):
@@ -337,7 +337,7 @@ func _on_permission_result(request_id: int, granted: bool) -> void:
 	if not granted:
 		_set_power_intent(Constants.PowerIntent.NONE)
 		_report_operation(VpnPresentation.error_message(Constants.ErrorCode.VPN_PERMISSION), Constants.ErrorCode.VPN_PERMISSION, true)
-	elif _can_request(true):
+	elif _view.can_connect_profile(profile_id) and _can_request(true):
 		await _connect_profile(profile_id)
 	else:
 		_set_power_intent(Constants.PowerIntent.NONE)
@@ -681,12 +681,9 @@ func _publish_view() -> void:
 			_settings_dirty = false
 		elif not _settings_saving and not _settings_dirty:
 			SD.apply_backend_settings(next.settings)
-	var selected_exists: bool = false
-	for profile: ProfileInfo in next.profiles:
-		if profile.id == SD.selected_profile_id:
-			selected_exists = true
-	if not selected_exists:
-		var selected: String = next.profiles[0].id if not next.profiles.is_empty() else ""
+	if not next.can_connect_profile(SD.selected_profile_id):
+		var available: Array[ProfileInfo] = next.available_profiles()
+		var selected: String = available[0].id if not available.is_empty() else ""
 		if selected != SD.selected_profile_id:
 			SD.select_profile(selected)
 	_view = next

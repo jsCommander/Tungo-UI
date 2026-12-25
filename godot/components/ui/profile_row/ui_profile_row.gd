@@ -10,7 +10,7 @@ signal delete_requested(profile: ProfileInfo)
 @onready var title_label: Label = %ProfileTitle
 @onready var transport_badge: TextureRect = %Transport
 @onready var endpoint_label: Label = %Endpoint
-@onready var invalid_badge: Label = %Invalid
+@onready var status_badge: Label = %Status
 @onready var edit_button: Button = %Edit
 @onready var delete_button: Button = %Delete
 
@@ -35,13 +35,18 @@ func _on_delete() -> void:
 
 # --- Public ---
 
-func configure(profile: ProfileInfo, locked: bool) -> void:
+func configure(profile: ProfileInfo, locked: bool, active: bool = false) -> void:
 	_profile = profile
 	title_label.text = profile.name
 	transport_badge.texture = VpnPresentation.TRANSPORT_BADGES.get(profile.transport)
 	transport_badge.visible = transport_badge.texture != null
 	transport_badge.accessibility_name = VpnPresentation.transport_name(profile.transport)
 	endpoint_label.text = profile.endpoint
-	invalid_badge.visible = profile.invalid
-	edit_button.disabled = locked
-	delete_button.disabled = locked
+	endpoint_label.visible = not profile.endpoint.is_empty()
+	endpoint_label.tooltip_text = profile.endpoint
+	status_badge.visible = profile.invalid or active
+	status_badge.theme_type_variation = &"KitInvalidBadge" if profile.invalid else &"KitActiveBadge"
+	status_badge.text = "Недействителен" if profile.invalid else "Активен"
+	status_badge.tooltip_text = "Измените профиль и вставьте новую конфигурацию." if profile.invalid else "Этот профиль используется для текущего подключения."
+	edit_button.disabled = locked or active
+	delete_button.disabled = locked or active

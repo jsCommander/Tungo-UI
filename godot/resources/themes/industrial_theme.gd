@@ -363,12 +363,8 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	set_type_variation(&"KitHeroStatus", &"Heading")
 	set_font_size("font_size", "KitHeroStatus", 20)
 	set_type_variation(&"KitMuted", &"Muted")
-	set_type_variation(&"KitInvalidBadge", &"Label")
-	var invalid_color: Color = get_color("log_error", "App")
-	var invalid_badge: StyleBoxFlat = _flat(Color(invalid_color, 0.14), 6, 2, 6, 2)
-	invalid_badge.set_corner_radius_all(4)
-	set_stylebox("normal", "KitInvalidBadge", invalid_badge)
-	set_color("font_color", "KitInvalidBadge", invalid_color)
+	_set_profile_badge(&"KitInvalidBadge", Color("4a2028"), Color("ee8491"), Color("ffdee2"))
+	_set_profile_badge(&"KitActiveBadge", Color("183c32"), Color("70c69e"), Color("d1f6e2"))
 	set_type_variation(&"KitWarningText", &"Label")
 	set_color("font_color", "KitWarningText", get_color("log_warn", "App"))
 	set_type_variation(&"KitNav", &"NavButton")
@@ -462,6 +458,16 @@ func _configure_page_slider() -> void:
 		var touch_thumb: Image = Image.create_empty(48, 48, false, Image.FORMAT_RGBA8)
 		touch_thumb.blit_rect(thumb, Rect2i(0, 0, 20, 48), Vector2i(24, 0))
 		set_icon(icon, "KitTouchVerticalScale", ImageTexture.create_from_image(touch_thumb))
+
+
+func _set_profile_badge(variation: StringName, fill: Color, edge: Color, text: Color) -> void:
+	var badge: StyleBoxFlat = _flat(fill, 6, 2, 6, 2)
+	badge.set_corner_radius_all(4)
+	badge.set_border_width_all(1)
+	badge.border_color = edge
+	set_type_variation(variation, &"Label")
+	set_stylebox("normal", variation, badge)
+	set_color("font_color", variation, text)
 
 
 func _flat(color: Color, left: float, top: float, right: float, bottom: float) -> StyleBoxFlat:

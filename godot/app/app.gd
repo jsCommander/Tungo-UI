@@ -96,11 +96,11 @@ func _on_tray_action(id: int) -> void:
 			_show_window()
 		1:
 			var view: VpnView = VpnControl.view
-			if _quitting or not view.synchronized or view.profiles.is_empty() or view.snapshot.state == Constants.ConnectionState.DISCONNECTING:
+			if _quitting or not view.synchronized or view.snapshot.state == Constants.ConnectionState.DISCONNECTING:
 				return
 			if view.snapshot.is_active():
 				SB.disconnection_requested.emit()
-			else:
+			elif view.can_connect_profile(SD.selected_profile_id):
 				SB.connection_requested.emit(SD.selected_profile_id)
 		2:
 			quit_application()

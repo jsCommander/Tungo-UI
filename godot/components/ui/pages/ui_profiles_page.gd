@@ -48,4 +48,5 @@ func present(view: VpnView) -> void:
 		row.edit_requested.connect(_on_profile_edit_requested)
 		row.delete_requested.connect(_on_profile_delete_requested)
 		profile_rows.add_child(row)
-		row.configure(profile, not view.synchronized or (view.snapshot.is_active() and profile.id == view.snapshot.active_profile_id))
+		var active: bool = not profile.id.is_empty() and profile.id == view.active_profile_id()
+		row.configure(profile, not view.synchronized, active)

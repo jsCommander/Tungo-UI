@@ -53,11 +53,23 @@ func _run() -> void:
 			get_window().gui_embed_subwindows = previous_embedding
 		)
 
+		await tests.it("offers import when every saved profile is invalid", func() -> void:
+			await story.open(Vector2i(390, 844), 1)
+			story.view.profiles[0].invalid = true
+			story.shell.present(story.view)
+			await story.frames()
+			var home: HomePage = story.shell.home
+			tests.check(home.profile.disabled and home.profile.text == "Профиль VPN" and home.power.text == "Добавить профиль", "Home has no selectable invalid profile")
+			await story.click(home.power)
+			tests.check(story.connections == 0 and story.shell.dialog_manager.is_open, "The action opens import without attempting a connection")
+			await story.key(KEY_ESCAPE)
+		)
+
 		await tests.it("opens every phone section from Settings and returns Home", func() -> void:
-			await story.open(Vector2i(390, 844), 3)
+			await story.open(Vector2i(390, 844), 4)
 			var shell: AppView = story.shell
-			var transports: Array[String] = ["wss", "udp", "tcp"]
-			var endpoints: Array[String] = ["wss://example.invalid:443/ws", "udp://example.invalid:9090", "tcp://example.invalid:8080"]
+			var transports: Array[String] = ["udp", "wss", "udp", "tcp"]
+			var endpoints: Array[String] = ["udp://old.invalid:9090", "wss://example.invalid:443/ws", "udp://example.invalid:9090", "tcp://example.invalid:8080"]
 			for index: int in transports.size():
 				var profile: ProfileInfo = story.view.profiles[index]
 				story.view.profiles[index] = ProfileInfo.from_wire({
@@ -72,9 +84,9 @@ func _run() -> void:
 			var popup: PopupPanel = selector.choices_popup
 			var choices: ItemList = selector.choices
 			tests.check(selector.icon == choices.get_item_icon(0) and selector.accessibility_description == "WSS", "Home shows the selected WSS profile badge")
-			tests.check(selector.get_item_text(0).contains("Недействителен") and shell.home.power.disabled, "Home marks an invalid profile and prevents connecting")
+			tests.check(selector.item_count == 3 and selector.get_item_text(0) == story.view.profiles[1].name, "Home skips the invalid saved selection")
 			await story.choose(selector, 1)
-			tests.check(not shell.home.power.disabled, "A valid profile remains available")
+			tests.check(not shell.home.power.disabled and SD.selected_profile_id == story.view.profiles[2].id, "Filtered choice maps to the correct profile ID")
 			tests.check(selector.icon == choices.get_item_icon(1) and selector.accessibility_description == "UDP", "Changing the selected profile updates the Home badge")
 			await story.click(selector)
 			tests.check(popup.visible and choices.get_item_icon(0) != null and choices.get_item_icon(1) != null and choices.get_item_icon(2) != null, "The profile menu shows badges for each transport")
@@ -88,6 +100,9 @@ func _run() -> void:
 				tests.check(not popup.visible and selector.accessibility_description == "TCP", "Clicking an option commits the selection and closes the dropdown")
 			else:
 				popup.hide()
+			story.view.snapshot.active_profile_id = story.view.profiles[2].id
+			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
+			shell.present(story.view)
 			await story.click(shell.nav_settings)
 			tests.check(not shell.home.home_header.is_visible_in_tree(), "The TunGo header only appears on Home")
 			tests.check(shell.settings_page.settings_sections.is_visible_in_tree() and shell.page_title.text == "Настройки", "Settings show the section links")
@@ -116,12 +131,17 @@ func _run() -> void:
 					tests.check(shell.sound_page.sfx_toggle.button_pressed, "Sound effects can be turned back on")
 				if link == shell.settings_page.section_profiles:
 					var row: ProfileRow = shell.profiles_page.profile_rows.get_child(0) as ProfileRow
-					tests.check(story.fits(row.invalid_badge) and row.invalid_badge.text == "Недействителен" and not row.edit_button.disabled and not row.delete_button.disabled, "Invalid profiles stay visible and editable")
+					tests.check(story.fits(row.status_badge) and row.status_badge.text == "Недействителен" and not row.edit_button.disabled and not row.delete_button.disabled, "Invalid profiles stay visible and editable")
+					var active_row: ProfileRow = shell.profiles_page.profile_rows.get_child(2) as ProfileRow
+					tests.check(story.fits(active_row.status_badge) and active_row.status_badge.text == "Активен" and active_row.edit_button.disabled and active_row.delete_button.disabled, "Only the running profile is marked active and locked")
+					for marked: ProfileRow in [row, active_row]:
+						tests.check(marked.status_badge.global_position.x > marked.transport_badge.global_position.x and absf(marked.status_badge.get_global_rect().get_center().y - marked.transport_badge.get_global_rect().get_center().y) <= 1, "The status sits immediately beside the transport badge")
 					tests.check(row.get_global_rect().position.x == settings_button.position.x and row.get_global_rect().end.x == settings_button.end.x, "Profiles align with Settings buttons")
 					tests.check(row.title_label.global_position.x - row.global_position.x == row.get_global_rect().end.x - row.delete_button.get_global_rect().end.x, "Profile names and actions have equal inner padding")
 					for profile_index: int in transports.size():
 						var profile_row: ProfileRow = shell.profiles_page.profile_rows.get_child(profile_index) as ProfileRow
-						tests.check(story.fits(profile_row.transport_badge) and profile_row.transport_badge.accessibility_name == transports[profile_index].to_upper() and profile_row.transport_badge.texture == choices.get_item_icon(profile_index), "Profiles and the selector show the same readable transport badge")
+						tests.check(profile_row.endpoint_label.global_position.y >= profile_row.title_label.get_global_rect().end.y and profile_row.transport_badge.global_position.y >= profile_row.endpoint_label.get_global_rect().end.y, "The badges follow the title and server address on a third line")
+						tests.check(story.fits(profile_row.transport_badge) and profile_row.transport_badge.accessibility_name == transports[profile_index].to_upper() and (profile_index == 0 or profile_row.transport_badge.texture == choices.get_item_icon(profile_index - 1)), "Profiles and the selector show the same readable transport badge")
 					tests.check(story.fits(shell.back) and story.fits(row.edit_button) and story.fits(row.delete_button) and shell.profiles_import.position.x > shell.page_title.position.x, "Profiles show a reachable back arrow, header add button and row actions")
 					tests.check(shell.profiles_import.icon == shell.home.add_profile.icon and shell.profiles_import.icon != null and shell.profiles_import.size == shell.home.add_profile.size, "The Profiles plus has the same appearance and dimensions as on Home")
 					await story.capture("profiles-phone")
@@ -131,6 +151,7 @@ func _run() -> void:
 					await story.capture("profiles-desktop")
 					story.resize(Vector2i(320, 480))
 					await story.frames()
+					await story.capture("profile-badges-small")
 					tests.check(story.fits(shell.profiles_import) and story.fits(row.transport_badge) and story.fits(row.edit_button) and story.fits(row.delete_button), "Profile management and the transport badge fit on a 320×480 phone")
 					story.resize(Vector2i(390, 844))
 					await story.frames()
