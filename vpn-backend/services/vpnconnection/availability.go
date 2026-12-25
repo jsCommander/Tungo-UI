@@ -11,11 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
-	"net/netip"
 	"net/url"
-	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -31,23 +28,11 @@ const (
 	discordDownloadURL   = "https://discord.com/assets/favicon.ico"
 )
 
-type availabilitySocketBinder interface {
-	BindAvailabilitySocket(network string, fd uintptr, source netip.Addr, tunnelName string) error
-}
-
-type availabilityResolver interface {
-	LookupAvailabilityIP(ctx context.Context, source netip.Addr, host string) ([]netip.Addr, error)
-}
-
-type availabilityDial func(context.Context, string, string) (net.Conn, error)
-
 type availabilityEndpoints struct {
 	youtube, discord, lists string
 }
 
 type availabilityLog func(level, message string)
-
-var errAvailabilityBind = errors.New("availability socket binding failed")
 
 func (s *VPNConnectionManager) RefreshAvailability(requestID string) error {
 	s.mu.Lock()
@@ -63,7 +48,7 @@ func (s *VPNConnectionManager) RefreshAvailability(requestID string) error {
 	}
 }
 
-func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn.Configuration, addresses []string, sessionID string, binder availabilitySocketBinder, refresh <-chan string) {
+func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn.Configuration, sessionID string, refresh <-chan string) {
 	endpoints := availabilityEndpoints{
 		youtube: youtubeDownloadURL,
 		discord: discordDownloadURL,
@@ -74,7 +59,7 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 			endpoints.lists = "https://cheburcheck.ru/api/v1/check?target=" + url.QueryEscape(host)
 		}
 	}
-	systemClient := availabilityHTTPClient(nil)
+	client := availabilityHTTPClient()
 	for {
 		var requestID string
 		select {
@@ -92,11 +77,10 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 			s.journal.Append(entry)
 		}
 		log("info", "Diagnostic probes started")
-		log("debug", fmt.Sprintf("Tunnel HTTPS: timeout %s, download limit %d bytes, direct fallback disabled",
+		log("debug", fmt.Sprintf("HTTPS downloads: system routing, timeout %s, download limit %d bytes",
 			availabilityTimeout, controlDownloadBytes))
 		s.changed()
-		tunnelClient := availabilityClient(config, addresses, binder)
-		report := checkAvailability(ctx, tunnelClient, systemClient, endpoints, log)
+		report := checkAvailability(ctx, client, endpoints, log)
 		if ctx.Err() != nil {
 			log("warn", "Probes cancelled: VPN session ended or is reconnecting")
 			s.changed()
@@ -119,155 +103,23 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 	}
 }
 
-func availabilityClient(config vpn.Configuration, addresses []string, binder availabilitySocketBinder) *http.Client {
-	settings, err := config.ActiveSettings()
-	if err != nil {
-		return nil
-	}
-	var dialers []availabilityDial
-	platformResolver, _ := binder.(availabilityResolver)
-	for _, address := range addresses {
-		source, err := netip.ParseAddr(address)
-		if err != nil {
-			continue
-		}
-		servers, family := settings.DNSv6, "6"
-		if source.Is4() {
-			servers, family = settings.DNSv4, "4"
-		}
-		var dns []string
-		for _, server := range servers {
-			if addr, err := netip.ParseAddr(server); err == nil && addr.Is4() == source.Is4() {
-				dns = append(dns, net.JoinHostPort(addr.String(), "53"))
-			}
-		}
-		if len(dns) != 0 || platformResolver != nil {
-			dial := boundAvailabilityDialer(source, family, dns, settings.TunName, binder, platformResolver)
-			if platformResolver == nil {
-				return availabilityHTTPClient(dial)
-			}
-			dialers = append(dialers, dial)
-		}
-	}
-	if len(dialers) == 0 {
-		return nil
-	}
-	return availabilityHTTPClient(func(ctx context.Context, network, target string) (net.Conn, error) {
-		var lastErr error
-		for _, dial := range dialers {
-			conn, err := dial(ctx, network, target)
-			if err == nil {
-				return conn, nil
-			}
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			lastErr = err
-		}
-		return nil, lastErr
-	})
-}
-
-func boundAvailabilityDialer(source netip.Addr, family string, dns []string, tunnelName string, binder availabilitySocketBinder, platformResolver availabilityResolver) availabilityDial {
-	bind := func(network, _ string, raw syscall.RawConn) error {
-		var bindErr error
-		if err := raw.Control(func(fd uintptr) {
-			bindErr = binder.BindAvailabilitySocket(network, fd, source, tunnelName)
-		}); err != nil {
-			return err
-		}
-		if bindErr != nil {
-			return fmt.Errorf("%w: %w", errAvailabilityBind, bindErr)
-		}
-		return nil
-	}
-	ip := net.IP(source.AsSlice())
-	dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: ip}, Control: bind}
-	if platformResolver != nil {
-		return func(ctx context.Context, _, target string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(target)
-			if err != nil {
-				return nil, err
-			}
-			if _, err := netip.ParseAddr(host); err == nil {
-				return dialer.DialContext(ctx, "tcp"+family, target)
-			}
-			trace := httptrace.ContextClientTrace(ctx)
-			if trace != nil && trace.DNSStart != nil {
-				trace.DNSStart(httptrace.DNSStartInfo{Host: host})
-			}
-			addresses, err := platformResolver.LookupAvailabilityIP(ctx, source, host)
-			if err == nil && len(addresses) == 0 {
-				err = &net.DNSError{Err: "no address for the tunnel family", IsNotFound: true}
-			}
-			if trace != nil && trace.DNSDone != nil {
-				trace.DNSDone(httptrace.DNSDoneInfo{Err: err})
-			}
-			if err != nil {
-				return nil, err
-			}
-			for _, address := range addresses {
-				if address.Is4() != source.Is4() {
-					continue
-				}
-				conn, dialErr := dialer.DialContext(ctx, "tcp"+family, net.JoinHostPort(address.String(), port))
-				if dialErr == nil {
-					return conn, nil
-				}
-				err = dialErr
-			}
-			if err == nil {
-				err = &net.DNSError{Err: "no address for the tunnel family", IsNotFound: true}
-			}
-			return nil, err
-		}
-	}
-	var nextServer atomic.Uint64
-	dialer.Resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		// Use only tunnel DNS. Never fall back to the host resolver or an unbound socket.
-		var local net.Addr = &net.UDPAddr{IP: ip}
-		protocol := "udp"
-		if strings.HasPrefix(network, "tcp") {
-			local, protocol = &net.TCPAddr{IP: ip}, "tcp"
-		}
-		dialer := net.Dialer{LocalAddr: local, Control: bind, Timeout: 2 * time.Second}
-		// A UDP dial can succeed even when a DNS server never replies.
-		// Rotate the starting server so resolver retries can use another.
-		first := int((nextServer.Add(1) - 1) % uint64(len(dns)))
-		var lastErr error
-		for offset := range dns {
-			server := dns[(first+offset)%len(dns)]
-			conn, err := dialer.DialContext(ctx, protocol+family, server)
-			if err == nil {
-				return conn, nil
-			}
-			lastErr = err
-		}
-		return nil, lastErr
-	}}
-	return func(ctx context.Context, _, target string) (net.Conn, error) {
-		return dialer.DialContext(ctx, "tcp"+family, target)
-	}
-}
-
-func availabilityHTTPClient(dial availabilityDial) *http.Client {
+func availabilityHTTPClient() *http.Client {
 	return &http.Client{
 		Timeout: availabilityTimeout,
 		Transport: &http.Transport{
 			DisableKeepAlives: true,
-			DialContext:       dial,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
-func checkAvailability(ctx context.Context, tunnelClient, systemClient *http.Client, endpoints availabilityEndpoints, log availabilityLog) models.VPNAvailability {
+func checkAvailability(ctx context.Context, client *http.Client, endpoints availabilityEndpoints, log availabilityLog) models.VPNAvailability {
 	report := models.VPNAvailability{}
 	run := func(name, endpoint string) models.VPNTransferProbe {
 		started := time.Now()
 		trace := availabilityTrace(log, name)
 		trace("debug", "Download probe started")
-		probe := probeTransfer(ctx, tunnelClient, endpoint, trace)
+		probe := probeTransfer(ctx, client, endpoint, trace)
 		level := "info"
 		if probe.State != models.ProbeOK {
 			level = "warn"
@@ -277,21 +129,17 @@ func checkAvailability(ctx context.Context, tunnelClient, systemClient *http.Cli
 		return probe
 	}
 	var tasks sync.WaitGroup
-	if tunnelClient != nil {
-		tasks.Go(func() {
-			report.YouTube = run("YouTube", endpoints.youtube)
-		})
-		tasks.Go(func() {
-			report.Discord = run("Discord", endpoints.discord)
-		})
-	} else {
-		log("error", "No usable tunnel address or DNS configuration for download probes")
-	}
+	tasks.Go(func() {
+		report.YouTube = run("YouTube", endpoints.youtube)
+	})
+	tasks.Go(func() {
+		report.Discord = run("Discord", endpoints.discord)
+	})
 	if endpoints.lists != "" {
 		tasks.Go(func() {
 			trace := availabilityTrace(log, "Cheburcheck")
 			trace("debug", "Blocklist check started using system routing")
-			report.ListStatus = probeBlocklists(ctx, systemClient, endpoints.lists, trace)
+			report.ListStatus = probeBlocklists(ctx, client, endpoints.lists, trace)
 			level := "info"
 			if report.ListStatus != "not_listed" {
 				level = "warn"
@@ -319,7 +167,7 @@ func probeBlocklists(ctx context.Context, client *http.Client, endpoint string, 
 		log("error", "Could not create HTTPS request")
 		return "unavailable"
 	}
-	response, err := client.Do(traceAvailabilityRequest(request, log, false))
+	response, err := client.Do(traceAvailabilityRequest(request, log))
 	if err != nil {
 		log("error", availabilityError(err))
 		return "unavailable"
@@ -352,7 +200,7 @@ func probeTransfer(ctx context.Context, client *http.Client, endpoint string, lo
 		return probe
 	}
 	request.Header.Set("Accept-Encoding", "identity")
-	response, err := client.Do(traceAvailabilityRequest(request, log, true))
+	response, err := client.Do(traceAvailabilityRequest(request, log))
 	if err != nil {
 		log("error", availabilityError(err))
 		probe.State = models.ProbeUnreachable
@@ -387,7 +235,7 @@ func probeTransfer(ctx context.Context, client *http.Client, endpoint string, lo
 	return probe
 }
 
-func traceAvailabilityRequest(request *http.Request, log availabilityLog, throughTunnel bool) *http.Request {
+func traceAvailabilityRequest(request *http.Request, log availabilityLog) *http.Request {
 	stage := func(name string, err error) {
 		if err != nil {
 			log("debug", name+": "+availabilityError(err))
@@ -395,14 +243,10 @@ func traceAvailabilityRequest(request *http.Request, log availabilityLog, throug
 			log("debug", name+": succeeded")
 		}
 	}
-	dnsStart, connectStart := "Resolving DNS using the system resolver", "Opening TCP connection using system routing"
-	if throughTunnel {
-		dnsStart, connectStart = "Resolving DNS through the tunnel", "Opening TCP connection through the tunnel"
-	}
 	trace := &httptrace.ClientTrace{
-		DNSStart:          func(httptrace.DNSStartInfo) { log("debug", dnsStart) },
+		DNSStart:          func(httptrace.DNSStartInfo) { log("debug", "Resolving DNS") },
 		DNSDone:           func(info httptrace.DNSDoneInfo) { stage("DNS", info.Err) },
-		ConnectStart:      func(string, string) { log("debug", connectStart) },
+		ConnectStart:      func(string, string) { log("debug", "Opening TCP connection") },
 		ConnectDone:       func(_, _ string, err error) { stage("TCP", err) },
 		TLSHandshakeStart: func() { log("debug", "TLS handshake started") },
 		TLSHandshakeDone:  func(_ tls.ConnectionState, err error) { stage("TLS", err) },
@@ -420,28 +264,19 @@ func availabilityError(err error) string {
 	var opError *net.OpError
 	var networkError net.Error
 	var errno syscall.Errno
-	// Platform errors can opt in with a message built only from safe diagnostic values.
-	var diagnostic interface{ AvailabilityDiagnostic() string }
 	switch {
 	case errors.Is(err, context.Canceled):
 		return "Request cancelled"
-	case errors.As(err, &diagnostic):
-		if errors.Is(err, errAvailabilityBind) {
-			return "Could not bind socket to the VPN tunnel: " + diagnostic.AvailabilityDiagnostic()
-		}
-		return diagnostic.AvailabilityDiagnostic()
-	case errors.Is(err, errAvailabilityBind):
-		return "Could not bind socket to the VPN tunnel"
 	case errors.As(err, &dnsError):
 		switch {
 		case dnsError.IsTimeout:
-			return "Tunnel DNS timed out"
+			return "DNS timed out"
 		case dnsError.IsNotFound:
-			return "Tunnel DNS returned no address"
+			return "DNS returned no address"
 		case dnsError.IsTemporary:
-			return "Temporary tunnel DNS failure"
+			return "Temporary DNS failure"
 		default:
-			return "Tunnel DNS lookup failed"
+			return "DNS lookup failed"
 		}
 	case errors.As(err, &networkError) && networkError.Timeout():
 		return "Request timed out"

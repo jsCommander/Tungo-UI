@@ -143,7 +143,6 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 	go func() {
 		var stopAvailability context.CancelFunc
 		var availabilityTasks sync.WaitGroup
-		binder, canBind := s.session.(availabilitySocketBinder)
 		err := s.session.Run(ctx, config, func(snapshot models.VPNConnectionSnapshot) {
 			s.mu.Lock()
 			if ctx.Err() == nil {
@@ -164,14 +163,13 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 					stopAvailability = nil
 					s.refreshAvailability = nil
 				}
-				if s.enableAvailability && canBind && snapshot.State == models.Connected && stopAvailability == nil {
+				if s.enableAvailability && snapshot.State == models.Connected && stopAvailability == nil {
 					probeCtx, stop := context.WithCancel(ctx)
 					stopAvailability = stop
-					addresses := slices.Clone(snapshot.Addresses)
 					refresh := make(chan string, 1)
 					s.refreshAvailability = refresh
 					availabilityTasks.Go(func() {
-						s.watchAvailability(probeCtx, config, addresses, sessionID, binder, refresh)
+						s.watchAvailability(probeCtx, config, sessionID, refresh)
 					})
 				}
 				if snapshot.State != s.snapshot.State {

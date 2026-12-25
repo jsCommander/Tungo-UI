@@ -7,7 +7,7 @@
 static JavaVM *vm;
 static jobject service;
 static pthread_mutex_t service_lock = PTHREAD_MUTEX_INITIALIZER;
-static jmethodID open_tun,protect_socket,availability_network,foreground,state_changed;
+static jmethodID open_tun,protect_socket,foreground,state_changed;
 
 static JNIEnv *environment(int *attached){
     JNIEnv *env=NULL;*attached=0;
@@ -23,7 +23,6 @@ JNIEXPORT jboolean JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeStart(JNIEnv 
         service=(*env)->NewGlobalRef(env,self);jclass cls=(*env)->GetObjectClass(env,self);
         open_tun=(*env)->GetMethodID(env,cls,"openTun","(Ljava/lang/String;)I");
         protect_socket=(*env)->GetMethodID(env,cls,"protectSocket","(I)Z");
-        availability_network=(*env)->GetMethodID(env,cls,"availabilityNetworkHandle","(Ljava/lang/String;)J");
         foreground=(*env)->GetMethodID(env,cls,"setActive","(Z)V");
         state_changed=(*env)->GetMethodID(env,cls,"setState","(Ljava/lang/String;)V");(*env)->DeleteLocalRef(env,cls);
     }
@@ -52,26 +51,6 @@ int platform_protect(int fd){
     int ok=(*env)->CallBooleanMethod(env,service,protect_socket,fd);
     if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);ok=0;}
     if(attached)(*vm)->DetachCurrentThread(vm);return ok;
-}
-int64_t platform_availability_network(const char *source){
-    // Shared with availability.go: -1 is a JNI failure, -2 means no service.
-    int attached;JNIEnv *env=environment(&attached);if(!env)return -1;
-    pthread_mutex_lock(&service_lock);
-    jobject current=service?(*env)->NewLocalRef(env,service):NULL;
-    jmethodID lookup=availability_network;
-    pthread_mutex_unlock(&service_lock);
-    jlong network=current?-1:-2;
-    if(current){
-        jstring address=lookup?(*env)->NewStringUTF(env,source):NULL;
-        if(address){
-            network=(*env)->CallLongMethod(env,current,lookup,address);
-            (*env)->DeleteLocalRef(env,address);
-        }
-        (*env)->DeleteLocalRef(env,current);
-    }
-    if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);network=-1;}
-    if(attached)(*vm)->DetachCurrentThread(vm);
-    return network;
 }
 void platform_foreground(int active){
     int attached;JNIEnv *env=environment(&attached);if(!env)return;
