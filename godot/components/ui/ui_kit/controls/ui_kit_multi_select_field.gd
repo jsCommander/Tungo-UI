@@ -13,6 +13,7 @@ signal changed
 
 func _ready() -> void:
 	var popup: PopupMenu = menu.get_popup()
+	popup.theme_type_variation = &"KitMultiSelectOptions"
 	popup.hide_on_checkable_item_selection = false
 	popup.index_pressed.connect(_on_option_pressed)
 

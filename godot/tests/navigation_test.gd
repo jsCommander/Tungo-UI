@@ -15,6 +15,21 @@ func _ready() -> void:
 
 func _run() -> void:
 	await tests.describe("Navigation and appearance", func() -> void:
+		await tests.it("shows button focus only during keyboard navigation", func() -> void:
+			await story.open(Vector2i(390, 844), 0)
+			await story.click(story.shell.nav_settings)
+			tests.check(story.shell.nav_settings.get_theme_stylebox("focus") is StyleBoxEmpty, "A click leaves no button outline")
+			await story.key(KEY_TAB)
+			var button: BaseButton = get_viewport().gui_get_focus_owner() as BaseButton
+			if tests.check(button != null, "Tab reaches a button"):
+				var outline: StyleBoxFlat = button.get_theme_stylebox("focus") as StyleBoxFlat
+				tests.check(outline != null and outline.border_color.b > outline.border_color.r, "Keyboard focus has a cool outline")
+				await story.capture("keyboard-focus")
+			await story.click(story.shell.nav_settings)
+			tests.check(story.shell.nav_settings.get_theme_stylebox("focus") is StyleBoxEmpty, "Clicking after Tab hides the outline")
+			await story.capture("pointer-focus")
+		)
+
 		await tests.it("offers profile import on first launch and cancels without changing connection state", func() -> void:
 			await story.open(Vector2i(390, 844), 0)
 			tests.check(story.shell.home.power.text == "Добавить профиль" and story.shell.home.hero_status.text == "Нет профилей", "An empty store offers import, not a fictional server or connection")

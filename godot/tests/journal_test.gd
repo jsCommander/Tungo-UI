@@ -226,6 +226,7 @@ func _run() -> void:
 			await story.menu_item(filters.level, 0)
 			await story.menu_item(filters.level, 1)
 			await story.menu_item(filters.level, 2)
+			await story.capture("journal-multi-select")
 			await story.key(KEY_ESCAPE, filters.level.get_popup())
 			await story.choose(filters.recent_count, 2)
 			await story.choose(filters.period_field.select, 1)

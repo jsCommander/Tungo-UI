@@ -55,6 +55,8 @@ var _page: Constants.Page = Constants.Page.HOME
 var _density: Constants.UiDensity = Constants.UiDensity.REGULAR
 var _view: VpnView = VpnView.new()
 var _frame: StyleBoxEmpty = StyleBoxEmpty.new()
+var _keyboard_navigation: bool = false
+var _outlined_button: BaseButton
 
 # --- Lifecycle ---
 
@@ -68,6 +70,7 @@ func _ready() -> void:
 	get_window().content_scale_size = Vector2i.ZERO
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_viewport().size_changed.connect(_on_viewport_resized)
+	get_viewport().gui_focus_changed.connect(_on_focus_changed)
 	root.resized.connect(_on_viewport_resized)
 	workspace.item_rect_changed.connect(_position_notice)
 	nav_home.pressed.connect(show_page.bind(Constants.Page.HOME))
@@ -87,7 +90,28 @@ func _ready() -> void:
 	present(VpnControl.view)
 	show_page(Constants.Page.HOME)
 
+
+func _input(event: InputEvent) -> void:
+	if not event.is_pressed():
+		return
+	if event is InputEventMouseButton or event is InputEventScreenTouch:
+		_keyboard_navigation = false
+	elif event is InputEventKey and event.keycode in [KEY_TAB, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
+		_keyboard_navigation = true
+	else:
+		return
+	_on_focus_changed(get_viewport().gui_get_focus_owner())
+
 # --- Handlers ---
+
+func _on_focus_changed(control: Control) -> void:
+	if is_instance_valid(_outlined_button):
+		_outlined_button.remove_theme_stylebox_override("focus")
+	_outlined_button = null
+	if _keyboard_navigation and control is BaseButton:
+		_outlined_button = control
+		_outlined_button.add_theme_stylebox_override("focus", root.theme.get_stylebox("keyboard_focus", "Button"))
+
 
 func _on_go_back_requested() -> void:
 	if dialog_manager.is_open:
@@ -179,6 +203,7 @@ func show_page(page: Constants.Page) -> void:
 func apply_appearance() -> void:
 	var next_theme: Theme = SD.current_theme()
 	root.theme = next_theme
+	_on_focus_changed(get_viewport().gui_get_focus_owner())
 	notice_overlay.theme = next_theme
 	background.color = next_theme.get_color("background", "App")
 	dialog_manager.dialog_root.theme = next_theme

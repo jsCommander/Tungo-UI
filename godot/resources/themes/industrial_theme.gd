@@ -102,13 +102,17 @@ func _configure() -> void:
 	focus.border_color = Color("ebcf76") if not light else Color("725514")
 	focus.set_corner_radius_all(8)
 	focus.corner_detail = 1
+	var button_focus: StyleBoxFlat = focus.duplicate() as StyleBoxFlat
+	button_focus.border_color = Color("496579") if light else Color("96b2c5")
+	var no_focus: StyleBoxEmpty = StyleBoxEmpty.new()
+	set_stylebox("keyboard_focus", "Button", button_focus)
 	for control: String in ["Button", "OptionButton", "MenuButton", "CheckButton", "CheckBox"]:
 		set_stylebox("normal", control, normal)
 		set_stylebox("hover", control, hover)
 		set_stylebox("pressed", control, pressed)
 		set_stylebox("hover_pressed", control, pressed)
 		set_stylebox("disabled", control, disabled)
-		set_stylebox("focus", control, focus)
+		set_stylebox("focus", control, no_focus)
 		set_font("font", control, MONO)
 		set_color("font_color", control, text)
 		set_color("font_hover_color", control, text)
@@ -175,7 +179,6 @@ func _configure() -> void:
 	set_type_variation("PowerButton", "Button")
 	set_font("font", "PowerButton", BOLD)
 	set_font_size("font_size", "PowerButton", 20)
-	set_stylebox("focus", "PowerButton", StyleBoxEmpty.new())
 	var red: StyleBox = _metal(Color("ed293a"), Color("ff5367"), Color("ff8290"), Color("53141c"), 18, 7, Vector4(22, 20, 22, 20))
 	var red_hover: StyleBox = _metal(Color("f33c49"), Color("ff6978"), Color("ffacb4"), Color("53141c"), 18, 7, Vector4(22, 20, 22, 20))
 	var red_pressed: StyleBox = _metal(Color("cf2031"), Color("ed293a"), Color("ff8290"), Color("53141c"), 18, 2, Vector4(22, 22, 22, 18))
@@ -222,6 +225,9 @@ func _configure() -> void:
 	set_type_variation(&"KitSelectOptions", &"ItemList")
 	set_stylebox("panel", "KitSelectOptions", well)
 	var plain_option: StyleBoxEmpty = StyleBoxEmpty.new()
+	set_type_variation(&"KitMultiSelectOptions", &"PopupMenu")
+	set_stylebox("hover", "KitMultiSelectOptions", plain_option)
+	set_color("font_hover_color", "KitMultiSelectOptions", text)
 	for state: String in ["hovered", "hovered_selected", "hovered_selected_focus", "selected", "selected_focus", "focus"]:
 		set_stylebox(state, "KitSelectOptions", plain_option)
 	set_stylebox("cursor", "KitSelectOptions", focus)
