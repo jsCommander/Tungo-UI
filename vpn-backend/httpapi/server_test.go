@@ -3,8 +3,6 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
-	"crypto/ecdh"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net"
@@ -149,7 +147,7 @@ func TestPowerRepliesReportStateAndDisconnectStopsTheCurrentAttempt(t *testing.T
 func TestAPIProfilesPreferencesAndJournalSurviveBackendRestart(t *testing.T) {
 	dir := t.TempDir()
 	first := startAPI(t, dir)
-	if reply := first.request(t, "POST", "/profiles", map[string]any{"name": "Preserved", "content": profileFixture(t)}); reply.Status != 200 {
+	if reply := first.request(t, "POST", "/profiles", map[string]any{"name": "Preserved", "content": fixture(t)}); reply.Status != 200 {
 		t.Fatal("import failed")
 	}
 	if reply := first.request(t, "POST", "/journal/events", map[string]any{"events": []models.ClientEvent{{ID: "persisted-ui-event", Code: "app_opened"}}}); reply.Status != 200 {
@@ -449,22 +447,10 @@ func (c *apiClient) request(t *testing.T, method, path string, body any) reply {
 	return reply{response.StatusCode, raw}
 }
 
-func profileFixture(t *testing.T) string {
-	t.Helper()
-	private := make([]byte, 32)
-	private[0] = 7
-	key, err := ecdh.X25519().NewPrivateKey(private)
-	if err != nil {
-		t.Fatal(err)
-	}
-	public := base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
-	return `{"ClientID":1,"Protocol":"wss","ClientPrivateKey":"` + base64.StdEncoding.EncodeToString(private) + `","ClientPublicKey":"` + public + `","X25519PublicKey":"` + public + `","WSSettings":{"TunName":"tun0","Server":{"Domain":"example.invalid"},"Port":443,"IPv4Subnet":"10.42.0.0/24","DialTimeout":"5s"}}`
-}
-
 func TestAPISeparatesProfilesConnectionJournalAndPreferences(t *testing.T) {
 	dir := t.TempDir()
 	client := startAPI(t, dir)
-	imported := client.request(t, "POST", "/profiles", map[string]any{"name": "Fixture", "content": profileFixture(t)})
+	imported := client.request(t, "POST", "/profiles", map[string]any{"name": "Fixture", "content": fixture(t)})
 	if imported.Status != 200 {
 		t.Fatal("profile import rejected")
 	}
@@ -514,7 +500,7 @@ func TestAPISeparatesProfilesConnectionJournalAndPreferences(t *testing.T) {
 	if len(view.View.Profiles) != 1 || view.View.Settings.ThemeMode != "dark" || view.View.Snapshot.State != models.Disconnected || view.View.JournalRevision == 0 {
 		t.Fatal("features not composed into authoritative state")
 	}
-	if strings.Contains(string(reply.Body), "ClientPrivateKey") || strings.Contains(string(reply.Body), "X25519PublicKey") {
+	if strings.Contains(string(reply.Body), "MLKEM") || strings.Contains(string(reply.Body), "PresharedKey") {
 		t.Fatal("state exposed configuration")
 	}
 	reply = client.request(t, "DELETE", "/profiles/"+info.ID, nil)

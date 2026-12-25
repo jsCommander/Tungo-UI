@@ -6,13 +6,12 @@ import (
 	"testing"
 
 	"tungo-app/vpn-backend/models"
-	"tungo/vpn"
 )
 
 func TestFullProfileCannotAccidentallyBeSerializedIntoUIState(t *testing.T) {
 	profile := models.VPNProfile{
 		Summary:       models.VPNProfileSummary{ID: "profile", Name: "Public name"},
-		Configuration: vpn.Configuration{ClientPrivateKey: []byte("private-fixture-do-not-copy")},
+		Configuration: []byte("private-fixture-do-not-copy"),
 	}
 	raw, err := json.Marshal(profile)
 	if err != nil || string(raw) != "{}" {

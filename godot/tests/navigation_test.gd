@@ -63,6 +63,7 @@ func _run() -> void:
 				story.view.profiles[index] = ProfileInfo.from_wire({
 					"id": profile.id, "name": profile.name, "endpoint": endpoints[index],
 					"transport": transports[index],
+					"invalid": index == 0,
 				})
 			shell.present(story.view)
 			tests.check(shell.nav_home.icon == preload("res://assets/ui/icons/lucide/house.svg") and shell.nav_settings.icon == preload("res://assets/ui/icons/lucide/settings.svg"), "Both mobile navigation buttons show their section icons")
@@ -71,7 +72,9 @@ func _run() -> void:
 			var popup: PopupPanel = selector.choices_popup
 			var choices: ItemList = selector.choices
 			tests.check(selector.icon == choices.get_item_icon(0) and selector.accessibility_description == "WSS", "Home shows the selected WSS profile badge")
+			tests.check(selector.get_item_text(0).contains("Недействителен") and shell.home.power.disabled, "Home marks an invalid profile and prevents connecting")
 			await story.choose(selector, 1)
+			tests.check(not shell.home.power.disabled, "A valid profile remains available")
 			tests.check(selector.icon == choices.get_item_icon(1) and selector.accessibility_description == "UDP", "Changing the selected profile updates the Home badge")
 			await story.click(selector)
 			tests.check(popup.visible and choices.get_item_icon(0) != null and choices.get_item_icon(1) != null and choices.get_item_icon(2) != null, "The profile menu shows badges for each transport")
@@ -113,6 +116,7 @@ func _run() -> void:
 					tests.check(shell.sound_page.sfx_toggle.button_pressed, "Sound effects can be turned back on")
 				if link == shell.settings_page.section_profiles:
 					var row: ProfileRow = shell.profiles_page.profile_rows.get_child(0) as ProfileRow
+					tests.check(story.fits(row.invalid_badge) and row.invalid_badge.text == "Недействителен" and not row.edit_button.disabled and not row.delete_button.disabled, "Invalid profiles stay visible and editable")
 					tests.check(row.get_global_rect().position.x == settings_button.position.x and row.get_global_rect().end.x == settings_button.end.x, "Profiles align with Settings buttons")
 					tests.check(row.title_label.global_position.x - row.global_position.x == row.get_global_rect().end.x - row.delete_button.get_global_rect().end.x, "Profile names and actions have equal inner padding")
 					for profile_index: int in transports.size():

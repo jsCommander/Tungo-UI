@@ -4,10 +4,10 @@ package profiles
 
 import (
 	"cmp"
-	"crypto/ecdh"
+	"crypto/mlkem"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"net"
 	"net/netip"
 	"slices"
@@ -38,15 +38,12 @@ func New(db *database.Database) (*Profiles, error) {
 		return nil, err
 	}
 	for i, p := range items {
-		raw, err := json.Marshal(p.Configuration)
+		config, err := Decode(p.Configuration)
 		if err != nil {
-			return nil, models.NewError("storage_corrupt", "invalid stored profile")
+			items[i].Summary.Invalid = true
+			continue
 		}
-		config, err := Decode(raw)
-		if err != nil {
-			return nil, models.NewError("storage_corrupt", "invalid stored profile")
-		}
-		items[i] = models.VPNProfile{Summary: profileInfo(p.Summary.ID, p.Summary.Name, config), Configuration: config}
+		items[i].Summary = profileInfo(p.Summary.ID, p.Summary.Name, config)
 	}
 	return &Profiles{db: db, items: items}, nil
 }
@@ -66,12 +63,10 @@ func (s *Profiles) Configuration(id string) (vpn.Configuration, error) {
 	defer s.mu.RUnlock()
 	for _, p := range s.items {
 		if p.Summary.ID == id {
-			// Callers receive their own keys/settings slices, not mutable storage.
-			raw, err := json.Marshal(p.Configuration)
-			if err != nil {
-				return vpn.Configuration{}, models.NewError("storage", "could not decode stored profile")
+			if p.Summary.Invalid {
+				return vpn.Configuration{}, models.NewError("invalid_profile", "invalid stored profile")
 			}
-			return vpn.Decode(raw)
+			return Decode(p.Configuration)
 		}
 	}
 	return vpn.Configuration{}, models.NewError("profile_missing", "profile not found")
@@ -82,7 +77,7 @@ func (s *Profiles) Import(name string, raw []byte) (models.VPNProfileSummary, er
 	if err != nil {
 		return models.VPNProfileSummary{}, err
 	}
-	name, err = profileName(name, config)
+	name, err = profileName(name, profileInfo("", "", config).Endpoint)
 	if err != nil {
 		return models.VPNProfileSummary{}, err
 	}
@@ -91,7 +86,7 @@ func (s *Profiles) Import(name string, raw []byte) (models.VPNProfileSummary, er
 		return models.VPNProfileSummary{}, models.NewError("storage", "could not generate profile ID")
 	}
 	info := profileInfo(hex.EncodeToString(random[:]), name, config)
-	p := models.VPNProfile{Summary: info, Configuration: config}
+	p := storedProfile(info, raw, config)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.db.InsertProfile(p); err != nil {
@@ -108,19 +103,19 @@ func (s *Profiles) Update(id, name string, raw []byte) (models.VPNProfileSummary
 	if index == -1 {
 		return models.VPNProfileSummary{}, models.NewError("profile_missing", "profile not found")
 	}
-	config := s.items[index].Configuration
-	var err error
+	updated := s.items[index]
 	if len(raw) != 0 {
-		config, err = Decode(raw)
+		config, err := Decode(raw)
 		if err != nil {
 			return models.VPNProfileSummary{}, err
 		}
+		updated = storedProfile(profileInfo(id, name, config), raw, config)
 	}
-	name, err = profileName(name, config)
+	name, err := profileName(name, cmp.Or(updated.Summary.Endpoint, updated.Summary.Name))
 	if err != nil {
 		return models.VPNProfileSummary{}, err
 	}
-	updated := models.VPNProfile{Summary: profileInfo(id, name, config), Configuration: config}
+	updated.Summary.Name = name
 	if err := s.db.UpdateProfile(updated); err != nil {
 		return models.VPNProfileSummary{}, err
 	}
@@ -168,9 +163,12 @@ func DecodeSession(raw []byte) (vpn.Configuration, error) {
 			resolvers[i] = address.String()
 		}
 	}
-	key, err := ecdh.X25519().NewPrivateKey(config.ClientPrivateKey)
-	if err != nil || !slices.Equal(key.PublicKey().Bytes(), config.ClientPublicKey) {
+	key, err := mlkem.NewDecapsulationKey1024(config.ClientMLKEMPrivateKey)
+	if err != nil || !slices.Equal(key.EncapsulationKey().Bytes(), config.ClientMLKEMPublicKey) {
 		return config, models.NewError("invalid_keys", "client public and private keys do not match")
+	}
+	if _, err := mlkem.NewEncapsulationKey1024(config.ServerMLKEMPublicKey); err != nil {
+		return config, models.NewError("invalid_profile", "invalid server public key")
 	}
 	return config, nil
 }
@@ -188,10 +186,18 @@ func profileSettings(config *vpn.Configuration) *vpn.Settings {
 	}
 }
 
-func profileName(name string, config vpn.Configuration) (string, error) {
+func storedProfile(info models.VPNProfileSummary, raw []byte, config vpn.Configuration) models.VPNProfile {
+	// Both public keys have a fixed size. Keep the unique index compact.
+	h := sha256.New()
+	h.Write(config.ClientMLKEMPublicKey)
+	h.Write(config.ServerMLKEMPublicKey)
+	return models.VPNProfile{Summary: info, Configuration: slices.Clone(raw), Identity: h.Sum(nil)}
+}
+
+func profileName(name, fallback string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		name = profileInfo("", "", config).Endpoint
+		name = fallback
 	}
 	if len([]rune(name)) > 80 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return "", models.NewError("name", "profile name exceeds 80 characters or contains control characters")

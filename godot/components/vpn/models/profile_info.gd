@@ -5,6 +5,7 @@ class_name ProfileInfo extends Resource
 @export var id: String
 @export var name: String
 @export var endpoint: String
+@export var invalid: bool = false
 @export var transport: Constants.Transport = Constants.Transport.WSS
 
 # --- Public ---
@@ -14,6 +15,7 @@ static func from_wire(data: Dictionary) -> ProfileInfo:
 	result.id = data["id"]
 	result.name = data["name"]
 	result.endpoint = data["endpoint"]
+	result.invalid = data.get("invalid", false)
 	match data.get("transport"):
 		"wss":
 			result.transport = Constants.Transport.WSS

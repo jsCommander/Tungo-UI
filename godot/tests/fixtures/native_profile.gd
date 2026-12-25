@@ -1,20 +1,17 @@
 extends RefCounted
 
-# --- Constants ---
-
-# Public RFC 7748 vectors, never a usable user/server identity.
-const PRIVATE_VECTOR: String = "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"
-const PUBLIC_VECTOR: String = "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
-
 # --- Public ---
 
 static func content(udp: bool = false) -> String:
+	# Public test vector from Go crypto/mlkem with a 64-byte all-zero seed.
+	var vector: String = FileAccess.get_file_as_string("res://tests/fixtures/mlkem1024_public.txt").strip_edges()
 	var profile: Dictionary = {
 		"ClientID": 1,
 		"Protocol": "UDP" if udp else "WSS",
-		"ClientPrivateKey": Marshalls.raw_to_base64(PRIVATE_VECTOR.hex_decode()),
-		"ClientPublicKey": Marshalls.raw_to_base64(PUBLIC_VECTOR.hex_decode()),
-		"X25519PublicKey": Marshalls.raw_to_base64(PUBLIC_VECTOR.hex_decode()),
+		"ClientMLKEMPrivateKey": Marshalls.raw_to_base64("00".repeat(64).hex_decode()),
+		"ClientMLKEMPublicKey": vector,
+		"ServerMLKEMPublicKey": vector,
+		"PresharedKey": Marshalls.raw_to_base64("00".repeat(32).hex_decode()),
 	}
 	profile["UDPSettings" if udp else "WSSettings"] = {
 		"TunName": "tun0", "Server": {"Domain": "example.invalid"},

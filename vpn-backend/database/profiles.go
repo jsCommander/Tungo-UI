@@ -1,13 +1,10 @@
 package database
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 
 	"gorm.io/gorm"
 	"tungo-app/vpn-backend/models"
-	"tungo/vpn"
 )
 
 // profileRow adds encoded storage fields to the canonical public summary.
@@ -33,36 +30,24 @@ func (d *Database) Profiles() ([]models.VPNProfile, error) {
 	}
 	result := make([]models.VPNProfile, 0, len(rows))
 	for _, row := range rows {
-		config, err := vpn.Decode(row.Configuration)
-		if err != nil {
-			return nil, models.NewError("storage_corrupt", "invalid VPN profile in database")
-		}
-		result = append(result, models.VPNProfile{Summary: row.VPNProfileSummary, Configuration: config})
+		result = append(result, models.VPNProfile{Summary: row.VPNProfileSummary, Configuration: row.Configuration, Identity: row.Identity})
 	}
 	return result, nil
 }
 
-func encodeProfile(profile models.VPNProfile) (profileRow, error) {
-	raw, err := json.Marshal(profile.Configuration)
+func encodeProfile(profile models.VPNProfile) profileRow {
 	return profileRow{
 		VPNProfileSummary: profile.Summary,
-		Configuration:     raw,
-		Identity:          profileIdentity(profile),
-	}, err
-}
-
-func profileIdentity(p models.VPNProfile) []byte {
-	return bytes.Join([][]byte{p.Configuration.ClientPublicKey, p.Configuration.X25519PublicKey}, nil)
+		Configuration:     profile.Configuration,
+		Identity:          profile.Identity,
+	}
 }
 
 func (d *Database) InsertProfile(p models.VPNProfile) error {
 	ctx, cancel := operation()
 	defer cancel()
-	row, err := encodeProfile(p)
-	if err != nil {
-		return storageError()
-	}
-	err = d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	row := encodeProfile(p)
+	err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var duplicate int64
 		if err := tx.Model(&profileRow{}).Where("identity = ?", row.Identity).Count(&duplicate).Error; err != nil {
 			return err
@@ -101,11 +86,8 @@ func (d *Database) DeleteProfile(id string) error {
 func (d *Database) UpdateProfile(p models.VPNProfile) error {
 	ctx, cancel := operation()
 	defer cancel()
-	row, err := encodeProfile(p)
-	if err != nil {
-		return storageError()
-	}
-	err = d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	row := encodeProfile(p)
+	err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var duplicate int64
 		if err := tx.Model(&profileRow{}).Where("identity = ? AND id <> ?", row.Identity, row.ID).Count(&duplicate).Error; err != nil {
 			return err
@@ -143,17 +125,14 @@ func (d *Database) MigrationDone(name string) (bool, error) {
 	return count != 0, nil
 }
 
-// MigrateProfiles commits the validated JSON profiles and migration marker
+// MigrateProfiles commits the original profiles and migration marker
 // together. It never removes or changes the migration input.
 func (d *Database) MigrateProfiles(profiles []models.VPNProfile) error {
 	ctx, cancel := operation()
 	defer cancel()
 	err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for i, profile := range profiles {
-			row, err := encodeProfile(profile)
-			if err != nil {
-				return err
-			}
+			row := encodeProfile(profile)
 			row.Position = i
 			if err := tx.Create(&row).Error; err != nil {
 				return err

@@ -2,8 +2,6 @@ package httpapi_test
 
 import (
 	"context"
-	"crypto/ecdh"
-	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -13,6 +11,7 @@ import (
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/httpapi"
+	"tungo-app/vpn-backend/internal/testprofile"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo/vpn"
@@ -35,16 +34,7 @@ func newApplication(t *testing.T, runner vpnconnection.TunnelRunner, test bool) 
 
 func fixture(t *testing.T) string {
 	t.Helper()
-	private := make([]byte, 32)
-	private[0] = 7
-	key, err := ecdh.X25519().NewPrivateKey(private)
-	if err != nil {
-		t.Fatal(err)
-	}
-	public := base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
-	return `{"ClientID":1,"Protocol":"wss","ClientPrivateKey":"` + base64.StdEncoding.EncodeToString(private) +
-		`","ClientPublicKey":"` + public + `","X25519PublicKey":"` + public +
-		`","WSSettings":{"TunName":"tun0","Server":{"Domain":"example.invalid"},"Port":443,"IPv4Subnet":"10.42.0.0/24","DialTimeout":"5s"}}`
+	return string(testprofile.JSON(t))
 }
 
 func requireFailure(t *testing.T, result httpapi.Result, code string) {
@@ -52,6 +42,35 @@ func requireFailure(t *testing.T, result httpapi.Result, code string) {
 	safe, ok := result.Value.(*models.AppError)
 	if result.Status != "failed" || !ok || safe.Code != code || result.Shutdown {
 		t.Fatalf("expected safe %s error, got %#v", code, result)
+	}
+}
+
+func TestInvalidSQLiteProfileDoesNotBlockStartupOrRepair(t *testing.T) {
+	db, err := database.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.InsertProfile(models.VPNProfile{
+		Summary: models.VPNProfileSummary{ID: "existing", Name: "Existing"},
+		Identity: []byte("legacy"), Configuration: []byte("unreadable-private-data"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	app, err := httpapi.NewApplication(db, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	raw, err := json.Marshal(app.View())
+	if err != nil || !strings.Contains(string(raw), `"invalid":true`) || strings.Contains(string(raw), "unreadable-private-data") {
+		t.Fatal("invalid profile not safely represented", err)
+	}
+	requireFailure(t, app.Execute("connect", httpapi.Arguments{ProfileID: "existing"}), "invalid_profile")
+	result := app.Execute("update_profile", httpapi.Arguments{ProfileID: "existing", Name: "Existing", Content: fixture(t)})
+	profiles := app.View().Profiles
+	if result.Status != "ok" || len(profiles) != 1 || profiles[0].ID != "existing" || profiles[0].Invalid {
+		t.Fatal("profile replacement did not clear invalid flag")
 	}
 }
 
@@ -103,7 +122,7 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 		t.Fatal("controller returned a transport-specific view")
 	}
 	raw, err := json.Marshal(result.Value)
-	if err != nil || strings.Contains(string(raw), "ClientPrivateKey") || strings.Contains(string(raw), "X25519PublicKey") {
+	if err != nil || strings.Contains(string(raw), "MLKEM") || strings.Contains(string(raw), "PresharedKey") {
 		t.Fatal("configuration escaped into application view", err)
 	}
 	select {

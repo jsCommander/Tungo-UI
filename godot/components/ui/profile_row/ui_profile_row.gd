@@ -10,6 +10,7 @@ signal delete_requested(profile: ProfileInfo)
 @onready var title_label: Label = %ProfileTitle
 @onready var transport_badge: TextureRect = %Transport
 @onready var endpoint_label: Label = %Endpoint
+@onready var invalid_badge: Label = %Invalid
 @onready var edit_button: Button = %Edit
 @onready var delete_button: Button = %Delete
 
@@ -41,5 +42,6 @@ func configure(profile: ProfileInfo, locked: bool) -> void:
 	transport_badge.visible = transport_badge.texture != null
 	transport_badge.accessibility_name = VpnPresentation.transport_name(profile.transport)
 	endpoint_label.text = profile.endpoint
+	invalid_badge.visible = profile.invalid
 	edit_button.disabled = locked
 	delete_button.disabled = locked

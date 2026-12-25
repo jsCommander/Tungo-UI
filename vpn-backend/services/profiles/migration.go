@@ -37,9 +37,11 @@ func MigrateJSON(db *database.Database) error {
 		ids[source.Info.ID] = true
 		config, err := Decode(source.Config)
 		if err != nil {
-			return models.NewError("storage_corrupt", "invalid legacy profile; original JSON unchanged")
+			// No usable key pair. Keep each entry distinct until it is replaced.
+			items = append(items, models.VPNProfile{Summary: source.Info, Configuration: append([]byte{}, source.Config...), Identity: []byte("invalid:" + source.Info.ID)})
+			continue
 		}
-		items = append(items, models.VPNProfile{Summary: profileInfo(source.Info.ID, source.Info.Name, config), Configuration: config})
+		items = append(items, storedProfile(profileInfo(source.Info.ID, source.Info.Name, config), source.Config, config))
 	}
 	return db.MigrateProfiles(items)
 }

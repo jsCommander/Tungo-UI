@@ -269,7 +269,7 @@ static func download_result(probe: VpnAvailability.Download) -> String:
 static func profile_signature(view: VpnView, selected_id: String) -> String:
 	var fields: PackedStringArray = [selected_id, str(view.snapshot.state), view.snapshot.active_profile_id, str(view.synchronized)]
 	for profile: ProfileInfo in view.profiles:
-		fields.append_array([profile.id, profile.name, profile.endpoint, str(profile.transport)])
+		fields.append_array([profile.id, profile.name, profile.endpoint, str(profile.transport), str(profile.invalid)])
 	return JSON.stringify(fields)
 
 # --- Private ---

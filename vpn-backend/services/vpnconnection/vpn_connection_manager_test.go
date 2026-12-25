@@ -2,13 +2,12 @@ package vpnconnection
 
 import (
 	"context"
-	"crypto/ecdh"
-	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
 
 	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/internal/testprofile"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/profiles"
@@ -18,14 +17,7 @@ import (
 
 func fixtureJSON(t *testing.T) []byte {
 	t.Helper()
-	private := make([]byte, 32)
-	private[0] = 7
-	key, err := ecdh.X25519().NewPrivateKey(private)
-	if err != nil {
-		t.Fatal(err)
-	}
-	public := base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
-	return []byte(`{"ClientID":1,"Protocol":"wss","ClientPrivateKey":"` + base64.StdEncoding.EncodeToString(private) + `","ClientPublicKey":"` + public + `","X25519PublicKey":"` + public + `","WSSettings":{"TunName":"tun0","Server":{"Domain":"example.invalid"},"Port":443,"IPv4Subnet":"10.42.0.0/24","DialTimeout":"5s"}}`)
+	return testprofile.JSON(t)
 }
 
 type sessionFunc func(context.Context, vpn.Configuration, func(models.VPNConnectionSnapshot)) error

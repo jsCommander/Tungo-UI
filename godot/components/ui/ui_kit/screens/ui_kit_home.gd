@@ -119,7 +119,7 @@ func present_profiles(profiles: Array[ProfileInfo], selected: int) -> void:
 		return
 	for index: int in profiles.size():
 		var item: ProfileInfo = profiles[index]
-		profile.add_item(item.name)
+		profile.add_item(tr("Недействителен · %s") % item.name if item.invalid else item.name)
 		profile.set_item_icon(index, VpnPresentation.TRANSPORT_BADGES.get(item.transport))
 		profile.choices.set_item_tooltip(index, VpnPresentation.transport_name(item.transport))
 	profile.select(selected)
@@ -154,7 +154,8 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 	profile.disabled = not has_profiles or disconnect or not view.synchronized
 	add_profile.disabled = not view.synchronized
 	check_connection.disabled = not connected
-	power.disabled = not view.synchronized or stopping
+	var invalid: bool = profile.selected >= 0 and profile.selected < view.profiles.size() and view.profiles[profile.selected].invalid
+	power.disabled = not view.synchronized or stopping or (invalid and not disconnect)
 	power.visible = view.received
 	power_space.visible = not view.received
 	if classic_panel:

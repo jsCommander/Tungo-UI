@@ -15,7 +15,7 @@ require (
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/flynn/noise v1.1.0 // indirect
+	github.com/flynn/noise v1.1.1-0.20261211151756-7d0d7a558d1e // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
@@ -37,4 +37,4 @@ require (
 )
 
 // Use the fork's embedding API until the upstream core provides it.
-replace tungo => github.com/jsCommander/TunGo/src v0.0.0-20261218185202-10a9f341025d
+replace tungo => github.com/jsCommander/TunGo/src v0.0.0-20261225072435-942773ab650d

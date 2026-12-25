@@ -2,8 +2,6 @@ package profiles
 
 import (
 	"bytes"
-	"crypto/ecdh"
-	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,21 +10,13 @@ import (
 	"testing"
 
 	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/internal/testprofile"
 	"tungo-app/vpn-backend/models"
 )
 
 func fixtureJSON(t *testing.T) []byte {
 	t.Helper()
-	private := make([]byte, 32)
-	private[0] = 7
-	key, err := ecdh.X25519().NewPrivateKey(private)
-	if err != nil {
-		t.Fatal(err)
-	}
-	public := base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
-	return []byte(`{"ClientID":1,"Protocol":"wss","ClientPrivateKey":"` +
-		base64.StdEncoding.EncodeToString(private) + `","ClientPublicKey":"` + public +
-		`","X25519PublicKey":"` + public + `","WSSettings":{"TunName":"tun0","Server":{"Domain":"example.invalid"},"Port":443,"IPv4Subnet":"10.42.0.0/24","DialTimeout":"5s"}}`)
+	return testprofile.JSON(t)
 }
 
 func openProfiles(t *testing.T, dir string) *Profiles {
@@ -183,6 +173,75 @@ func TestJSONMigrationPreservesIDsAndOriginalFileAndDoesNotResurrectDeletedProfi
 	}
 }
 
+func TestInvalidProfileIsIsolatedUntilReplaced(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profiles")
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"ClientID":1,"ClientPublicKey":"AA=="}`
+	data := `{"version":1,"profiles":[
+		{"info":{"id":"old","name":"Old"},"configuration":` + old + `},
+		{"info":{"id":"good","name":"Good"},"configuration":` + string(fixtureJSON(t)) + `},
+		{"info":{"id":"broken","name":"Broken"},"configuration":{}}
+	]}`
+	if err := os.WriteFile(filepath.Join(path, "profiles.json"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := openProfiles(t, dir)
+	if _, err := p.Update("old", "Renamed", nil); err != nil {
+		t.Fatal(err)
+	}
+	p = openProfiles(t, dir)
+	list := p.List()
+	if len(list) != 3 || !list[0].Invalid || list[0].Name != "Renamed" || list[1].Invalid || !list[2].Invalid {
+		t.Fatal("mixed profiles not preserved")
+	}
+	rows, err := p.db.Profiles()
+	if err != nil || string(rows[0].Configuration) != old {
+		t.Fatal("rename changed invalid configuration", err)
+	}
+	if _, err := p.Configuration("old"); err == nil || err.(*models.AppError).Code != "invalid_profile" {
+		t.Fatal("invalid connection was not rejected", err)
+	}
+	if _, err := p.Configuration("good"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Update("old", "Wrong", []byte("{}")); err == nil || !p.List()[0].Invalid {
+		t.Fatal("invalid replacement accepted")
+	}
+	if _, err := p.Update("old", "Duplicate", fixtureJSON(t)); err == nil {
+		t.Fatal("duplicate replacement accepted")
+	}
+	for _, id := range []string{"good", "broken"} {
+		if err := p.Delete(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := p.Update("old", "Fixed", fixtureJSON(t)); err != nil {
+		t.Fatal(err)
+	}
+	p = openProfiles(t, dir)
+	if _, err := p.Configuration("old"); err != nil || len(p.List()) != 1 || p.List()[0].Invalid {
+		t.Fatal("replacement did not survive restart", err)
+	}
+}
+
+func TestRejectMismatchedMLKEMKeys(t *testing.T) {
+	var config map[string]any
+	if err := json.Unmarshal(fixtureJSON(t), &config); err != nil {
+		t.Fatal(err)
+	}
+	config["ClientMLKEMPrivateKey"] = bytes.Repeat([]byte{1}, 64)
+	raw, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(raw); err == nil || err.(*models.AppError).Code != "invalid_keys" {
+		t.Fatal("mismatched keys not rejected", err)
+	}
+}
+
 func TestRuntimeProfilesNeverReadJSONStorage(t *testing.T) {
 	dir := t.TempDir()
 	db, err := database.Open(dir)
@@ -221,7 +280,7 @@ func TestFailedJSONMigrationIsAtomicAndCanBeRetried(t *testing.T) {
 	config := json.RawMessage(fixtureJSON(t))
 	source := map[string]any{"version": 1, "profiles": []any{
 		map[string]any{"info": models.VPNProfileSummary{ID: "first", Name: "First"}, "configuration": config},
-		map[string]any{"info": models.VPNProfileSummary{ID: "invalid", Name: "Invalid"}, "configuration": map[string]any{}},
+		map[string]any{"info": models.VPNProfileSummary{ID: "first", Name: "Duplicate ID"}, "configuration": map[string]any{}},
 	}}
 	raw, _ := json.Marshal(source)
 	if err := os.Mkdir(filepath.Join(dir, "profiles"), 0700); err != nil {
