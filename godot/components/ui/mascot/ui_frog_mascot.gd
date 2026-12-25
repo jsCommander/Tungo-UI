@@ -1,5 +1,11 @@
 class_name FrogMascot extends Control
 
+# --- Constants ---
+
+const WORK_REACTIONS: Array[StringName] = [&"sip", &"pill", &"protest"]
+const BOOST_SECONDS: float = 3.0
+const RAIN_SECONDS: float = 4.4
+
 # --- Signals ---
 
 signal petted
@@ -19,13 +25,11 @@ var gaze_target: Vector2 = Vector2.ZERO
 var _loading: bool = false
 var _has_target: bool = false
 var _gaze: Vector2 = Vector2.ZERO
-var _time: float = 0.0
 var _motion_time: float = 0.0
-var _peek_until: float = 0.0
-var _sip_time: float = -1.0
-var _rain_time: float = -1.0
+var _reaction: StringName = &""
+var _reaction_time: float = 0.0
+var _next_reaction: int = 0
 var _work_time: float = 0.0
-var _coffee_next: bool = true
 var _device_time: float = 0.0
 var _pet_pressed: bool = false
 
@@ -53,6 +57,8 @@ func _input(event: InputEvent) -> void:
 		look_at_point((event as InputEventMouseButton).position)
 	elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
 		look_at_point((event as InputEventScreenTouch).position)
+	elif event is InputEventScreenDrag:
+		look_at_point((event as InputEventScreenDrag).position)
 	elif event is InputEventKey and event.is_pressed():
 		var focused: Control = get_viewport().gui_get_focus_owner()
 		if is_instance_valid(focused):
@@ -62,25 +68,25 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	_time += delta
 	_motion_time += delta
 	_device_time += delta
-	if expression == &"happy":
-		if _sip_time >= 0.0:
-			_sip_time += delta
-			if _sip_time >= 5.4:
-				_sip_time = -1.0
-		if _rain_time >= 0.0:
-			_rain_time += delta
-			if _rain_time >= 4.4:
-				_rain_time = -1.0
-		_work_time += delta * (2.0 if _sip_time >= 2.4 else 1.0)
-	if expression == &"peek" and _time >= _peek_until:
-		_apply_expression()
-	var direction: Vector2 = Vector2.ZERO
-	if not _loading and _has_target and tracking_enabled:
-		direction = (gaze_target - get_global_rect().get_center()) / 180.0
-	_gaze = _gaze.lerp(direction.limit_length(1.0), 1.0 - exp(-delta * 12.0))
+	if _reaction != &"":
+		_reaction_time += delta
+		if _reaction_time >= _reaction_duration():
+			_reaction = &""
+			_apply_expression()
+	if _reaction == &"wave" and _reaction_time >= artwork.follow_start:
+		var direction: Vector2 = Vector2.ZERO
+		if _has_target and tracking_enabled:
+			direction = (gaze_target - get_global_rect().get_center()) / 180.0
+		_gaze = _gaze.lerp(direction.limit_length(1.0), 1.0 - exp(-delta * 12.0))
+	elif expression == &"happy":
+		if _reaction == &"sip":
+			_work_time = maxf(0.0, _reaction_time - artwork.sip.length) * 2.0
+		elif _reaction == &"pill":
+			_work_time = maxf(0.0, _reaction_time - artwork.swallow.length)
+		elif _reaction != &"protest":
+			_work_time += delta
 	_pose()
 	mood_effects.animate(_motion_time)
 
@@ -115,9 +121,7 @@ func present(state: Constants.ConnectionState, loading: bool = false) -> void:
 		return
 	connection_state = state
 	_loading = loading
-	_peek_until = 0.0
-	_sip_time = -1.0
-	_rain_time = -1.0
+	_reaction = &""
 	_work_time = 0.0
 	if is_node_ready():
 		_apply_expression()
@@ -129,29 +133,41 @@ func look_at_point(point: Vector2) -> void:
 
 
 func pet() -> void:
-	if _loading or _sip_time >= 0.0 or _rain_time >= 0.0:
+	if _loading or _reaction != &"":
 		return
+	_reaction_time = 0.0
 	if connection_state == Constants.ConnectionState.DISCONNECTED:
-		_peek_until = _time + 1.4
-		_motion_time = 0.0
-	if connection_state == Constants.ConnectionState.CONNECTED:
-		if _coffee_next:
-			_sip_time = 0.0
-			_work_time = 0.0
-		else:
-			_rain_time = 0.0
-		_coffee_next = not _coffee_next
+		_reaction = &"wave"
+		_gaze = Vector2.ZERO
+	elif connection_state == Constants.ConnectionState.CONNECTED:
+		_reaction = WORK_REACTIONS[_next_reaction]
+		_next_reaction = (_next_reaction + 1) % WORK_REACTIONS.size()
+		_work_time = 0.0
 	_apply_expression()
 	petted.emit()
 
 # --- Private ---
+
+func _reaction_duration() -> float:
+	match _reaction:
+		&"wave":
+			return artwork.wave.length
+		&"sip":
+			return artwork.sip.length + BOOST_SECONDS
+		&"protest":
+			return artwork.protest.length
+		&"pill":
+			return artwork.swallow.length + RAIN_SECONDS
+		_:
+			return 0.0
+
 
 func _expression_for_state() -> StringName:
 	if _loading:
 		return &"checking"
 	match connection_state:
 		Constants.ConnectionState.DISCONNECTED:
-			return &"peek" if _time < _peek_until else &"sleep"
+			return &"wave" if _reaction == &"wave" else &"sleep"
 		Constants.ConnectionState.CONNECTED:
 			return &"happy"
 		Constants.ConnectionState.ERROR:
@@ -180,12 +196,15 @@ func _pose() -> void:
 		&"error":
 			artwork.pose(&"smash", FrogAnimation.anger_phase(_motion_time))
 		&"happy":
-			if _sip_time >= 0.0 and _sip_time < 2.4:
-				artwork.pose(&"sip", _sip_time)
+			var sipping: bool = _reaction == &"sip" and _reaction_time < artwork.sip.length
+			var swallowing: bool = _reaction == &"pill" and _reaction_time < artwork.swallow.length
+			if _reaction == &"protest" or sipping or swallowing:
+				artwork.pose(_reaction, _reaction_time)
 			else:
-				artwork.pose(&"typing", fposmod(_work_time, 2.4), Vector2.ZERO, _rain_time)
-		&"peek":
-			artwork.pose(&"peek", _motion_time, _gaze)
+				var rain_time: float = _work_time if _reaction == &"pill" else -1.0
+				artwork.pose(&"typing", fposmod(_work_time, 2.4), Vector2.ZERO, rain_time)
+		&"wave":
+			artwork.pose(&"wave", _reaction_time, _gaze)
 		_:
 			artwork.pose(&"think", fposmod(_motion_time, 2.4))
 	if artwork.monitor.visible:

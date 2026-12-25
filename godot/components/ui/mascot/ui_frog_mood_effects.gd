@@ -2,7 +2,7 @@ class_name FrogMoodEffects extends Node2D
 
 # --- Constants ---
 
-const SHOUTS: Array[String] = ["БЛ***!", "Ё***Й!", "П***ЕЦ!", "Х**НЯ!"]
+const SHOUTS: Array[String] = ["БЛ***!", "ЁБ**Ь!", "П***ЕЦ!", "Х**НЯ!"]
 
 # --- @onready ---
 

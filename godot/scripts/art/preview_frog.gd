@@ -4,7 +4,7 @@ extends SceneTree
 # --- Constants ---
 
 const RIG: PackedScene = preload("res://components/ui/mascot/ui_frog_rig.tscn")
-const CLIPS: Array[StringName] = [&"sleep_peek", &"peek", &"think", &"typing", &"sip", &"smash", &"chill", &"wave", &"grumble", &"jump"]
+const CLIPS: Array[StringName] = [&"sleep_peek", &"wave", &"peek", &"think", &"typing", &"sip", &"pill", &"protest", &"smash", &"chill", &"grumble", &"jump"]
 
 # --- Lifecycle ---
 
