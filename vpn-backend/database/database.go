@@ -59,6 +59,10 @@ func Open(directory string) (*Database, error) {
 		return nil, storageError()
 	}
 	location := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+	// Keep the Windows drive letter in the URI path, not the host.
+	if location.Path[0] != '/' {
+		location.Path = "/" + location.Path
+	}
 	handle, err := sql.Open("sqlite", location.String()+"?_pragma=busy_timeout(1500)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, storageError()
