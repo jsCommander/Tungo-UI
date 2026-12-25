@@ -163,8 +163,14 @@ func runTunnelClient(ctx context.Context, conn net.Conn, config vpn.Configuratio
 		scanner.Buffer(make([]byte, 4096), 65536)
 		for {
 			var event vpnconnection.TunnelEvent
-			if !scanner.Scan() || json.Unmarshal(scanner.Bytes(), &event) != nil {
-				event = vpnconnection.TunnelEvent{Done: true, Error: models.NewError("helper_lost", "lost contact with the tunnel helper")}
+			var readErr error
+			if scanner.Scan() {
+				readErr = json.Unmarshal(scanner.Bytes(), &event)
+			} else if readErr = scanner.Err(); readErr == nil {
+				readErr = io.EOF
+			}
+			if readErr != nil {
+				event = vpnconnection.TunnelEvent{Done: true, Error: vpnconnection.LostHelper(readErr)}
 			}
 			select {
 			case events <- event:

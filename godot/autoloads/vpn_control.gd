@@ -75,6 +75,7 @@ func _ready() -> void:
 	SB.journal_requested.connect(_on_journal_requested)
 	SB.journal_export_requested.connect(_on_journal_export_requested)
 	SB.vpn_shutdown_requested.connect(_on_shutdown_requested)
+	SB.vpn_exit_requested.connect(_on_shutdown_requested.bind(true))
 	SB.vpn_detach_requested.connect(_on_detach_requested)
 	SD.settings_changed.connect(_on_preferences_changed)
 	if OS.get_cmdline_user_args().has("--test-profile"):
@@ -232,7 +233,7 @@ func _on_preferences_changed() -> void:
 	_flush_preferences()
 
 
-func _on_shutdown_requested() -> void:
+func _on_shutdown_requested(explicit_exit: bool = false) -> void:
 	if _stopping:
 		return
 	if _api == null:
@@ -244,7 +245,7 @@ func _on_shutdown_requested() -> void:
 		SB.vpn_shutdown_failed.emit()
 		return
 	_stopping = true
-	var response: VpnApiClient.Response = await _api.shutdown()
+	var response: VpnApiClient.Response = await _api.shutdown(explicit_exit)
 	_stopping = false
 	if response.outcome == VpnApiClient.Outcome.CANCELLED:
 		return
@@ -253,7 +254,8 @@ func _on_shutdown_requested() -> void:
 		SB.vpn_stopped.emit()
 	else:
 		_complete_operation(response)
-		_close_transport()
+		if explicit_exit:
+			_close_transport()
 		SB.vpn_shutdown_failed.emit()
 
 

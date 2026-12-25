@@ -6,6 +6,7 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"io"
 	"os"
 
@@ -25,7 +26,11 @@ func main() {
 	flags.SetOutput(io.Discard)
 	uid := flags.Int("uid", 0, "")
 	activated := flags.Bool("systemd-socket", false, "")
-	if flags.Parse(os.Args[1:]) != nil || flags.NArg() != 0 || !*activated || linux.RunActivatedTunnel(*uid) != nil {
+	if flags.Parse(os.Args[1:]) != nil || flags.NArg() != 0 || !*activated {
+		os.Exit(1)
+	}
+	if err := linux.RunActivatedTunnel(*uid); err != nil {
+		fmt.Fprintf(os.Stderr, "Tunnel service exited with an error: %s\n", journal.ErrorKind(err))
 		os.Exit(1)
 	}
 }

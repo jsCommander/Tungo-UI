@@ -79,8 +79,8 @@ func runConnection(ctx context.Context, c net.Conn, config clientconfig.Configur
 	decoder := json.NewDecoder(c)
 	for {
 		var e vpnconnection.TunnelEvent
-		if decoder.Decode(&e) != nil {
-			return models.NewError("helper_lost", "lost contact with the tunnel helper")
+		if err := decoder.Decode(&e); err != nil {
+			return vpnconnection.LostHelper(err)
 		}
 		if e.Snapshot != nil {
 			update(*e.Snapshot)

@@ -148,8 +148,8 @@ func record_events(events: Array[Dictionary]) -> Response:
 	return await _request(HTTPClient.METHOD_POST, "/journal/events", {"events": events})
 
 
-func shutdown() -> Response:
-	return await _request(HTTPClient.METHOD_POST, "/shutdown", {}, 45.0)
+func shutdown(explicit_exit: bool = false) -> Response:
+	return await _request(HTTPClient.METHOD_POST, "/shutdown?exit=true" if explicit_exit else "/shutdown", {}, 45.0)
 
 
 func update_status() -> Response:

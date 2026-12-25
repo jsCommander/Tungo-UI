@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -98,8 +99,8 @@ func runConnection(ctx context.Context, c *net.UnixConn, config clientconfig.Con
 	dec := json.NewDecoder(c)
 	for {
 		var e vpnconnection.TunnelEvent
-		if dec.Decode(&e) != nil {
-			return models.NewError("helper_lost", "lost contact with the tunnel helper")
+		if err := dec.Decode(&e); err != nil {
+			return vpnconnection.LostHelper(err)
 		}
 		if e.Snapshot != nil {
 			update(*e.Snapshot)
@@ -168,17 +169,24 @@ func serveConnection(c *net.UnixConn, uid uint32) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	defer cancel()
-	go func() { var stop string; _ = dec.Decode(&stop); cancel() }()
-	ctx = journal.WithSessionLogs(ctx, func(entry models.JournalEntry) {
+	go func() {
+		var stop string
+		if err := dec.Decode(&stop); err != nil && ctx.Err() == nil {
+			fmt.Fprintf(os.Stderr, "Tunnel control read failed: reason=%s\n", journal.ErrorKind(err))
+		}
+		cancel()
+	}()
+	sessionCtx := journal.WithSessionLogs(ctx, func(entry models.JournalEntry) {
 		if send(vpnconnection.TunnelEvent{Log: &entry}) != nil {
 			cancel()
 		}
 	})
-	err = vpnconnection.RunTunnel(ctx, config, func(s models.VPNConnectionSnapshot) {
+	err = vpnconnection.RunTunnel(sessionCtx, config, func(s models.VPNConnectionSnapshot) {
 		if send(vpnconnection.TunnelEvent{Snapshot: &s}) != nil {
 			cancel()
 		}
 	}, clientconfig.Options{})
+	cancel()
 	var safe *models.AppError
 	if err != nil && !errors.As(err, &safe) {
 		safe = models.NewError("helper_failure", "VPN tunnel helper failed")

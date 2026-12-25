@@ -126,7 +126,7 @@ func (h *coreLogHandler) Handle(_ context.Context, record slog.Record) error {
 		}
 		if attr.Key == "err" && attr.Value.Kind() == slog.KindAny {
 			if err, ok := attr.Value.Any().(error); ok && err != nil {
-				entry.Message += " · error=" + coreErrorKind(err)
+				entry.Message += " · error=" + ErrorKind(err)
 			}
 		}
 	}
@@ -150,10 +150,11 @@ func (h *coreLogHandler) WithGroup(name string) slog.Handler {
 	return &copy
 }
 
-func coreErrorKind(err error) string {
+// ErrorKind describes a failure without including arbitrary error text.
+func ErrorKind(err error) string {
 	var connection *client.ConnectionError
 	if errors.As(err, &connection) {
-		return connection.Stage.String() + ": " + coreErrorKind(connection.Err)
+		return connection.Stage.String() + ": " + ErrorKind(connection.Err)
 	}
 	var resume *client.ResumeDetectedError
 	if errors.As(err, &resume) {
@@ -182,6 +183,7 @@ func coreErrorKind(err error) string {
 	}{
 		{context.Canceled, "cancelled"}, {context.DeadlineExceeded, "timeout"},
 		{syscall.ECONNREFUSED, "connection refused"}, {syscall.ECONNRESET, "connection reset"},
+		{syscall.EPIPE, "broken pipe"},
 		{syscall.ENETUNREACH, "network unreachable"}, {syscall.EHOSTUNREACH, "host unreachable"},
 		{syscall.EACCES, "permission denied"}, {syscall.EPERM, "operation not permitted"},
 		{io.EOF, "EOF"}, {io.ErrUnexpectedEOF, "unexpected EOF"}, {net.ErrClosed, "connection closed"},

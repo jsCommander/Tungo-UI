@@ -188,6 +188,48 @@ func TestAPIShutdownDeliversAcknowledgementBeforeClosingTransport(t *testing.T) 
 	client.stop()
 }
 
+func TestExplicitExitAfterHelperLoss(t *testing.T) {
+	runner := fakeRunner{started: make(chan struct{}), err: models.NewError("helper_lost", "Tunnel event read failed: EOF")}
+	app := newApplication(t, runner, false)
+	if app.Execute("import_profile", httpapi.Arguments{Name: "Fixture", Content: fixture(t)}).Status != "ok" {
+		t.Fatal("import failed")
+	}
+	client := serveAPI(t, app)
+	id := app.View().Profiles[0].ID
+	if app.Execute("connect", httpapi.Arguments{ProfileID: id}).Status != "accepted" {
+		t.Fatal("connect failed")
+	}
+	select {
+	case <-runner.started:
+	case <-client.ctx.Done():
+		t.Fatal("runner did not start")
+	}
+	// A strict shutdown waits for the runner but must not authorize an update.
+	checkLoss := func(path string) {
+		t.Helper()
+		reply := client.request(t, "POST", path, nil)
+		if reply.Status != 500 || strings.TrimSpace(string(reply.Body)) != `{"code":409}` {
+			t.Fatalf("expected numeric helper loss for %s: %d %s", path, reply.Status, reply.Body)
+		}
+	}
+	checkLoss("/shutdown")
+	conn := client.subscribe(t)
+	reply := client.request(t, "POST", "/connect", map[string]string{"profile_id": id})
+	if reply.Status != 400 || strings.TrimSpace(string(reply.Body)) != `{"code":251}` {
+		t.Fatal("reconnect must remain blocked until exit")
+	}
+	checkLoss("/shutdown?exit=true")
+	for {
+		if _, _, err := conn.Read(client.ctx); err != nil {
+			if client.ctx.Err() != nil {
+				t.Fatal("exit left the backend running")
+			}
+			break
+		}
+	}
+	requireFailure(t, app.Execute("connect", httpapi.Arguments{ProfileID: id}), "closing")
+}
+
 func TestJournalDiagnosticsAreFilteredPagedAndExportedAcrossBackendRuns(t *testing.T) {
 	dir := t.TempDir()
 	first := startAPI(t, dir)

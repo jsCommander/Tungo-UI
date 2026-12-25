@@ -47,7 +47,9 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("PUT /settings", s.command("set_settings", true))
 	mux.HandleFunc("PUT /routing", s.command("set_routing", true))
 	mux.HandleFunc("POST /routing/apply", s.command("apply_routing", false))
-	mux.HandleFunc("POST /shutdown", s.command("shutdown", false))
+	mux.HandleFunc("POST /shutdown", func(w http.ResponseWriter, r *http.Request) {
+		s.execute(w, "shutdown", Arguments{ExplicitExit: r.URL.Query().Get("exit") == "true"})
+	})
 	if s.updates != nil {
 		mux.HandleFunc("GET /updates", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, s.updates.State())
@@ -202,10 +204,10 @@ func (s *Server) execute(w http.ResponseWriter, command string, args Arguments) 
 		writeJSON(w, http.StatusAccepted, result.Value)
 	default:
 		writeJSON(w, http.StatusOK, result.Value)
-		if result.Shutdown {
-			// Graceful HTTP shutdown waits for this handler to send the response.
-			go s.Close()
-		}
+	}
+	if result.Shutdown {
+		// Graceful HTTP shutdown waits for this handler to send the response.
+		go s.Close()
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 
 // Arguments describes application commands, independently of their transport.
 type Arguments struct {
+	ExplicitExit bool                       `json:"-"`
 	ProfileID    string                     `json:"profile_id"`
 	Name         string                     `json:"name"`
 	Content      string                     `json:"content"`
@@ -156,6 +157,10 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		c.connection.Close()
 		if stopped := c.connection.Snapshot().Error; stopped != nil &&
 			(stopped.Code == "cleanup" || stopped.Code == "cleanup_timeout" || stopped.Code == "helper_lost") {
+			// The runner has returned. Exiting cannot confirm network cleanup.
+			if args.ExplicitExit && stopped.Code == "helper_lost" {
+				return Result{Status: "failed", Value: stopped, Shutdown: true}
+			}
 			err = stopped
 			c.closing = false
 		}

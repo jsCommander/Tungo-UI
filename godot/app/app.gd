@@ -180,7 +180,7 @@ func quit_application() -> void:
 	_quitting = true
 	SB.app_notice_requested.emit("Отключаем VPN…", Constants.AlertKind.INFO)
 	get_tree().create_timer(QUIT_GRACE_SECONDS).timeout.connect(_on_stopped)
-	SB.vpn_shutdown_requested.emit()
+	SB.vpn_exit_requested.emit()
 
 # --- Private ---
 

@@ -17,6 +17,7 @@ signal vpn_power_intent_changed
 # Жизненный цикл службы и интерфейса.
 ## Завершить службу и сетевой сеанс.
 signal vpn_shutdown_requested
+signal vpn_exit_requested
 ## Отсоединить интерфейс от службы без остановки VPN.
 signal vpn_detach_requested
 ## Служба завершилась или уже недоступна при завершении.
