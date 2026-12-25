@@ -1,11 +1,11 @@
 extends SceneTree
-## Render the approved mascot with its real pupil shaders, without animation.
+## Sample static poses directly from the mascot skeleton without floating text.
 ## Run graphically with --path . --script scripts/art/export_frog_icons.gd -- --test-profile.
 ## Add --tray-icons to regenerate the checked-in status indicator textures.
 
 # --- Constants ---
 
-const MASCOT: PackedScene = preload("res://components/ui/mascot/ui_frog_mascot.tscn")
+const MASCOT: PackedScene = preload("res://components/ui/mascot/ui_frog_715.tscn")
 const OUTPUT: String = "res://temp/ui-review/frog-icons"
 const TRAY_OUTPUT: String = "res://assets/ui/tray"
 const TRAY_SIZE: int = 22
@@ -29,32 +29,22 @@ func _export() -> void:
 		quit(1)
 		return
 	var viewport: SubViewport = SubViewport.new()
-	viewport.size = Vector2i(512, 416)
+	viewport.size = Vector2i(1024, 1024)
 	viewport.transparent_bg = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
-	var mascot: FrogMascot = MASCOT.instantiate() as FrogMascot
+	var mascot: Frog715 = MASCOT.instantiate() as Frog715
 	viewport.add_child(mascot)
-	mascot.size = Vector2(512, 416)
-	mascot.tracking_enabled = false
-	mascot.set_process(false)
-	mascot.mood_effects.hide()
-	var states: Array[Constants.ConnectionState] = [
-		Constants.ConnectionState.DISCONNECTED,
-		Constants.ConnectionState.CONNECTED,
-		Constants.ConnectionState.ERROR,
-	]
+	var clips: Array[StringName] = [&"sleep_peek", &"chill", &"grumble"]
+	var frames: Array[int] = [16, 0, 7]
 	var names: Array[String] = ["sleep", "chill", "grumpy"]
-	for index: int in states.size():
-		mascot.present(states[index])
-		if tray_icons:
-			var palette: ShaderMaterial = mascot.body.material as ShaderMaterial
-			palette.set_shader_parameter("error_amount", 1.0 if states[index] == Constants.ConnectionState.ERROR else 0.0)
+	for index: int in clips.size():
+		mascot.pose(clips[index], frames[index] / 18.0)
 		await process_frame
 		await RenderingServer.frame_post_draw
 		var image: Image = viewport.get_texture().get_image()
 		if tray_icons:
-			image = _tray_icon(image)
+			image = _tray_icon(image, clips[index] == &"grumble")
 		if image.save_png(folder.path_join(names[index] + ".png")) != OK:
 			push_error("Cannot save mascot icon: " + names[index])
 			quit(1)
@@ -64,8 +54,15 @@ func _export() -> void:
 	quit()
 
 
-func _tray_icon(rendered: Image) -> Image:
+func _tray_icon(rendered: Image, error: bool) -> Image:
 	var frog: Image = rendered.get_region(rendered.get_used_rect())
+	# At tray size the red vessels alone are too small to distinguish failure.
+	if error:
+		for y: int in frog.get_height():
+			for x: int in frog.get_width():
+				var color: Color = frog.get_pixel(x, y)
+				if color.g > maxf(color.r, color.b) * 1.35:
+					frog.set_pixel(x, y, Color(color.g * 0.95, color.g * 0.22, color.g * 0.18, color.a))
 	var factor: float = float(TRAY_SIZE - 4) / maxf(frog.get_width(), frog.get_height())
 	frog.resize(roundi(frog.get_width() * factor), roundi(frog.get_height() * factor), Image.INTERPOLATE_LANCZOS)
 	var icon: Image = Image.create(TRAY_SIZE, TRAY_SIZE, false, Image.FORMAT_RGBA8)

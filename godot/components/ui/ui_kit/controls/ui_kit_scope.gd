@@ -76,7 +76,7 @@ func _draw() -> void:
 func _on_resized() -> void:
 	var height: float = size.y * _frog_fill
 	if not glass_display:
-		height = minf(height, minf(300.0, size.x * 416.0 / 512.0))
+		height = minf(height, minf(Constants.MASCOT_MAX_HEIGHT, size.x * 416.0 / 512.0))
 	mascot.size = Vector2(height * 512.0 / 416.0, height)
 	mascot.position = Vector2((size.x - mascot.size.x) / 2.0, (size.y - height) * (0.60 if glass_display else 0.5))
 	queue_redraw()

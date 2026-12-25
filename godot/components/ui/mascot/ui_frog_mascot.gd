@@ -1,26 +1,17 @@
 class_name FrogMascot extends Control
 
-# --- Constants ---
-
-const HAPPY: Texture2D = preload("res://assets/ui/mascot/rough/chill.png")
-const SLEEP: Texture2D = preload("res://assets/ui/mascot/rough/sleep.png")
-const GRUMPY: Texture2D = preload("res://assets/ui/mascot/rough/grumpy.png")
-const HAPPY_LEFT_MASK: Texture2D = preload("res://assets/ui/mascot/rough/chill_left_mask.png")
-const HAPPY_RIGHT_MASK: Texture2D = preload("res://assets/ui/mascot/rough/chill_right_mask.png")
-const GRUMPY_LEFT_MASK: Texture2D = preload("res://assets/ui/mascot/rough/grumpy_left_mask.png")
-const GRUMPY_RIGHT_MASK: Texture2D = preload("res://assets/ui/mascot/rough/grumpy_right_mask.png")
-
 # --- Signals ---
 
 signal petted
 
+# --- Exports ---
+
+@export var use_phone: bool = OS.has_feature("android")
+
 # --- @onready ---
 
 @onready var rig: Node2D = %Rig
-@onready var body: Sprite2D = %Body
-@onready var _body_palette: ShaderMaterial = body.material as ShaderMaterial
-@onready var left_eye: FrogEye = %LeftEye
-@onready var right_eye: FrogEye = %RightEye
+@onready var artwork: Frog715 = %Artwork
 @onready var mood_effects: FrogMoodEffects = %MoodEffects
 
 # --- State ---
@@ -35,6 +26,11 @@ var _gaze: Vector2 = Vector2.ZERO
 var _time: float = 0.0
 var _motion_time: float = 0.0
 var _peek_until: float = 0.0
+var _sip_time: float = -1.0
+var _rain_time: float = -1.0
+var _work_time: float = 0.0
+var _coffee_next: bool = true
+var _device_time: float = 0.0
 var _squash: float = 0.0
 var _pet_tween: Tween
 var _pet_pressed: bool = false
@@ -74,15 +70,24 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_motion_time += delta
-	var sleeping: bool = _is_sleeping()
-	if sleeping != (expression == &"sleep"):
+	_device_time += delta
+	if expression == &"happy":
+		if _sip_time >= 0.0:
+			_sip_time += delta
+			if _sip_time >= 5.4:
+				_sip_time = -1.0
+		if _rain_time >= 0.0:
+			_rain_time += delta
+			if _rain_time >= 4.4:
+				_rain_time = -1.0
+		_work_time += delta * (2.0 if _sip_time >= 2.4 else 1.0)
+	if expression == &"peek" and _time >= _peek_until:
 		_apply_expression()
 	var direction: Vector2 = Vector2.ZERO
 	if not _loading and _has_target and tracking_enabled:
 		direction = (gaze_target - get_global_rect().get_center()) / 180.0
 	_gaze = _gaze.lerp(direction.limit_length(1.0), 1.0 - exp(-delta * 12.0))
-	left_eye.set_gaze(_gaze)
-	right_eye.set_gaze(_gaze)
+	_pose()
 	_layout_rig()
 	mood_effects.animate(_motion_time)
 
@@ -117,6 +122,10 @@ func present(state: Constants.ConnectionState, loading: bool = false) -> void:
 		return
 	connection_state = state
 	_loading = loading
+	_peek_until = 0.0
+	_sip_time = -1.0
+	_rain_time = -1.0
+	_work_time = 0.0
 	if is_node_ready():
 		_apply_expression()
 		_layout_rig()
@@ -130,7 +139,13 @@ func look_at_point(point: Vector2) -> void:
 func pet() -> void:
 	if _loading:
 		return
-	_peek_until = _time + 1.4
+	if connection_state == Constants.ConnectionState.DISCONNECTED:
+		_peek_until = _time + 1.4
+		_motion_time = 0.0
+	if connection_state == Constants.ConnectionState.CONNECTED:
+		_sip_time = 0.0 if _coffee_next else -1.0
+		_rain_time = -1.0 if _coffee_next else 0.0
+		_coffee_next = not _coffee_next
 	_apply_expression()
 	if is_instance_valid(_pet_tween):
 		_pet_tween.kill()
@@ -142,28 +157,50 @@ func pet() -> void:
 
 # --- Private ---
 
-func _is_sleeping() -> bool:
-	return _loading or (connection_state == Constants.ConnectionState.DISCONNECTED and _time >= _peek_until)
+func _expression_for_state() -> StringName:
+	if _loading:
+		return &"checking"
+	match connection_state:
+		Constants.ConnectionState.DISCONNECTED:
+			return &"peek" if _time < _peek_until else &"sleep"
+		Constants.ConnectionState.CONNECTED:
+			return &"happy"
+		Constants.ConnectionState.ERROR:
+			return &"error"
+		_:
+			return &"checking"
 
 
 func _apply_expression() -> void:
-	var sleeping: bool = _is_sleeping()
-	var happy: bool = connection_state == Constants.ConnectionState.CONNECTED
-	var error: bool = connection_state == Constants.ConnectionState.ERROR
-	var next: StringName = &"sleep" if sleeping else (&"happy" if happy else (&"error" if error else &"checking"))
+	var next: StringName = _expression_for_state()
 	if expression != next:
 		_motion_time = 0.0
+		if expression != &"happy" and expression != &"error":
+			_device_time = 0.0
 	expression = next
-	body.texture = SLEEP if sleeping else (GRUMPY if error else HAPPY)
-	left_eye.visible = not sleeping
-	right_eye.visible = not sleeping
-	if error:
-		left_eye.configure(GRUMPY_LEFT_MASK, Rect2(128, 156, 124, 54), Vector2(36, 48), Vector2(0.55, 0.38))
-		right_eye.configure(GRUMPY_RIGHT_MASK, Rect2(294, 140, 116, 62), Vector2(36, 48), Vector2(0.55, 0.40))
-	else:
-		left_eye.configure(HAPPY_LEFT_MASK, Rect2(135, 155, 123, 55))
-		right_eye.configure(HAPPY_RIGHT_MASK, Rect2(280, 144, 128, 56))
+	_pose()
 	mood_effects.present(expression)
+	mood_effects.animate(_motion_time)
+
+
+func _pose() -> void:
+	match expression:
+		&"sleep":
+			var breath: float = 0.5 - 0.5 * cos(_motion_time * TAU / 3.6)
+			artwork.pose(&"sleep_peek", lerpf(6.0, 16.0, breath) / 18.0)
+		&"error":
+			artwork.pose(&"shake" if use_phone else &"smash", FrogAnimation.anger_phase(_motion_time))
+		&"happy":
+			if _sip_time >= 0.0 and _sip_time < 2.4:
+				artwork.pose(&"sip_phone" if use_phone else &"sip", _sip_time)
+			else:
+				artwork.pose(&"texting" if use_phone else &"typing", fposmod(_work_time, 2.4), Vector2.ZERO, _rain_time)
+		&"peek":
+			artwork.pose(&"peek", _motion_time, _gaze)
+		_:
+			artwork.pose(&"think", fposmod(_motion_time, 2.4))
+	if artwork.monitor.visible or artwork.phone.visible:
+		artwork.reveal_device(smoothstep(0.0, 0.32, _device_time))
 
 
 func _layout_rig() -> void:
@@ -171,7 +208,9 @@ func _layout_rig() -> void:
 	var stretch: Vector2 = Vector2.ONE
 	var tilt: float = 0.0
 	var offset: float = 0.0
-	var blush: float = 0.0
+	var desk: bool = artwork.monitor.visible
+	artwork.scale = Vector2.ONE * (0.48 if desk else 0.56)
+	artwork.position = Vector2(-276, -400.8) if desk else Vector2(-285.6, -456)
 	if expression == &"sleep":
 		var breath: float = sin(_motion_time * TAU / 3.6)
 		stretch = Vector2(1.0 - breath * 0.012, 1.0 + breath * 0.025)
@@ -180,12 +219,10 @@ func _layout_rig() -> void:
 		tilt = sway * 0.038
 		offset = sway * 3.0
 	elif expression == &"error":
-		blush = FrogAnimation.anger_amount(_motion_time)
-		stretch = Vector2(1.0 + blush * 0.08, 1.0 + blush * 0.09)
-		var mutter: float = sin(_motion_time * 22.0) * sin(_motion_time * 7.0) * blush
+		stretch = Vector2(1.08, 1.09)
+		var mutter: float = sin(_motion_time * 22.0) * sin(_motion_time * 7.0)
 		tilt = mutter * 0.012
 		offset = mutter * 2.5
-	_body_palette.set_shader_parameter("error_amount", blush)
 	rig.scale = factor * stretch * Vector2(1.0 + _squash * 0.12, 1.0 - _squash * 0.10)
 	rig.rotation = tilt
 	rig.position = Vector2(size.x / 2.0 + offset * factor, size.y)

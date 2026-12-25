@@ -104,7 +104,9 @@ func apply_density(density: Constants.UiDensity) -> void:
 	KitControlSize.present_icon_action(add_profile, compact)
 	display.add_theme_constant_override("separation", 3 if compact else 6)
 	actions.add_theme_constant_override("separation", 9 if compact else 12)
-	scope.custom_minimum_size = Vector2(0.0, 92.0 if compact else 108.0)
+	var height: float = 92.0 if compact else 108.0
+	var extra_space: float = maxf(0.0, get_viewport_rect().size.y - 700.0)
+	scope.custom_minimum_size = Vector2(0.0, minf(height + extra_space * 0.35, Constants.MASCOT_MAX_HEIGHT))
 
 
 func statistics_bounds() -> Rect2:
