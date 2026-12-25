@@ -4,10 +4,6 @@ class_name FrogMascot extends Control
 
 signal petted
 
-# --- Exports ---
-
-@export var use_phone: bool = OS.has_feature("android")
-
 # --- @onready ---
 
 @onready var rig: Node2D = %Rig
@@ -86,7 +82,6 @@ func _process(delta: float) -> void:
 		direction = (gaze_target - get_global_rect().get_center()) / 180.0
 	_gaze = _gaze.lerp(direction.limit_length(1.0), 1.0 - exp(-delta * 12.0))
 	_pose()
-	_layout_rig()
 	mood_effects.animate(_motion_time)
 
 # --- Handlers ---
@@ -126,7 +121,6 @@ func present(state: Constants.ConnectionState, loading: bool = false) -> void:
 	_work_time = 0.0
 	if is_node_ready():
 		_apply_expression()
-		_layout_rig()
 
 
 func look_at_point(point: Vector2) -> void:
@@ -143,6 +137,7 @@ func pet() -> void:
 	if connection_state == Constants.ConnectionState.CONNECTED:
 		if _coffee_next:
 			_sip_time = 0.0
+			_work_time = 0.0
 		else:
 			_rain_time = 0.0
 		_coffee_next = not _coffee_next
@@ -183,36 +178,23 @@ func _pose() -> void:
 			var breath: float = 0.5 - 0.5 * cos(_motion_time * TAU / 3.6)
 			artwork.pose(&"sleep_peek", lerpf(6.0, 16.0, breath) / 18.0)
 		&"error":
-			artwork.pose(&"shake" if use_phone else &"smash", FrogAnimation.anger_phase(_motion_time))
+			artwork.pose(&"smash", FrogAnimation.anger_phase(_motion_time))
 		&"happy":
 			if _sip_time >= 0.0 and _sip_time < 2.4:
-				artwork.pose(&"sip_phone" if use_phone else &"sip", _sip_time)
+				artwork.pose(&"sip", _sip_time)
 			else:
-				artwork.pose(&"texting" if use_phone else &"typing", fposmod(_work_time, 2.4), Vector2.ZERO, _rain_time)
+				artwork.pose(&"typing", fposmod(_work_time, 2.4), Vector2.ZERO, _rain_time)
 		&"peek":
 			artwork.pose(&"peek", _motion_time, _gaze)
 		_:
 			artwork.pose(&"think", fposmod(_motion_time, 2.4))
-	if artwork.monitor.visible or artwork.phone.visible:
-		artwork.reveal_device(smoothstep(0.0, 0.32, _device_time))
+	if artwork.monitor.visible:
+		artwork.reveal_desk(smoothstep(0.0, 0.32, _device_time))
 
 
 func _layout_rig() -> void:
 	var factor: float = minf(size.x / 512.0, size.y / 416.0)
-	var tilt: float = 0.0
-	var offset: float = 0.0
-	if expression == &"sleep":
-		tilt = sin(_motion_time * TAU / 3.6) * 0.009
-	elif expression == &"happy":
-		var sway: float = sin(_motion_time * TAU / 4.8)
-		tilt = sway * 0.038
-		offset = sway * 3.0
-	elif expression == &"error":
-		var mutter: float = sin(_motion_time * 22.0) * sin(_motion_time * 7.0)
-		tilt = mutter * 0.012
-		offset = mutter * 2.5
 	rig.scale = Vector2.ONE * factor
-	rig.rotation = tilt
-	rig.position = Vector2(size.x / 2.0 + offset * factor, size.y)
+	rig.position = Vector2(size.x / 2.0, size.y)
 	mood_effects.scale = Vector2.ONE * factor
 	mood_effects.position = Vector2((size.x - 512.0 * factor) / 2.0, size.y - 416.0 * factor)

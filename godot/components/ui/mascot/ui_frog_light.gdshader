@@ -2,7 +2,7 @@ shader_type canvas_item;
 
 uniform float anger : hint_range(0.0, 1.0) = 0.0;
 uniform float brightness : hint_range(0.0, 1.0) = 0.0;
-uniform vec2 source = vec2(0.9, 0.57);
+uniform vec2 source = vec2(0.91, 0.57);
 uniform bool alarm = false;
 
 void fragment() {

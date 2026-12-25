@@ -30,7 +30,6 @@
 
 [ext_resource type="Texture2D" path="res://assets/ui/mascot/parts/monitor.png" id="monitor"]
 [ext_resource type="Texture2D" path="res://assets/ui/mascot/parts/keyboard.png" id="keyboard"]
-[ext_resource type="Texture2D" path="res://assets/ui/mascot/parts/phone.png" id="phone"]
 [ext_resource type="Texture2D" path="res://assets/ui/mascot/parts/coffee.png" id="coffee"]
 [ext_resource type="Texture2D" path="res://assets/ui/mascot/parts/glasses.png" id="glasses"]
 [ext_resource type="Texture2D" path="res://assets/ui/mascot/parts/thought.png" id="thought"]
@@ -125,6 +124,7 @@ length = 95
 bone_angle = 90
 
 [node name="LidL" type="Bone2D" parent="Skeleton2D/Root/Chest"]
+unique_name_in_owner = true
 position = Vector2(-140, -392)
 rest = Transform2D(1, 0, 0, 1, -140, -392)
 auto_calculate_length_and_angle = false
@@ -191,6 +191,7 @@ length = 88
 bone_angle = 90
 
 [node name="LidR" type="Bone2D" parent="Skeleton2D/Root/Chest"]
+unique_name_in_owner = true
 position = Vector2(120, -392)
 rest = Transform2D(1, 0, 0, 1, 120, -392)
 auto_calculate_length_and_angle = false
@@ -456,13 +457,6 @@ visible = false
 position = Vector2(493, 792)
 z_index = 5
 texture = ExtResource("keyboard")
-
-[node name="Phone" type="Sprite2D" parent="."]
-unique_name_in_owner = true
-visible = false
-position = Vector2(508, 739)
-z_index = 5
-texture = ExtResource("phone")
 
 [node name="Glasses" type="Sprite2D" parent="Skeleton2D/Root/Chest"]
 unique_name_in_owner = true

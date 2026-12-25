@@ -1165,10 +1165,10 @@ tracks/3/type = "value"
 tracks/3/path = NodePath("Skeleton2D/Root/Chest:rotation")
 tracks/3/interp = 1
 tracks/3/keys = {
-"times": PackedFloat32Array(0.0, 0.277778, 0.666667, 1.111111, 1.388889, 1.888889, 2.333333),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"times": PackedFloat32Array(0.0),
+"transitions": PackedFloat32Array(1),
 "update": 0,
-"values": [0.0, 0.034907, -0.069813, -0.034907, -0.069813, -0.034907, 0.0]
+"values": [0.0]
 }
 tracks/4/type = "value"
 tracks/4/path = NodePath("Skeleton2D/Root/Chest:scale:x")
@@ -1183,10 +1183,10 @@ tracks/5/type = "value"
 tracks/5/path = NodePath("Skeleton2D/Root/Chest:scale:y")
 tracks/5/interp = 1
 tracks/5/keys = {
-"times": PackedFloat32Array(0.0, 0.277778, 0.666667, 1.888889, 2.111111, 2.333333),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"times": PackedFloat32Array(0.0),
+"transitions": PackedFloat32Array(1),
 "update": 0,
-"values": [1.0, 0.96, 1.04, 1.0, 0.96, 1.0]
+"values": [1.0]
 }
 tracks/6/type = "value"
 tracks/6/path = NodePath("Skeleton2D/Root/Chest:position:x")
@@ -1746,19 +1746,19 @@ tracks/5/type = "value"
 tracks/5/path = NodePath("Skeleton2D/Root/Chest:scale:y")
 tracks/5/interp = 1
 tracks/5/keys = {
-"times": PackedFloat32Array(0.0, 0.277778, 0.444444, 0.888889, 1.111111, 1.555556, 2.0),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"times": PackedFloat32Array(0.0),
+"transitions": PackedFloat32Array(1),
 "update": 0,
-"values": [1.0, 0.95, 1.05, 1.0, 1.06, 1.03, 1.0]
+"values": [1.0]
 }
 tracks/6/type = "value"
 tracks/6/path = NodePath("Skeleton2D/Root/Chest:position:x")
 tracks/6/interp = 1
 tracks/6/keys = {
-"times": PackedFloat32Array(0.0, 0.277778, 0.444444, 0.611111, 0.777778, 0.944444, 1.111111, 1.277778, 1.444444, 1.666667, 2.0),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"times": PackedFloat32Array(0.0),
+"transitions": PackedFloat32Array(1),
 "update": 0,
-"values": [0.0, -4.0, 5.0, -5.0, 4.0, -4.0, 5.0, -4.0, 5.0, -3.0, 0.0]
+"values": [0.0]
 }
 tracks/7/type = "value"
 tracks/7/path = NodePath("Skeleton2D/Root/UpperArmL:rotation")
@@ -2872,10 +2872,10 @@ tracks/5/type = "value"
 tracks/5/path = NodePath("Skeleton2D/Root/Chest:scale:y")
 tracks/5/interp = 1
 tracks/5/keys = {
-"times": PackedFloat32Array(0.0, 1.0, 2.0, 3.0, 4.0),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"times": PackedFloat32Array(0.0),
+"transitions": PackedFloat32Array(1),
 "update": 0,
-"values": [1.0, 1.022, 1.0, 1.018, 1.0]
+"values": [1.0]
 }
 tracks/6/type = "value"
 tracks/6/path = NodePath("Skeleton2D/Root/Chest:position:x")
@@ -3169,25 +3169,25 @@ tracks/38/type = "value"
 tracks/38/path = NodePath("Skeleton2D/Root/Chest/LidL:scale:y")
 tracks/38/interp = 1
 tracks/38/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
+"times": PackedFloat32Array(0, 1.71, 1.84, 2.24, 2.42, 4.0),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [1.0]
+"values": [1.0, 1.0, 1.36, 1.36, 1.0, 1.0]
 }
 tracks/39/type = "value"
 tracks/39/path = NodePath("Skeleton2D/Root/Chest/LidL:position:y")
 tracks/39/interp = 1
 tracks/39/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
+"times": PackedFloat32Array(0, 1.71, 1.84, 2.24, 2.42, 4.0),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [-392.0]
+"values": [-392.0, -392.0, -374.0, -374.0, -392.0, -392.0]
 }
 tracks/40/type = "value"
 tracks/40/path = NodePath("Skeleton2D/Root/Chest/SleepLArt:visible")
 tracks/40/interp = 1
 tracks/40/keys = {
-"times": PackedFloat32Array(0.0, 1.944444, 2.111111, 4.0),
+"times": PackedFloat32Array(0, 1.84, 2.24, 4.0),
 "transitions": PackedFloat32Array(1, 1, 1, 1),
 "update": 1,
 "values": [false, true, false, false]
@@ -3232,25 +3232,25 @@ tracks/45/type = "value"
 tracks/45/path = NodePath("Skeleton2D/Root/Chest/LidR:scale:y")
 tracks/45/interp = 1
 tracks/45/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
+"times": PackedFloat32Array(0, 1.71, 1.84, 2.24, 2.42, 4.0),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [1.0]
+"values": [1.0, 1.0, 1.36, 1.36, 1.0, 1.0]
 }
 tracks/46/type = "value"
 tracks/46/path = NodePath("Skeleton2D/Root/Chest/LidR:position:y")
 tracks/46/interp = 1
 tracks/46/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
+"times": PackedFloat32Array(0, 1.71, 1.84, 2.24, 2.42, 4.0),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [-392.0]
+"values": [-392.0, -392.0, -374.0, -374.0, -392.0, -392.0]
 }
 tracks/47/type = "value"
 tracks/47/path = NodePath("Skeleton2D/Root/Chest/SleepRArt:visible")
 tracks/47/interp = 1
 tracks/47/keys = {
-"times": PackedFloat32Array(0.0, 1.944444, 2.111111, 4.0),
+"times": PackedFloat32Array(0, 1.84, 2.24, 4.0),
 "transitions": PackedFloat32Array(1, 1, 1, 1),
 "update": 1,
 "values": [false, true, false, false]
@@ -3731,25 +3731,25 @@ tracks/38/type = "value"
 tracks/38/path = NodePath("Skeleton2D/Root/Chest/LidL:scale:y")
 tracks/38/interp = 1
 tracks/38/keys = {
-"times": PackedFloat32Array(0, 0.21, 1.08, 1.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1),
+"times": PackedFloat32Array(0, 0.21, 0.48, 0.61, 0.89, 1.07, 1.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [1.38, 1.09, 1.15, 1.44]
+"values": [1.38, 1.09, 1.11, 1.38, 1.38, 1.15, 1.44]
 }
 tracks/39/type = "value"
 tracks/39/path = NodePath("Skeleton2D/Root/Chest/LidL:position:y")
 tracks/39/interp = 1
 tracks/39/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
+"times": PackedFloat32Array(0, 0.48, 0.61, 0.89, 1.07, 1.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [-392.0]
+"values": [-392.0, -392.0, -374.0, -374.0, -392.0, -392.0]
 }
 tracks/40/type = "value"
 tracks/40/path = NodePath("Skeleton2D/Root/Chest/SleepLArt:visible")
 tracks/40/interp = 1
 tracks/40/keys = {
-"times": PackedFloat32Array(0.0, 0.68056, 0.73889, 1.4),
+"times": PackedFloat32Array(0, 0.61, 0.89, 1.4),
 "transitions": PackedFloat32Array(1, 1, 1, 1),
 "update": 1,
 "values": [false, true, false, false]
@@ -3978,10 +3978,10 @@ tracks/3/type = "value"
 tracks/3/path = NodePath("Skeleton2D/Root/Chest:rotation")
 tracks/3/interp = 1
 tracks/3/keys = {
-"times": PackedFloat32Array(0, 0.58, 0.82, 1.14, 1.36, 1.95, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"times": PackedFloat32Array(0.0),
+"transitions": PackedFloat32Array(1),
 "update": 0,
-"values": [-0.025, -0.04, -0.04, -0.025, 0.045, 0.045, -0.025]
+"values": [0.0]
 }
 tracks/4/type = "value"
 tracks/4/path = NodePath("Skeleton2D/Root/Chest:scale:x")
@@ -4657,25 +4657,25 @@ tracks/14/type = "value"
 tracks/14/path = NodePath("Skeleton2D/Root/Chest/LidL:scale:y")
 tracks/14/interp = 1
 tracks/14/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
+"times": PackedFloat32Array(0, 1.01, 1.14, 1.54, 1.72, 2.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [1.0]
+"values": [1.0, 1.0, 1.36, 1.36, 1.0, 1.0]
 }
 tracks/15/type = "value"
 tracks/15/path = NodePath("Skeleton2D/Root/Chest/LidL:position:y")
 tracks/15/interp = 1
 tracks/15/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
+"times": PackedFloat32Array(0, 1.01, 1.14, 1.54, 1.72, 2.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [-392.0]
+"values": [-392.0, -392.0, -374.0, -374.0, -392.0, -392.0]
 }
 tracks/16/type = "value"
 tracks/16/path = NodePath("Skeleton2D/Root/Chest/SleepLArt:visible")
 tracks/16/interp = 1
 tracks/16/keys = {
-"times": PackedFloat32Array(0.0, 1.16667, 1.26667, 2.4),
+"times": PackedFloat32Array(0, 1.14, 1.54, 2.4),
 "transitions": PackedFloat32Array(1, 1, 1, 1),
 "update": 1,
 "values": [false, true, false, false]
@@ -4720,25 +4720,25 @@ tracks/21/type = "value"
 tracks/21/path = NodePath("Skeleton2D/Root/Chest/LidR:scale:y")
 tracks/21/interp = 1
 tracks/21/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
+"times": PackedFloat32Array(0, 1.01, 1.14, 1.54, 1.72, 2.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [1.0]
+"values": [1.0, 1.0, 1.36, 1.36, 1.0, 1.0]
 }
 tracks/22/type = "value"
 tracks/22/path = NodePath("Skeleton2D/Root/Chest/LidR:position:y")
 tracks/22/interp = 1
 tracks/22/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
+"times": PackedFloat32Array(0, 1.01, 1.14, 1.54, 1.72, 2.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
 "update": 0,
-"values": [-392.0]
+"values": [-392.0, -392.0, -374.0, -374.0, -392.0, -392.0]
 }
 tracks/23/type = "value"
 tracks/23/path = NodePath("Skeleton2D/Root/Chest/SleepRArt:visible")
 tracks/23/interp = 1
 tracks/23/keys = {
-"times": PackedFloat32Array(0.0, 1.16667, 1.26667, 2.4),
+"times": PackedFloat32Array(0, 1.14, 1.54, 2.4),
 "transitions": PackedFloat32Array(1, 1, 1, 1),
 "update": 1,
 "values": [false, true, false, false]
@@ -5104,595 +5104,6 @@ tracks/63/keys = {
 "values": [1.01813, 1.51468, 1.64797, 1.86984, 1.55826, 1.47988, 1.01813, 1.12881, 0.97839, 1.02641, 0.92558, 1.10062, 1.01813, 1.51468, 1.64797, 1.86984, 1.55826, 1.47988, 1.01813, 1.12881, 0.97839, 1.02641, 0.92558, 1.10062, 1.01813]
 }
 
-[sub_resource type="Animation" id="Animation_texting"]
-resource_name = "texting"
-length = 2.4
-tracks/0/type = "value"
-tracks/0/path = NodePath("Skeleton2D/Root:scale:x")
-tracks/0/interp = 1
-tracks/0/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/1/type = "value"
-tracks/1/path = NodePath("Skeleton2D/Root:scale:y")
-tracks/1/interp = 1
-tracks/1/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/2/type = "value"
-tracks/2/path = NodePath("Skeleton2D/Root:position:y")
-tracks/2/interp = 1
-tracks/2/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [800.0]
-}
-tracks/3/type = "value"
-tracks/3/path = NodePath("Skeleton2D/Root/Chest:rotation")
-tracks/3/interp = 1
-tracks/3/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/4/type = "value"
-tracks/4/path = NodePath("Skeleton2D/Root/Chest:scale:x")
-tracks/4/interp = 1
-tracks/4/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/5/type = "value"
-tracks/5/path = NodePath("Skeleton2D/Root/Chest:scale:y")
-tracks/5/interp = 1
-tracks/5/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/6/type = "value"
-tracks/6/path = NodePath("Skeleton2D/Root/Chest:position:x")
-tracks/6/interp = 1
-tracks/6/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/7/type = "value"
-tracks/7/path = NodePath("Skeleton2D/Root/Chest/WhiskerL:rotation")
-tracks/7/interp = 1
-tracks/7/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/8/type = "value"
-tracks/8/path = NodePath("Skeleton2D/Root/Chest/WhiskerR:rotation")
-tracks/8/interp = 1
-tracks/8/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/9/type = "value"
-tracks/9/path = NodePath("Skeleton2D/Root/Chest/MouthSmileArt:visible")
-tracks/9/interp = 1
-tracks/9/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [true]
-}
-tracks/10/type = "value"
-tracks/10/path = NodePath("Skeleton2D/Root/Chest/MouthOpenArt:visible")
-tracks/10/interp = 1
-tracks/10/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/11/type = "value"
-tracks/11/path = NodePath("Skeleton2D/Root/Chest/Jaw:scale:y")
-tracks/11/interp = 1
-tracks/11/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/12/type = "value"
-tracks/12/path = NodePath("Skeleton2D/Root/Chest/Jaw/MouthShoutArt:visible")
-tracks/12/interp = 1
-tracks/12/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/13/type = "value"
-tracks/13/path = NodePath("Skeleton2D/Root/Chest/LidL:rotation")
-tracks/13/interp = 1
-tracks/13/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/14/type = "value"
-tracks/14/path = NodePath("Skeleton2D/Root/Chest/LidL:scale:y")
-tracks/14/interp = 1
-tracks/14/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/15/type = "value"
-tracks/15/path = NodePath("Skeleton2D/Root/Chest/LidL:position:y")
-tracks/15/interp = 1
-tracks/15/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-392.0]
-}
-tracks/16/type = "value"
-tracks/16/path = NodePath("Skeleton2D/Root/Chest/SleepLArt:visible")
-tracks/16/interp = 1
-tracks/16/keys = {
-"times": PackedFloat32Array(0.0, 1.16667, 1.26667, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1),
-"update": 1,
-"values": [false, true, false, false]
-}
-tracks/17/type = "value"
-tracks/17/path = NodePath("Skeleton2D/Root/Chest/PupilL:position:x")
-tracks/17/interp = 1
-tracks/17/keys = {
-"times": PackedFloat32Array(0, 0.768, 0.864, 1.8, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
-"update": 0,
-"values": [-124.0, -121.0, -127.0, -125.0, -124.0]
-}
-tracks/18/type = "value"
-tracks/18/path = NodePath("Skeleton2D/Root/Chest/PupilL:position:y")
-tracks/18/interp = 1
-tracks/18/keys = {
-"times": PackedFloat32Array(0, 1.2, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1),
-"update": 0,
-"values": [-299.0, -294.0, -299.0]
-}
-tracks/19/type = "value"
-tracks/19/path = NodePath("Skeleton2D/Root/Chest/VeinsLArt:visible")
-tracks/19/interp = 1
-tracks/19/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/20/type = "value"
-tracks/20/path = NodePath("Skeleton2D/Root/Chest/LidR:rotation")
-tracks/20/interp = 1
-tracks/20/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/21/type = "value"
-tracks/21/path = NodePath("Skeleton2D/Root/Chest/LidR:scale:y")
-tracks/21/interp = 1
-tracks/21/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/22/type = "value"
-tracks/22/path = NodePath("Skeleton2D/Root/Chest/LidR:position:y")
-tracks/22/interp = 1
-tracks/22/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-392.0]
-}
-tracks/23/type = "value"
-tracks/23/path = NodePath("Skeleton2D/Root/Chest/SleepRArt:visible")
-tracks/23/interp = 1
-tracks/23/keys = {
-"times": PackedFloat32Array(0.0, 1.16667, 1.26667, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1),
-"update": 1,
-"values": [false, true, false, false]
-}
-tracks/24/type = "value"
-tracks/24/path = NodePath("Skeleton2D/Root/Chest/PupilR:position:x")
-tracks/24/interp = 1
-tracks/24/keys = {
-"times": PackedFloat32Array(0, 0.768, 0.864, 1.8, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
-"update": 0,
-"values": [99.0, 102.0, 96.0, 98.0, 99.0]
-}
-tracks/25/type = "value"
-tracks/25/path = NodePath("Skeleton2D/Root/Chest/PupilR:position:y")
-tracks/25/interp = 1
-tracks/25/keys = {
-"times": PackedFloat32Array(0, 1.2, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1),
-"update": 0,
-"values": [-298.0, -293.0, -298.0]
-}
-tracks/26/type = "value"
-tracks/26/path = NodePath("Skeleton2D/Root/Chest/VeinsRArt:visible")
-tracks/26/interp = 1
-tracks/26/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/27/type = "value"
-tracks/27/path = NodePath("Skeleton2D/Root/ThighL/ShinL/FootL:rotation")
-tracks/27/interp = 1
-tracks/27/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/28/type = "value"
-tracks/28/path = NodePath("Skeleton2D/Root/ThighL/ShinL:rotation")
-tracks/28/interp = 1
-tracks/28/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/29/type = "value"
-tracks/29/path = NodePath("Skeleton2D/Root/ThighL:rotation")
-tracks/29/interp = 1
-tracks/29/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/30/type = "value"
-tracks/30/path = NodePath("Skeleton2D/Root/ThighR/ShinR/FootR:rotation")
-tracks/30/interp = 1
-tracks/30/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/31/type = "value"
-tracks/31/path = NodePath("Skeleton2D/Root/ThighR/ShinR:rotation")
-tracks/31/interp = 1
-tracks/31/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/32/type = "value"
-tracks/32/path = NodePath("Skeleton2D/Root/ThighR:rotation")
-tracks/32/interp = 1
-tracks/32/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/33/type = "value"
-tracks/33/path = NodePath("FxSleepArt:visible")
-tracks/33/interp = 1
-tracks/33/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/34/type = "value"
-tracks/34/path = NodePath("FxSleepArt:position:x")
-tracks/34/interp = 1
-tracks/34/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [540.0]
-}
-tracks/35/type = "value"
-tracks/35/path = NodePath("FxSleepArt:position:y")
-tracks/35/interp = 1
-tracks/35/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [300.0]
-}
-tracks/36/type = "value"
-tracks/36/path = NodePath("FxAngerArt:rotation")
-tracks/36/interp = 1
-tracks/36/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/37/type = "value"
-tracks/37/path = NodePath("FxAngerArt:visible")
-tracks/37/interp = 1
-tracks/37/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/38/type = "value"
-tracks/38/path = NodePath("Phone:position:x")
-tracks/38/interp = 1
-tracks/38/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0, 508.0]
-}
-tracks/39/type = "value"
-tracks/39/path = NodePath("Phone:position:y")
-tracks/39/interp = 1
-tracks/39/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [739.0, 738.0, 737.0, 735.0, 733.0, 732.0, 731.0, 732.0, 733.0, 735.0, 737.0, 738.0, 739.0, 738.0, 737.0, 735.0, 733.0, 732.0, 731.0, 732.0, 733.0, 735.0, 737.0, 738.0, 739.0]
-}
-tracks/40/type = "value"
-tracks/40/path = NodePath("Phone:rotation")
-tracks/40/interp = 1
-tracks/40/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.0, 0.0175, 0.03031, 0.035, 0.03031, 0.0175, -0.0, -0.0175, -0.03031, -0.035, -0.03031, -0.0175, 0.0, 0.0175, 0.03031, 0.035, 0.03031, 0.0175, 0.0, -0.0175, -0.03031, -0.035, -0.03031, -0.0175, 0.0]
-}
-tracks/41/type = "value"
-tracks/41/path = NodePath("Skeleton2D/Root/UpperArmL:position:x")
-tracks/41/interp = 1
-tracks/41/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-198.0]
-}
-tracks/42/type = "value"
-tracks/42/path = NodePath("Skeleton2D/Root/UpperArmL:position:y")
-tracks/42/interp = 1
-tracks/42/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-113.0]
-}
-tracks/43/type = "value"
-tracks/43/path = NodePath("Skeleton2D/Root/UpperArmL:rotation")
-tracks/43/interp = 1
-tracks/43/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.304, -0.30683, -0.3097, -0.31562, -0.32175, -0.32491, -0.32812, -0.32491, -0.32175, -0.31562, -0.3097, -0.30683, -0.304, -0.30683, -0.3097, -0.31562, -0.32175, -0.32491, -0.32812, -0.32491, -0.32175, -0.31562, -0.3097, -0.30683, -0.304]
-}
-tracks/44/type = "value"
-tracks/44/path = NodePath("Skeleton2D/Root/UpperArmL:scale:y")
-tracks/44/interp = 1
-tracks/44/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.64399, 0.63824, 0.6325, 0.62104, 0.6096, 0.60388, 0.59818, 0.60388, 0.6096, 0.62104, 0.6325, 0.63824, 0.64399, 0.63824, 0.6325, 0.62104, 0.6096, 0.60388, 0.59818, 0.60388, 0.6096, 0.62104, 0.6325, 0.63824, 0.64399]
-}
-tracks/45/type = "value"
-tracks/45/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:rotation")
-tracks/45/interp = 1
-tracks/45/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-1.24761, -1.25326, -1.25907, -1.2713, -1.2835, -1.28973, -1.29592, -1.28973, -1.2835, -1.2713, -1.25907, -1.25326, -1.24761, -1.25326, -1.25907, -1.2713, -1.2835, -1.28973, -1.29592, -1.28973, -1.2835, -1.2713, -1.25907, -1.25326, -1.24761]
-}
-tracks/46/type = "value"
-tracks/46/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:skew")
-tracks/46/interp = 1
-tracks/46/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.35618, 0.36135, 0.36633, 0.37561, 0.38446, 0.38859, 0.3926, 0.38859, 0.38446, 0.37561, 0.36633, 0.36135, 0.35618, 0.36135, 0.36633, 0.37561, 0.38446, 0.38859, 0.3926, 0.38859, 0.38446, 0.37561, 0.36633, 0.36135, 0.35618]
-}
-tracks/47/type = "value"
-tracks/47/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:scale:x")
-tracks/47/interp = 1
-tracks/47/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.45286, 1.46627, 1.48008, 1.509, 1.53926, 1.555, 1.5711, 1.555, 1.53926, 1.509, 1.48008, 1.46627, 1.45286, 1.46627, 1.48008, 1.509, 1.53926, 1.555, 1.5711, 1.555, 1.53926, 1.509, 1.48008, 1.46627, 1.45286]
-}
-tracks/48/type = "value"
-tracks/48/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:scale:y")
-tracks/48/interp = 1
-tracks/48/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.86515, 0.86068, 0.85738, 0.85616, 0.85751, 0.86098, 0.86576, 0.86098, 0.85751, 0.85616, 0.85738, 0.86068, 0.86515, 0.86068, 0.85738, 0.85616, 0.85751, 0.86098, 0.86576, 0.86098, 0.85751, 0.85616, 0.85738, 0.86068, 0.86515]
-}
-tracks/49/type = "value"
-tracks/49/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:rotation")
-tracks/49/interp = 1
-tracks/49/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.40324, -0.3181, -0.20006, -0.27788, -0.35211, -0.49215, -0.60362, -0.55057, -0.35211, -0.29163, -0.20006, -0.30459, -0.40324, -0.5458, -0.6618, -0.58124, -0.35211, -0.2588, -0.13505, -0.245, -0.35211, -0.52341, -0.6618, -0.60262, -0.40324]
-}
-tracks/50/type = "value"
-tracks/50/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:skew")
-tracks/50/interp = 1
-tracks/50/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.16246, 0.13331, 0.08668, 0.12027, 0.15048, 0.20055, 0.23209, 0.21954, 0.15048, 0.12592, 0.08668, 0.12799, 0.16246, 0.21379, 0.24942, 0.23038, 0.15048, 0.11166, 0.05842, 0.10594, 0.15048, 0.21233, 0.24942, 0.23029, 0.16246]
-}
-tracks/51/type = "value"
-tracks/51/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:scale:x")
-tracks/51/interp = 1
-tracks/51/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.03437, 1.02184, 1.00877, 1.01709, 1.02748, 1.05309, 1.0784, 1.06629, 1.02748, 1.01882, 1.00877, 1.02003, 1.03437, 1.06389, 1.09473, 1.07428, 1.02748, 1.01473, 1.00397, 1.01321, 1.02748, 1.06038, 1.09473, 1.07763, 1.03437]
-}
-tracks/52/type = "value"
-tracks/52/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:scale:y")
-tracks/52/interp = 1
-tracks/52/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.2899, 1.2977, 1.30932, 1.31023, 1.31376, 1.32351, 1.34302, 1.33143, 1.31376, 1.30988, 1.30932, 1.29814, 1.2899, 1.30462, 1.32874, 1.32558, 1.31376, 1.3124, 1.31337, 1.31259, 1.31376, 1.31834, 1.32874, 1.31151, 1.2899]
-}
-tracks/53/type = "value"
-tracks/53/path = NodePath("Skeleton2D/Root/UpperArmR:position:x")
-tracks/53/interp = 1
-tracks/53/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [189.0]
-}
-tracks/54/type = "value"
-tracks/54/path = NodePath("Skeleton2D/Root/UpperArmR:position:y")
-tracks/54/interp = 1
-tracks/54/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-113.0]
-}
-tracks/55/type = "value"
-tracks/55/path = NodePath("Skeleton2D/Root/UpperArmR:rotation")
-tracks/55/interp = 1
-tracks/55/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.304, 0.30683, 0.3097, 0.31562, 0.32175, 0.32491, 0.32812, 0.32491, 0.32175, 0.31562, 0.3097, 0.30683, 0.304, 0.30683, 0.3097, 0.31562, 0.32175, 0.32491, 0.32812, 0.32491, 0.32175, 0.31562, 0.3097, 0.30683, 0.304]
-}
-tracks/56/type = "value"
-tracks/56/path = NodePath("Skeleton2D/Root/UpperArmR:scale:y")
-tracks/56/interp = 1
-tracks/56/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.64399, 0.63824, 0.6325, 0.62104, 0.6096, 0.60388, 0.59818, 0.60388, 0.6096, 0.62104, 0.6325, 0.63824, 0.64399, 0.63824, 0.6325, 0.62104, 0.6096, 0.60388, 0.59818, 0.60388, 0.6096, 0.62104, 0.6325, 0.63824, 0.64399]
-}
-tracks/57/type = "value"
-tracks/57/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:rotation")
-tracks/57/interp = 1
-tracks/57/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.24761, 1.25326, 1.25907, 1.2713, 1.2835, 1.28973, 1.29592, 1.28973, 1.2835, 1.2713, 1.25907, 1.25326, 1.24761, 1.25326, 1.25907, 1.2713, 1.2835, 1.28973, 1.29592, 1.28973, 1.2835, 1.2713, 1.25907, 1.25326, 1.24761]
-}
-tracks/58/type = "value"
-tracks/58/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:skew")
-tracks/58/interp = 1
-tracks/58/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.35618, -0.36135, -0.36633, -0.37561, -0.38446, -0.38859, -0.3926, -0.38859, -0.38446, -0.37561, -0.36633, -0.36135, -0.35618, -0.36135, -0.36633, -0.37561, -0.38446, -0.38859, -0.3926, -0.38859, -0.38446, -0.37561, -0.36633, -0.36135, -0.35618]
-}
-tracks/59/type = "value"
-tracks/59/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:scale:x")
-tracks/59/interp = 1
-tracks/59/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.45286, 1.46627, 1.48008, 1.509, 1.53926, 1.555, 1.5711, 1.555, 1.53926, 1.509, 1.48008, 1.46627, 1.45286, 1.46627, 1.48008, 1.509, 1.53926, 1.555, 1.5711, 1.555, 1.53926, 1.509, 1.48008, 1.46627, 1.45286]
-}
-tracks/60/type = "value"
-tracks/60/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:scale:y")
-tracks/60/interp = 1
-tracks/60/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.86515, 0.86068, 0.85738, 0.85616, 0.85751, 0.86098, 0.86576, 0.86098, 0.85751, 0.85616, 0.85738, 0.86068, 0.86515, 0.86068, 0.85738, 0.85616, 0.85751, 0.86098, 0.86576, 0.86098, 0.85751, 0.85616, 0.85738, 0.86068, 0.86515]
-}
-tracks/61/type = "value"
-tracks/61/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:rotation")
-tracks/61/interp = 1
-tracks/61/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.40504, 0.54894, 0.66582, 0.58487, 0.35398, 0.25983, 0.1349, 0.2459, 0.35398, 0.52662, 0.66582, 0.60618, 0.40504, 0.31912, 0.19991, 0.27877, 0.35398, 0.49538, 0.60772, 0.55424, 0.35398, 0.29266, 0.19991, 0.30547, 0.40504]
-}
-tracks/62/type = "value"
-tracks/62/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:skew")
-tracks/62/interp = 1
-tracks/62/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.16311, -0.21475, -0.25039, -0.23146, -0.15121, -0.11209, -0.05835, -0.10631, -0.15121, -0.21338, -0.25039, -0.23126, -0.16311, -0.13371, -0.08661, -0.12064, -0.15121, -0.20164, -0.23322, -0.22068, -0.15121, -0.12634, -0.08661, -0.12834, -0.16311]
-}
-tracks/63/type = "value"
-tracks/63/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:scale:x")
-tracks/63/interp = 1
-tracks/63/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.03468, 1.06462, 1.09585, 1.0752, 1.02777, 1.01485, 1.00396, 1.0133, 1.02777, 1.06112, 1.09585, 1.07854, 1.03468, 1.02198, 1.00876, 1.0172, 1.02777, 1.05378, 1.07945, 1.06717, 1.02777, 1.01896, 1.00876, 1.02014, 1.03468]
-}
-tracks/64/type = "value"
-tracks/64/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:scale:y")
-tracks/64/interp = 1
-tracks/64/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.37771, 1.39372, 1.42, 1.41631, 1.40317, 1.40168, 1.40277, 1.40188, 1.40317, 1.40837, 1.42, 1.40129, 1.37771, 1.38596, 1.39839, 1.39932, 1.40317, 1.41396, 1.4354, 1.42264, 1.40317, 1.39895, 1.39839, 1.38643, 1.37771]
-}
-
 [sub_resource type="Animation" id="Animation_smash"]
 resource_name = "smash"
 length = 2.4
@@ -5754,10 +5165,10 @@ tracks/6/type = "value"
 tracks/6/path = NodePath("Skeleton2D/Root/Chest:position:x")
 tracks/6/interp = 1
 tracks/6/keys = {
-"times": PackedFloat32Array(0.09166, 0.36666, 0.64166, 0.91666, 1.19166, 1.46666, 1.74166, 2.01666, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"times": PackedFloat32Array(0.0),
+"transitions": PackedFloat32Array(1),
 "update": 0,
-"values": [-4.0, 5.0, -5.0, 4.0, -4.0, 5.0, -4.0, 5.0, -4.0]
+"values": [0.0]
 }
 tracks/7/type = "value"
 tracks/7/path = NodePath("Skeleton2D/Root/Chest/WhiskerL:rotation")
@@ -6271,595 +5682,6 @@ tracks/63/keys = {
 "transitions": PackedFloat32Array(1.0),
 "update": 0,
 "values": [1.39792]
-}
-
-[sub_resource type="Animation" id="Animation_shake"]
-resource_name = "shake"
-length = 2.4
-tracks/0/type = "value"
-tracks/0/path = NodePath("Skeleton2D/Root:scale:x")
-tracks/0/interp = 1
-tracks/0/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/1/type = "value"
-tracks/1/path = NodePath("Skeleton2D/Root:scale:y")
-tracks/1/interp = 1
-tracks/1/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/2/type = "value"
-tracks/2/path = NodePath("Skeleton2D/Root:position:y")
-tracks/2/interp = 1
-tracks/2/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [800.0]
-}
-tracks/3/type = "value"
-tracks/3/path = NodePath("Skeleton2D/Root/Chest:rotation")
-tracks/3/interp = 1
-tracks/3/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/4/type = "value"
-tracks/4/path = NodePath("Skeleton2D/Root/Chest:scale:x")
-tracks/4/interp = 1
-tracks/4/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/5/type = "value"
-tracks/5/path = NodePath("Skeleton2D/Root/Chest:scale:y")
-tracks/5/interp = 1
-tracks/5/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/6/type = "value"
-tracks/6/path = NodePath("Skeleton2D/Root/Chest:position:x")
-tracks/6/interp = 1
-tracks/6/keys = {
-"times": PackedFloat32Array(0.09166, 0.36666, 0.64166, 0.91666, 1.19166, 1.46666, 1.74166, 2.01666, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-4.0, 5.0, -5.0, 4.0, -4.0, 5.0, -4.0, 5.0, -4.0]
-}
-tracks/7/type = "value"
-tracks/7/path = NodePath("Skeleton2D/Root/Chest/WhiskerL:rotation")
-tracks/7/interp = 1
-tracks/7/keys = {
-"times": PackedFloat32Array(0.0, 0.275, 0.64166, 0.91666, 1.19166, 1.46666, 1.83333, 2.2, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.15708, 0.10472, -0.122173, 0.069813, -0.10472, 0.122173, -0.139626, 0.087266, -0.15708]
-}
-tracks/8/type = "value"
-tracks/8/path = NodePath("Skeleton2D/Root/Chest/WhiskerR:rotation")
-tracks/8/interp = 1
-tracks/8/keys = {
-"times": PackedFloat32Array(0.0, 0.275, 0.64166, 0.91666, 1.19166, 1.46666, 1.83333, 2.2, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.15708, -0.10472, 0.122173, -0.069813, 0.10472, -0.122173, 0.139626, -0.087266, 0.15708]
-}
-tracks/9/type = "value"
-tracks/9/path = NodePath("Skeleton2D/Root/Chest/MouthSmileArt:visible")
-tracks/9/interp = 1
-tracks/9/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/10/type = "value"
-tracks/10/path = NodePath("Skeleton2D/Root/Chest/MouthOpenArt:visible")
-tracks/10/interp = 1
-tracks/10/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/11/type = "value"
-tracks/11/path = NodePath("Skeleton2D/Root/Chest/Jaw:scale:y")
-tracks/11/interp = 1
-tracks/11/keys = {
-"times": PackedFloat32Array(0.0, 0.275, 0.55, 0.825, 1.1, 1.375, 1.65, 1.925, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.35, 0.98, 0.4, 0.83, 0.33, 1.0, 0.58, 0.94, 0.35]
-}
-tracks/12/type = "value"
-tracks/12/path = NodePath("Skeleton2D/Root/Chest/Jaw/MouthShoutArt:visible")
-tracks/12/interp = 1
-tracks/12/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [true]
-}
-tracks/13/type = "value"
-tracks/13/path = NodePath("Skeleton2D/Root/Chest/LidL:rotation")
-tracks/13/interp = 1
-tracks/13/keys = {
-"times": PackedFloat32Array(0.0, 0.36666, 2.2, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1),
-"update": 0,
-"values": [0.314159, 0.244346, 0.279253, 0.314159]
-}
-tracks/14/type = "value"
-tracks/14/path = NodePath("Skeleton2D/Root/Chest/LidL:scale:y")
-tracks/14/interp = 1
-tracks/14/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/15/type = "value"
-tracks/15/path = NodePath("Skeleton2D/Root/Chest/LidL:position:y")
-tracks/15/interp = 1
-tracks/15/keys = {
-"times": PackedFloat32Array(0.0, 2.4),
-"transitions": PackedFloat32Array(1, 1),
-"update": 0,
-"values": [-385.0, -385.0]
-}
-tracks/16/type = "value"
-tracks/16/path = NodePath("Skeleton2D/Root/Chest/SleepLArt:visible")
-tracks/16/interp = 1
-tracks/16/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/17/type = "value"
-tracks/17/path = NodePath("Skeleton2D/Root/Chest/PupilL:position:x")
-tracks/17/interp = 1
-tracks/17/keys = {
-"times": PackedFloat32Array(0.0, 0.768, 0.864, 1.8, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
-"update": 0,
-"values": [-128.0, -123.0, -133.0, -131.0, -128.0]
-}
-tracks/18/type = "value"
-tracks/18/path = NodePath("Skeleton2D/Root/Chest/PupilL:position:y")
-tracks/18/interp = 1
-tracks/18/keys = {
-"times": PackedFloat32Array(0.0, 1.2, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1),
-"update": 0,
-"values": [-322.0, -316.0, -322.0]
-}
-tracks/19/type = "value"
-tracks/19/path = NodePath("Skeleton2D/Root/Chest/VeinsLArt:visible")
-tracks/19/interp = 1
-tracks/19/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [true]
-}
-tracks/20/type = "value"
-tracks/20/path = NodePath("Skeleton2D/Root/Chest/LidR:rotation")
-tracks/20/interp = 1
-tracks/20/keys = {
-"times": PackedFloat32Array(0.0, 0.36666, 2.2, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1),
-"update": 0,
-"values": [-0.314159, -0.244346, -0.279253, -0.314159]
-}
-tracks/21/type = "value"
-tracks/21/path = NodePath("Skeleton2D/Root/Chest/LidR:scale:y")
-tracks/21/interp = 1
-tracks/21/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/22/type = "value"
-tracks/22/path = NodePath("Skeleton2D/Root/Chest/LidR:position:y")
-tracks/22/interp = 1
-tracks/22/keys = {
-"times": PackedFloat32Array(0.0, 2.4),
-"transitions": PackedFloat32Array(1, 1),
-"update": 0,
-"values": [-385.0, -385.0]
-}
-tracks/23/type = "value"
-tracks/23/path = NodePath("Skeleton2D/Root/Chest/SleepRArt:visible")
-tracks/23/interp = 1
-tracks/23/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/24/type = "value"
-tracks/24/path = NodePath("Skeleton2D/Root/Chest/PupilR:position:x")
-tracks/24/interp = 1
-tracks/24/keys = {
-"times": PackedFloat32Array(0.0, 0.768, 0.864, 1.8, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
-"update": 0,
-"values": [108.0, 113.0, 103.0, 105.0, 108.0]
-}
-tracks/25/type = "value"
-tracks/25/path = NodePath("Skeleton2D/Root/Chest/PupilR:position:y")
-tracks/25/interp = 1
-tracks/25/keys = {
-"times": PackedFloat32Array(0.0, 1.2, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1),
-"update": 0,
-"values": [-322.0, -316.0, -322.0]
-}
-tracks/26/type = "value"
-tracks/26/path = NodePath("Skeleton2D/Root/Chest/VeinsRArt:visible")
-tracks/26/interp = 1
-tracks/26/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [true]
-}
-tracks/27/type = "value"
-tracks/27/path = NodePath("Skeleton2D/Root/ThighL/ShinL/FootL:rotation")
-tracks/27/interp = 1
-tracks/27/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/28/type = "value"
-tracks/28/path = NodePath("Skeleton2D/Root/ThighL/ShinL:rotation")
-tracks/28/interp = 1
-tracks/28/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/29/type = "value"
-tracks/29/path = NodePath("Skeleton2D/Root/ThighL:rotation")
-tracks/29/interp = 1
-tracks/29/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/30/type = "value"
-tracks/30/path = NodePath("Skeleton2D/Root/ThighR/ShinR/FootR:rotation")
-tracks/30/interp = 1
-tracks/30/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/31/type = "value"
-tracks/31/path = NodePath("Skeleton2D/Root/ThighR/ShinR:rotation")
-tracks/31/interp = 1
-tracks/31/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/32/type = "value"
-tracks/32/path = NodePath("Skeleton2D/Root/ThighR:rotation")
-tracks/32/interp = 1
-tracks/32/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/33/type = "value"
-tracks/33/path = NodePath("FxSleepArt:visible")
-tracks/33/interp = 1
-tracks/33/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/34/type = "value"
-tracks/34/path = NodePath("FxSleepArt:position:x")
-tracks/34/interp = 1
-tracks/34/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [540.0]
-}
-tracks/35/type = "value"
-tracks/35/path = NodePath("FxSleepArt:position:y")
-tracks/35/interp = 1
-tracks/35/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [300.0]
-}
-tracks/36/type = "value"
-tracks/36/path = NodePath("FxAngerArt:rotation")
-tracks/36/interp = 1
-tracks/36/keys = {
-"times": PackedFloat32Array(0.09166, 0.55, 0.91666, 1.55833, 2.01666, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.139626, 0.087266, -0.069813, 0.10472, -0.087266, -0.139626]
-}
-tracks/37/type = "value"
-tracks/37/path = NodePath("FxAngerArt:visible")
-tracks/37/interp = 1
-tracks/37/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/38/type = "value"
-tracks/38/path = NodePath("Phone:position:x")
-tracks/38/interp = 1
-tracks/38/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [472.0, 517.0, 544.0, 497.0, 473.0, 521.0, 542.0, 493.0, 474.0, 525.0, 541.0, 489.0, 477.0, 528.0, 538.0, 486.0, 472.0, 517.0, 544.0, 497.0, 473.0, 521.0, 542.0, 493.0, 472.0]
-}
-tracks/39/type = "value"
-tracks/39/path = NodePath("Phone:position:y")
-tracks/39/interp = 1
-tracks/39/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [729.0, 749.0, 752.0, 734.0, 764.0, 742.0, 746.0, 760.0, 731.0, 754.0, 743.0, 731.0, 758.0, 732.0, 748.0, 757.0, 729.0, 749.0, 752.0, 734.0, 764.0, 742.0, 746.0, 760.0, 729.0]
-}
-tracks/40/type = "value"
-tracks/40/path = NodePath("Phone:rotation")
-tracks/40/interp = 1
-tracks/40/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.37625, 1.58136, 1.70882, 1.48787, 1.38171, 1.6318, 1.75468, 1.52875, 1.442, 1.68139, 1.74577, 1.47968, 1.39951, 1.63895, 1.6822, 1.43184, 1.37625, 1.58136, 1.70882, 1.48787, 1.38171, 1.6318, 1.75468, 1.52875, 1.37625]
-}
-tracks/41/type = "value"
-tracks/41/path = NodePath("Skeleton2D/Root/UpperArmL:position:x")
-tracks/41/interp = 1
-tracks/41/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-198.0]
-}
-tracks/42/type = "value"
-tracks/42/path = NodePath("Skeleton2D/Root/UpperArmL:position:y")
-tracks/42/interp = 1
-tracks/42/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-113.0]
-}
-tracks/43/type = "value"
-tracks/43/path = NodePath("Skeleton2D/Root/UpperArmL:rotation")
-tracks/43/interp = 1
-tracks/43/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.33474, -0.2783, -0.2714, -0.31865, -0.24683, -0.29582, -0.28555, -0.25452, -0.32812, -0.26698, -0.29319, -0.32812, -0.25854, -0.32491, -0.28068, -0.2606, -0.33474, -0.2783, -0.2714, -0.31865, -0.24683, -0.29582, -0.28555, -0.25452, -0.33474]
-}
-tracks/44/type = "value"
-tracks/44/path = NodePath("Skeleton2D/Root/UpperArmL:scale:y")
-tracks/44/interp = 1
-tracks/44/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.58679, 0.7017, 0.71909, 0.61531, 0.78897, 0.66125, 0.68434, 0.76563, 0.59818, 0.73071, 0.66702, 0.59818, 0.75398, 0.60388, 0.69591, 0.74815, 0.58679, 0.7017, 0.71909, 0.61531, 0.78897, 0.66125, 0.68434, 0.76563, 0.58679]
-}
-tracks/45/type = "value"
-tracks/45/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:rotation")
-tracks/45/interp = 1
-tracks/45/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-1.15644, -1.12161, -1.16983, -1.20379, -0.54344, -1.19402, -1.20726, -0.85949, -1.13134, -1.10493, -1.22534, -1.21166, -0.69587, -1.27961, -1.1855, -0.82994, -1.15644, -1.12161, -1.16983, -1.20379, -0.54344, -1.19402, -1.20726, -0.85949, -1.15644]
-}
-tracks/46/type = "value"
-tracks/46/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:skew")
-tracks/46/interp = 1
-tracks/46/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.49224, 0.32561, 0.28576, 0.42601, 0.18375, 0.35875, 0.3187, 0.26218, 0.48076, 0.28949, 0.33469, 0.45026, 0.25257, 0.39673, 0.31187, 0.28078, 0.49224, 0.32561, 0.28576, 0.42601, 0.18375, 0.35875, 0.3187, 0.26218, 0.49224]
-}
-tracks/47/type = "value"
-tracks/47/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:scale:x")
-tracks/47/interp = 1
-tracks/47/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.48973, 1.304, 1.30116, 1.47664, 1.05464, 1.39559, 1.36648, 1.14516, 1.4524, 1.26191, 1.40226, 1.51247, 1.10252, 1.5485, 1.33974, 1.14687, 1.48973, 1.304, 1.30116, 1.47664, 1.05464, 1.39559, 1.36648, 1.14516, 1.48973]
-}
-tracks/48/type = "value"
-tracks/48/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:scale:y")
-tracks/48/interp = 1
-tracks/48/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.30908, 0.69922, 0.90915, 0.52121, 0.44935, 0.72318, 0.89414, 0.5499, 0.33019, 0.76563, 0.88541, 0.44966, 0.45006, 0.77399, 0.8608, 0.49982, 0.30908, 0.69922, 0.90915, 0.52121, 0.44935, 0.72318, 0.89414, 0.5499, 0.30908]
-}
-tracks/49/type = "value"
-tracks/49/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:rotation")
-tracks/49/interp = 1
-tracks/49/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-1.30029, -0.7013, -0.40224, -0.49204, -1.32064, -0.58253, -0.57872, -1.29385, -1.29706, -0.65639, -0.3465, -0.54662, -1.25258, -0.40531, -0.62947, -1.34859, -1.30029, -0.7013, -0.40224, -0.49204, -1.32064, -0.58253, -0.57872, -1.29385, -1.30029]
-}
-tracks/50/type = "value"
-tracks/50/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:skew")
-tracks/50/interp = 1
-tracks/50/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.09862, 0.4004, 0.12609, 0.39269, 0.83417, 0.33073, 0.18798, 0.64218, 1.0706, 0.31736, 0.12908, 0.46518, 0.87348, 0.21639, 0.22766, 0.70412, 1.09862, 0.4004, 0.12609, 0.39269, 0.83417, 0.33073, 0.18798, 0.64218, 1.09862]
-}
-tracks/51/type = "value"
-tracks/51/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:scale:x")
-tracks/51/interp = 1
-tracks/51/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [2.83918, 1.1651, 1.02661, 1.10545, 2.30551, 1.10734, 1.06032, 1.90559, 2.74158, 1.11939, 1.02316, 1.14254, 2.15032, 1.0461, 1.08108, 2.18155, 2.83918, 1.1651, 1.02661, 1.10545, 2.30551, 1.10734, 1.06032, 1.90559, 2.83918]
-}
-tracks/52/type = "value"
-tracks/52/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:scale:y")
-tracks/52/interp = 1
-tracks/52/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [2.63097, 1.41248, 1.21708, 1.89631, 1.31907, 1.42628, 1.25308, 1.27137, 2.43589, 1.3182, 1.26162, 2.15449, 1.53, 1.40612, 1.26916, 1.2858, 2.63097, 1.41248, 1.21708, 1.89631, 1.31907, 1.42628, 1.25308, 1.27137, 2.63097]
-}
-tracks/53/type = "value"
-tracks/53/path = NodePath("Skeleton2D/Root/UpperArmR:position:x")
-tracks/53/interp = 1
-tracks/53/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [189.0]
-}
-tracks/54/type = "value"
-tracks/54/path = NodePath("Skeleton2D/Root/UpperArmR:position:y")
-tracks/54/interp = 1
-tracks/54/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-113.0]
-}
-tracks/55/type = "value"
-tracks/55/path = NodePath("Skeleton2D/Root/UpperArmR:rotation")
-tracks/55/interp = 1
-tracks/55/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.33474, 0.2783, 0.2714, 0.31865, 0.24683, 0.29582, 0.28555, 0.25452, 0.32812, 0.26698, 0.29319, 0.32812, 0.25854, 0.32491, 0.28068, 0.2606, 0.33474, 0.2783, 0.2714, 0.31865, 0.24683, 0.29582, 0.28555, 0.25452, 0.33474]
-}
-tracks/56/type = "value"
-tracks/56/path = NodePath("Skeleton2D/Root/UpperArmR:scale:y")
-tracks/56/interp = 1
-tracks/56/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.58679, 0.7017, 0.71909, 0.61531, 0.78897, 0.66125, 0.68434, 0.76563, 0.59818, 0.73071, 0.66702, 0.59818, 0.75398, 0.60388, 0.69591, 0.74815, 0.58679, 0.7017, 0.71909, 0.61531, 0.78897, 0.66125, 0.68434, 0.76563, 0.58679]
-}
-tracks/57/type = "value"
-tracks/57/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:rotation")
-tracks/57/interp = 1
-tracks/57/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.31062, 1.04009, 0.7011, 1.25355, 1.08127, 1.10203, 0.84821, 1.04442, 1.29842, 0.9199, 0.91769, 1.28516, 1.11504, 1.19491, 0.86662, 1.09625, 1.31062, 1.04009, 0.7011, 1.25355, 1.08127, 1.10203, 0.84821, 1.04442, 1.31062]
-}
-tracks/58/type = "value"
-tracks/58/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:skew")
-tracks/58/interp = 1
-tracks/58/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.39798, -0.34202, -0.28952, -0.39716, -0.21838, -0.38979, -0.35993, -0.25463, -0.39044, -0.30847, -0.39099, -0.40161, -0.25581, -0.44897, -0.34846, -0.26799, -0.39798, -0.34202, -0.28952, -0.39716, -0.21838, -0.38979, -0.35993, -0.25463, -0.39798]
-}
-tracks/59/type = "value"
-tracks/59/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:scale:x")
-tracks/59/interp = 1
-tracks/59/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.60601, 1.26753, 1.11869, 1.50913, 1.19018, 1.34581, 1.1945, 1.2033, 1.57272, 1.19096, 1.24047, 1.56403, 1.23837, 1.49023, 1.19485, 1.23877, 1.60601, 1.26753, 1.11869, 1.50913, 1.19018, 1.34581, 1.1945, 1.2033, 1.60601]
-}
-tracks/60/type = "value"
-tracks/60/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:scale:y")
-tracks/60/interp = 1
-tracks/60/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.914, 0.56648, 0.39958, 0.70068, 0.90789, 0.52248, 0.39017, 0.75562, 0.89323, 0.5236, 0.38509, 0.76578, 0.8747, 0.44366, 0.42088, 0.80602, 0.914, 0.56648, 0.39958, 0.70068, 0.90789, 0.52248, 0.39017, 0.75562, 0.914]
-}
-tracks/61/type = "value"
-tracks/61/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:rotation")
-tracks/61/interp = 1
-tracks/61/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.1934, 0.94518, 1.41467, 0.81599, 0.74454, 0.93064, 1.24535, 0.53927, 0.22043, 1.10142, 1.34124, 0.7072, 0.74469, 0.8995, 1.19921, 0.44382, 0.1934, 0.94518, 1.41467, 0.81599, 0.74454, 0.93064, 1.24535, 0.53927, 0.1934]
-}
-tracks/62/type = "value"
-tracks/62/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:skew")
-tracks/62/interp = 1
-tracks/62/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.07055, -0.64287, -0.87212, -0.45046, -0.17645, -0.6872, -0.98718, -0.27406, -0.08594, -0.7456, -0.98566, -0.35136, -0.22252, -0.73805, -0.92838, -0.20194, -0.07055, -0.64287, -0.87212, -0.45046, -0.17645, -0.6872, -0.98718, -0.27406, -0.07055]
-}
-tracks/63/type = "value"
-tracks/63/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:scale:x")
-tracks/63/interp = 1
-tracks/63/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.0069, 1.42717, 2.92626, 1.23051, 1.07903, 1.44978, 2.34259, 1.08085, 1.00961, 1.67949, 2.73119, 1.14599, 1.09934, 1.46456, 2.10458, 1.04754, 1.0069, 1.42717, 2.92626, 1.23051, 1.07903, 1.44978, 2.34259, 1.08085, 1.0069]
-}
-tracks/64/type = "value"
-tracks/64/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:scale:y")
-tracks/64/interp = 1
-tracks/64/keys = {
-"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.3557, 1.67803, 1.45037, 1.59455, 1.27551, 1.85543, 2.08735, 1.41708, 1.37138, 1.64117, 1.9193, 1.53528, 1.31273, 2.22459, 1.97426, 1.38284, 1.3557, 1.67803, 1.45037, 1.59455, 1.27551, 1.85543, 2.08735, 1.41708, 1.3557]
 }
 
 [sub_resource type="Animation" id="Animation_sip"]
@@ -7488,641 +6310,6 @@ tracks/68/keys = {
 "values": [ExtResource("cup"), ExtResource("tilt"), ExtResource("bottom"), ExtResource("tilt"), ExtResource("cup")]
 }
 
-[sub_resource type="Animation" id="Animation_sip_phone"]
-resource_name = "sip_phone"
-length = 2.4
-tracks/0/type = "value"
-tracks/0/path = NodePath("Skeleton2D/Root:scale:x")
-tracks/0/interp = 1
-tracks/0/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/1/type = "value"
-tracks/1/path = NodePath("Skeleton2D/Root:scale:y")
-tracks/1/interp = 1
-tracks/1/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/2/type = "value"
-tracks/2/path = NodePath("Skeleton2D/Root:position:y")
-tracks/2/interp = 1
-tracks/2/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [800.0]
-}
-tracks/3/type = "value"
-tracks/3/path = NodePath("Skeleton2D/Root/Chest:rotation")
-tracks/3/interp = 1
-tracks/3/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/4/type = "value"
-tracks/4/path = NodePath("Skeleton2D/Root/Chest:scale:x")
-tracks/4/interp = 1
-tracks/4/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/5/type = "value"
-tracks/5/path = NodePath("Skeleton2D/Root/Chest:scale:y")
-tracks/5/interp = 1
-tracks/5/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/6/type = "value"
-tracks/6/path = NodePath("Skeleton2D/Root/Chest:position:x")
-tracks/6/interp = 1
-tracks/6/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/7/type = "value"
-tracks/7/path = NodePath("Skeleton2D/Root/Chest/WhiskerL:rotation")
-tracks/7/interp = 1
-tracks/7/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/8/type = "value"
-tracks/8/path = NodePath("Skeleton2D/Root/Chest/WhiskerR:rotation")
-tracks/8/interp = 1
-tracks/8/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/9/type = "value"
-tracks/9/path = NodePath("Skeleton2D/Root/Chest/MouthSmileArt:visible")
-tracks/9/interp = 1
-tracks/9/keys = {
-"times": PackedFloat32Array(0, 0.64, 1.73),
-"transitions": PackedFloat32Array(1, 1, 1),
-"update": 1,
-"values": [true, false, true]
-}
-tracks/10/type = "value"
-tracks/10/path = NodePath("Skeleton2D/Root/Chest/MouthOpenArt:visible")
-tracks/10/interp = 1
-tracks/10/keys = {
-"times": PackedFloat32Array(0, 0.64, 1.73),
-"transitions": PackedFloat32Array(1, 1, 1),
-"update": 1,
-"values": [false, true, false]
-}
-tracks/11/type = "value"
-tracks/11/path = NodePath("Skeleton2D/Root/Chest/Jaw:scale:y")
-tracks/11/interp = 1
-tracks/11/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [1.0]
-}
-tracks/12/type = "value"
-tracks/12/path = NodePath("Skeleton2D/Root/Chest/Jaw/MouthShoutArt:visible")
-tracks/12/interp = 1
-tracks/12/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/13/type = "value"
-tracks/13/path = NodePath("Skeleton2D/Root/Chest/LidL:rotation")
-tracks/13/interp = 1
-tracks/13/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/14/type = "value"
-tracks/14/path = NodePath("Skeleton2D/Root/Chest/LidL:scale:y")
-tracks/14/interp = 1
-tracks/14/keys = {
-"times": PackedFloat32Array(0, 0.57, 0.78, 1.6, 1.83, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.0, 1.0, 1.38, 1.38, 0.67, 1.0]
-}
-tracks/15/type = "value"
-tracks/15/path = NodePath("Skeleton2D/Root/Chest/LidL:position:y")
-tracks/15/interp = 1
-tracks/15/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-392.0]
-}
-tracks/16/type = "value"
-tracks/16/path = NodePath("Skeleton2D/Root/Chest/SleepLArt:visible")
-tracks/16/interp = 1
-tracks/16/keys = {
-"times": PackedFloat32Array(0, 0.77, 1.65),
-"transitions": PackedFloat32Array(1, 1, 1),
-"update": 1,
-"values": [false, true, false]
-}
-tracks/17/type = "value"
-tracks/17/path = NodePath("Skeleton2D/Root/Chest/PupilL:position:x")
-tracks/17/interp = 1
-tracks/17/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-134.0]
-}
-tracks/18/type = "value"
-tracks/18/path = NodePath("Skeleton2D/Root/Chest/PupilL:position:y")
-tracks/18/interp = 1
-tracks/18/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-301.0]
-}
-tracks/19/type = "value"
-tracks/19/path = NodePath("Skeleton2D/Root/Chest/VeinsLArt:visible")
-tracks/19/interp = 1
-tracks/19/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/20/type = "value"
-tracks/20/path = NodePath("Skeleton2D/Root/Chest/LidR:rotation")
-tracks/20/interp = 1
-tracks/20/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/21/type = "value"
-tracks/21/path = NodePath("Skeleton2D/Root/Chest/LidR:scale:y")
-tracks/21/interp = 1
-tracks/21/keys = {
-"times": PackedFloat32Array(0, 0.57, 0.78, 1.6, 1.83, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.0, 1.0, 1.38, 1.38, 0.67, 1.0]
-}
-tracks/22/type = "value"
-tracks/22/path = NodePath("Skeleton2D/Root/Chest/LidR:position:y")
-tracks/22/interp = 1
-tracks/22/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-392.0]
-}
-tracks/23/type = "value"
-tracks/23/path = NodePath("Skeleton2D/Root/Chest/SleepRArt:visible")
-tracks/23/interp = 1
-tracks/23/keys = {
-"times": PackedFloat32Array(0, 0.77, 1.65),
-"transitions": PackedFloat32Array(1, 1, 1),
-"update": 1,
-"values": [false, true, false]
-}
-tracks/24/type = "value"
-tracks/24/path = NodePath("Skeleton2D/Root/Chest/PupilR:position:x")
-tracks/24/interp = 1
-tracks/24/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [103.0]
-}
-tracks/25/type = "value"
-tracks/25/path = NodePath("Skeleton2D/Root/Chest/PupilR:position:y")
-tracks/25/interp = 1
-tracks/25/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-301.0]
-}
-tracks/26/type = "value"
-tracks/26/path = NodePath("Skeleton2D/Root/Chest/VeinsRArt:visible")
-tracks/26/interp = 1
-tracks/26/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/27/type = "value"
-tracks/27/path = NodePath("Skeleton2D/Root/ThighL/ShinL/FootL:rotation")
-tracks/27/interp = 1
-tracks/27/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/28/type = "value"
-tracks/28/path = NodePath("Skeleton2D/Root/ThighL/ShinL:rotation")
-tracks/28/interp = 1
-tracks/28/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/29/type = "value"
-tracks/29/path = NodePath("Skeleton2D/Root/ThighL:rotation")
-tracks/29/interp = 1
-tracks/29/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/30/type = "value"
-tracks/30/path = NodePath("Skeleton2D/Root/ThighR/ShinR/FootR:rotation")
-tracks/30/interp = 1
-tracks/30/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/31/type = "value"
-tracks/31/path = NodePath("Skeleton2D/Root/ThighR/ShinR:rotation")
-tracks/31/interp = 1
-tracks/31/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/32/type = "value"
-tracks/32/path = NodePath("Skeleton2D/Root/ThighR:rotation")
-tracks/32/interp = 1
-tracks/32/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/33/type = "value"
-tracks/33/path = NodePath("FxSleepArt:visible")
-tracks/33/interp = 1
-tracks/33/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/34/type = "value"
-tracks/34/path = NodePath("FxSleepArt:position:x")
-tracks/34/interp = 1
-tracks/34/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [540.0]
-}
-tracks/35/type = "value"
-tracks/35/path = NodePath("FxSleepArt:position:y")
-tracks/35/interp = 1
-tracks/35/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [300.0]
-}
-tracks/36/type = "value"
-tracks/36/path = NodePath("FxAngerArt:rotation")
-tracks/36/interp = 1
-tracks/36/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [0.0]
-}
-tracks/37/type = "value"
-tracks/37/path = NodePath("FxAngerArt:visible")
-tracks/37/interp = 1
-tracks/37/keys = {
-"times": PackedFloat32Array(0.0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [false]
-}
-tracks/38/type = "value"
-tracks/38/path = NodePath("Phone:position:x")
-tracks/38/interp = 1
-tracks/38/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [508.0, 561.36, 606.6, 624.0, 624.0, 624.0, 624.0, 624.0, 624.0, 624.0, 624.0, 624.0, 606.6, 561.36, 508.0]
-}
-tracks/39/type = "value"
-tracks/39/path = NodePath("Phone:position:y")
-tracks/39/interp = 1
-tracks/39/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [739.0, 739.92, 740.7, 741.0, 741.0, 741.0, 741.0, 741.0, 741.0, 741.0, 741.0, 741.0, 740.7, 739.92, 739.0]
-}
-tracks/40/type = "value"
-tracks/40/path = NodePath("Phone:rotation")
-tracks/40/interp = 1
-tracks/40/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.0, 0.069, 0.1275, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.1275, 0.069, 0.0]
-}
-tracks/41/type = "value"
-tracks/41/path = NodePath("Skeleton2D/Root/UpperArmL:position:x")
-tracks/41/interp = 1
-tracks/41/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-198.0, -206.0, -206.0, -206.0, -206.0, -206.0, -206.0, -206.0, -206.0, -206.0, -206.0, -206.0, -206.0, -206.0, -198.0]
-}
-tracks/42/type = "value"
-tracks/42/path = NodePath("Skeleton2D/Root/UpperArmL:position:y")
-tracks/42/interp = 1
-tracks/42/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-113.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, -113.0]
-}
-tracks/43/type = "value"
-tracks/43/path = NodePath("Skeleton2D/Root/UpperArmL:rotation")
-tracks/43/interp = 1
-tracks/43/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.304, 0.46365, 0.43873, 0.28438, 0.14889, 0.11488, 0.11488, 0.11488, 0.11488, 0.11488, 0.16015, 0.30551, 0.43873, 0.46365, -0.304]
-}
-tracks/44/type = "value"
-tracks/44/path = NodePath("Skeleton2D/Root/UpperArmL:scale:y")
-tracks/44/interp = 1
-tracks/44/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.64399, 0.70046, 0.69205, 0.65272, 0.63352, 0.63066, 0.63066, 0.63066, 0.63066, 0.63066, 0.63463, 0.65693, 0.69205, 0.70046, 0.64399]
-}
-tracks/45/type = "value"
-tracks/45/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:rotation")
-tracks/45/interp = 1
-tracks/45/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-1.24761, -1.28939, -1.34142, -1.66281, -1.85338, -1.89783, -1.91445, -1.90061, -1.91583, -1.90338, -1.8463, -1.6267, -1.34142, -1.28939, -1.24761]
-}
-tracks/46/type = "value"
-tracks/46/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:skew")
-tracks/46/interp = 1
-tracks/46/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.35618, 0.25102, 0.22423, -0.12127, -0.34371, -0.37912, -0.38901, -0.38084, -0.38979, -0.38253, -0.3365, -0.07305, 0.22423, 0.25102, 0.35618]
-}
-tracks/47/type = "value"
-tracks/47/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:scale:x")
-tracks/47/interp = 1
-tracks/47/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.45286, 1.37371, 1.40598, 1.52341, 1.49423, 1.47461, 1.46473, 1.47297, 1.4639, 1.47133, 1.49579, 1.51912, 1.40598, 1.37371, 1.45286]
-}
-tracks/48/type = "value"
-tracks/48/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL:scale:y")
-tracks/48/interp = 1
-tracks/48/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.86515, 0.78798, 0.74304, 0.67983, 0.92128, 1.02058, 1.04122, 1.02397, 1.04297, 1.02738, 0.89913, 0.66296, 0.74304, 0.78798, 0.86515]
-}
-tracks/49/type = "value"
-tracks/49/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:rotation")
-tracks/49/interp = 1
-tracks/49/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.40324, -1.17957, -1.1408, -0.75338, -0.37703, -0.35767, -0.39716, -0.36481, -0.4001, -0.37172, -0.41338, -0.83114, -1.1408, -1.17957, -0.40324]
-}
-tracks/50/type = "value"
-tracks/50/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:skew")
-tracks/50/interp = 1
-tracks/50/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.16246, 0.26162, 0.3154, 0.35376, 0.11615, 0.0749, 0.07641, 0.07537, 0.07641, 0.07574, 0.136, 0.38594, 0.3154, 0.26162, 0.16246]
-}
-tracks/51/type = "value"
-tracks/51/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:scale:x")
-tracks/51/interp = 1
-tracks/51/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.03437, 1.28418, 1.30823, 1.16034, 1.02284, 1.01393, 1.01593, 1.01432, 1.01606, 1.01468, 1.02958, 1.2022, 1.30823, 1.28418, 1.03437]
-}
-tracks/52/type = "value"
-tracks/52/path = NodePath("Skeleton2D/Root/UpperArmL/ForearmL/PawL:scale:y")
-tracks/52/interp = 1
-tracks/52/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.2899, 0.68431, 0.70833, 0.85493, 0.78681, 0.78531, 0.82041, 0.791, 0.82344, 0.79675, 0.80376, 0.85171, 0.70833, 0.68431, 1.2899]
-}
-tracks/53/type = "value"
-tracks/53/path = NodePath("Skeleton2D/Root/UpperArmR:position:x")
-tracks/53/interp = 1
-tracks/53/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [189.0]
-}
-tracks/54/type = "value"
-tracks/54/path = NodePath("Skeleton2D/Root/UpperArmR:position:y")
-tracks/54/interp = 1
-tracks/54/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 0,
-"values": [-113.0]
-}
-tracks/55/type = "value"
-tracks/55/path = NodePath("Skeleton2D/Root/UpperArmR:rotation")
-tracks/55/interp = 1
-tracks/55/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.304, 0.00706, -0.24774, -0.33929, -0.33929, -0.33929, -0.33929, -0.33929, -0.33929, -0.33929, -0.33929, -0.33929, -0.24774, 0.00706, 0.304]
-}
-tracks/56/type = "value"
-tracks/56/path = NodePath("Skeleton2D/Root/UpperArmR:scale:y")
-tracks/56/interp = 1
-tracks/56/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.64399, 0.61447, 0.63381, 0.65161, 0.65161, 0.65161, 0.65161, 0.65161, 0.65161, 0.65161, 0.65161, 0.65161, 0.63381, 0.61447, 0.64399]
-}
-tracks/57/type = "value"
-tracks/57/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:rotation")
-tracks/57/interp = 1
-tracks/57/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.24761, 1.42567, 1.53811, 1.5697, 1.5697, 1.5697, 1.5697, 1.5697, 1.5697, 1.5697, 1.5697, 1.5697, 1.53811, 1.42567, 1.24761]
-}
-tracks/58/type = "value"
-tracks/58/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:skew")
-tracks/58/interp = 1
-tracks/58/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.35618, -0.2242, -0.04853, -0.00149, -0.00149, -0.00149, -0.00149, -0.00149, -0.00149, -0.00149, -0.00149, -0.00149, -0.04853, -0.2242, -0.35618]
-}
-tracks/59/type = "value"
-tracks/59/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:scale:x")
-tracks/59/interp = 1
-tracks/59/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.45286, 1.60006, 1.57651, 1.53467, 1.53467, 1.53467, 1.53467, 1.53467, 1.53467, 1.53467, 1.53467, 1.53467, 1.57651, 1.60006, 1.45286]
-}
-tracks/60/type = "value"
-tracks/60/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR:scale:y")
-tracks/60/interp = 1
-tracks/60/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.86515, 0.61575, 0.45039, 0.39631, 0.39631, 0.39631, 0.39631, 0.39631, 0.39631, 0.39631, 0.39631, 0.39631, 0.45039, 0.61575, 0.86515]
-}
-tracks/61/type = "value"
-tracks/61/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:rotation")
-tracks/61/interp = 1
-tracks/61/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.40504, 0.64112, 0.95775, 1.10095, 1.10095, 1.10095, 1.10095, 1.10095, 1.10095, 1.10095, 1.10095, 1.10095, 0.95775, 0.64112, 0.40504]
-}
-tracks/62/type = "value"
-tracks/62/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:skew")
-tracks/62/interp = 1
-tracks/62/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [-0.16311, -0.38675, -0.67806, -0.80097, -0.80097, -0.80097, -0.80097, -0.80097, -0.80097, -0.80097, -0.80097, -0.80097, -0.67806, -0.38675, -0.16311]
-}
-tracks/63/type = "value"
-tracks/63/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:scale:x")
-tracks/63/interp = 1
-tracks/63/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.03468, 1.1419, 1.46458, 1.74117, 1.74117, 1.74117, 1.74117, 1.74117, 1.74117, 1.74117, 1.74117, 1.74117, 1.46458, 1.1419, 1.03468]
-}
-tracks/64/type = "value"
-tracks/64/path = NodePath("Skeleton2D/Root/UpperArmR/ForearmR/PawR:scale:y")
-tracks/64/interp = 1
-tracks/64/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [1.37771, 1.26318, 1.08297, 0.97267, 0.97267, 0.97267, 0.97267, 0.97267, 0.97267, 0.97267, 0.97267, 0.97267, 1.08297, 1.26318, 1.37771]
-}
-tracks/65/type = "value"
-tracks/65/path = NodePath("Coffee:position:x")
-tracks/65/interp = 1
-tracks/65/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [414.0, 414.0, 417.28, 436.14, 451.31, 455.0, 455.0, 455.0, 455.0, 455.0, 450.08, 433.68, 417.28, 414.0, 414.0]
-}
-tracks/66/type = "value"
-tracks/66/path = NodePath("Coffee:position:y")
-tracks/66/interp = 1
-tracks/66/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [766.0, 766.0, 759.04, 718.27, 684.73, 674.95, 673.15, 674.65, 673.0, 674.35, 687.04, 723.34, 759.04, 766.0, 766.0]
-}
-tracks/67/type = "value"
-tracks/67/path = NodePath("Coffee:rotation")
-tracks/67/interp = 1
-tracks/67/keys = {
-"times": PackedFloat32Array(0, 0.16, 0.32, 0.5, 0.68, 0.83, 1.02, 1.19, 1.34, 1.52, 1.72, 1.9, 2.1, 2.25, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.0, 0.0, 0.0, 0.05, 0.14, 0.27, 0.39, 0.29, 0.4, 0.31, 0.16, 0.06, 0.0, 0.0, 0.0]
-}
-tracks/68/type = "value"
-tracks/68/path = NodePath("Coffee:modulate:a")
-tracks/68/interp = 1
-tracks/68/keys = {
-"times": PackedFloat32Array(0, 0.12, 0.27, 2.1, 2.27, 2.4),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
-"update": 0,
-"values": [0.0, 0.0, 1.0, 1.0, 0.0, 0.0]
-}
-
-tracks/69/type = "value"
-tracks/69/path = NodePath("Coffee:texture")
-tracks/69/interp = 0
-tracks/69/keys = {
-"times": PackedFloat32Array(0, 0.72, 0.83, 1.57, 1.68),
-"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
-"update": 1,
-"values": [ExtResource("cup"), ExtResource("tilt"), ExtResource("bottom"), ExtResource("tilt"), ExtResource("cup")]
-}
-
 [resource]
 _data = {&"RESET": SubResource("Animation_RESET"),
 &"sleep_peek": SubResource("Animation_sleep_peek"),
@@ -8133,8 +6320,5 @@ _data = {&"RESET": SubResource("Animation_RESET"),
 &"peek": SubResource("Animation_peek"),
 &"think": SubResource("Animation_think"),
 &"typing": SubResource("Animation_typing"),
-&"texting": SubResource("Animation_texting"),
 &"smash": SubResource("Animation_smash"),
-&"shake": SubResource("Animation_shake"),
-&"sip": SubResource("Animation_sip"),
-&"sip_phone": SubResource("Animation_sip_phone")}
+&"sip": SubResource("Animation_sip")}

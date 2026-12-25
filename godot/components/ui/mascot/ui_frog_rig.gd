@@ -15,14 +15,13 @@ const SYMBOLS: String = "01<>7:=+/$%#@{}[]"
 @onready var right_eye: Sprite2D = %PupilRArt
 @onready var _left_lid: Sprite2D = %SleepLArt
 @onready var _right_lid: Sprite2D = %SleepRArt
-@onready var _left_upper_lid: Sprite2D = %LidLArt
-@onready var _right_upper_lid: Sprite2D = %LidRArt
+@onready var _left_brow: Bone2D = %LidL
+@onready var _right_brow: Bone2D = %LidR
 @onready var _left_rest: Vector2 = left_eye.position
 @onready var _right_rest: Vector2 = right_eye.position
 @onready var monitor: Sprite2D = %Monitor
 @onready var monitor_glow: Sprite2D = %MonitorGlow
 @onready var keyboard: Sprite2D = %Keyboard
-@onready var phone: Sprite2D = %Phone
 @onready var coffee: Sprite2D = %Coffee
 @onready var glasses: Sprite2D = %Glasses
 @onready var thought: Sprite2D = %Thought
@@ -73,42 +72,42 @@ func pose(clip: StringName, seconds: float, gaze: Vector2 = Vector2.ZERO, rain_t
 	var shift: Vector2 = gaze * Vector2(19, 13)
 	left_eye.position = _left_rest + shift
 	right_eye.position = _right_rest + shift
-	coffee.visible = clip == &"sip" or clip == &"sip_phone"
+	coffee.visible = clip == &"sip"
 	monitor.visible = clip == &"typing" or clip == &"smash" or clip == &"sip"
 	keyboard.visible = monitor.visible
-	phone.visible = clip == &"texting" or clip == &"shake" or clip == &"sip_phone"
 	idea.visible = clip == &"think"
 	sleep_sign.visible = clip == &"sleep_peek" and _left_lid.visible and _right_lid.visible
 	thought.visible = idea.visible or sleep_sign.visible
 	if sleep_sign.visible:
 		thought.position.y = 220.0 + 12.0 * cos(seconds * 5.0)
 		sleep_sign.position = thought.position + Vector2(3, -12)
-	var angry: bool = clip == &"smash" or clip == &"shake"
+	var angry: bool = clip == &"smash"
 	var heat: float = 1.0 if angry else 0.0
 	_face.set_shader_parameter(&"anger", heat)
 	_skin.set_shader_parameter(&"anger", heat)
 	var glow: float = 0.82 + 0.12 * sin(seconds * 5.0) + 0.06 * sin(seconds * 18.0)
-	monitor_glow.visible = clip == &"smash"
+	monitor_glow.visible = angry
 	monitor_glow.modulate.a = glow
 	_face.set_shader_parameter(&"alarm", monitor_glow.visible)
-	_face.set_shader_parameter(&"brightness", glow if monitor.visible or phone.visible else 0.0)
-	_face.set_shader_parameter(&"source", Vector2(0.5, 0.82) if phone.visible else Vector2(0.91, 0.57))
+	_face.set_shader_parameter(&"brightness", glow if monitor.visible else 0.0)
 
 
 func pose_for_icon(clip: StringName, seconds: float) -> void:
 	pose(clip, seconds)
 	thought.hide()
 	sleep_sign.hide()
-	_left_upper_lid.visible = clip != &"chill"
-	_right_upper_lid.visible = clip != &"chill"
+	if clip == &"chill":
+		for brow: Bone2D in [_left_brow, _right_brow]:
+			brow.position.y = -416.0
+			brow.scale.y = 0.72
+		# The two eyes have different centers in the original drawing.
+		left_eye.position = Vector2(5, 10)
+		right_eye.position = Vector2(-3, 2)
 
 
-func reveal_device(amount: float) -> void:
-	if phone.visible:
-		phone.scale = Vector2.ONE * amount
-	else:
-		monitor.scale = Vector2.ONE * amount
-		monitor.position.y = 824.0 - 150.0 * amount
-		keyboard.scale.y = amount
-		keyboard.offset.y = 42.0 * (1.0 - amount)
-		monitor_glow.modulate.a *= amount
+func reveal_desk(amount: float) -> void:
+	monitor.scale = Vector2.ONE * amount
+	monitor.position.y = 824.0 - 150.0 * amount
+	keyboard.scale.y = amount
+	keyboard.offset.y = 42.0 * (1.0 - amount)
+	monitor_glow.modulate.a *= amount
