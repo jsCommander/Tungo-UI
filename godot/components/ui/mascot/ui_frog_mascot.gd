@@ -2,9 +2,7 @@ class_name FrogMascot extends Control
 
 # --- Constants ---
 
-const WORK_REACTIONS: Array[StringName] = [&"sip", &"pill", &"protest"]
-const BOOST_SECONDS: float = 3.0
-const RAIN_SECONDS: float = 4.4
+const WORK_REACTIONS: Array[StringName] = [&"coffee", &"matrix", &"protest"]
 
 # --- Signals ---
 
@@ -12,25 +10,45 @@ signal petted
 
 # --- @onready ---
 
+@onready var player: AnimationPlayer = %AnimationPlayer
+@onready var _chest: Bone2D = %Chest
 @onready var rig: Node2D = %Rig
-@onready var artwork: FrogRig = %Artwork
-@onready var mood_effects: FrogMoodEffects = %MoodEffects
+@onready var left_paw: Bone2D = %PawL
+@onready var right_paw: Bone2D = %PawR
+@onready var placard: Sprite2D = %Placard
+@onready var sleep_sign: Sprite2D = %FxSleepArt
+@onready var idea: Label = %Idea
+@onready var left_eye: Sprite2D = %PupilLArt
+@onready var right_eye: Sprite2D = %PupilRArt
+@onready var upper_lid: Sprite2D = %UpperLidL
+@onready var lower_lid: Sprite2D = %LowerLidL
+@onready var _left_rest: Vector2 = left_eye.position
+@onready var _right_rest: Vector2 = right_eye.position
+@onready var monitor: Sprite2D = %Monitor
+@onready var monitor_glow: Sprite2D = %MonitorGlow
+@onready var keyboard: Sprite2D = %Keyboard
+@onready var coffee: Sprite2D = %Coffee
+@onready var sparks: Node2D = %Sparks
+@onready var pill: Sprite2D = %Pill
+@onready var glasses: Sprite2D = %Glasses
+@onready var thought: Sprite2D = %Thought
+@onready var body: Sprite2D = %BodyArt
+@onready var mood_effects: Node2D = %MoodEffects
+@onready var first_shout: Label = %First
+@onready var second_shout: Label = %Second
 
 # --- State ---
 
+var _previous_height: float = 1.0
+
 var connection_state: Constants.ConnectionState = Constants.ConnectionState.DISCONNECTED
-var expression: StringName = &"sleep"
 var tracking_enabled: bool = true
 var gaze_target: Vector2 = Vector2.ZERO
 var _loading: bool = false
 var _has_target: bool = false
 var _gaze: Vector2 = Vector2.ZERO
-var _motion_time: float = 0.0
-var _reaction: StringName = &""
-var _reaction_time: float = 0.0
+var _reacting: bool = false
 var _next_reaction: int = 0
-var _work_time: float = 0.0
-var _device_time: float = 0.0
 var _pet_pressed: bool = false
 
 # --- Lifecycle ---
@@ -39,8 +57,11 @@ func _ready() -> void:
 	resized.connect(_on_resized)
 	gui_input.connect(_on_gui_input)
 	get_window().focus_exited.connect(_on_focus_exited)
-	_apply_expression()
+	player.animation_finished.connect(_on_animation_finished)
+	visibility_changed.connect(_on_visibility_changed)
 	_layout_rig()
+	_play_state()
+	_on_visibility_changed()
 
 
 func _notification(what: int) -> void:
@@ -66,31 +87,31 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_visible_in_tree():
+	if not is_visible_in_tree() or player.current_animation_position < player.get_animation(&"wave").get_marker_time(&"follow"):
 		return
-	_motion_time += delta
-	_device_time += delta
-	if _reaction != &"":
-		_reaction_time += delta
-		if _reaction_time >= _reaction_duration():
-			_reaction = &""
-			_apply_expression()
-	if _reaction == &"wave" and _reaction_time >= artwork.follow_start:
-		var direction: Vector2 = Vector2.ZERO
-		if _has_target and tracking_enabled:
-			direction = (gaze_target - get_global_rect().get_center()) / 180.0
-		_gaze = _gaze.lerp(direction.limit_length(1.0), 1.0 - exp(-delta * 12.0))
-	elif expression == &"happy":
-		if _reaction == &"sip":
-			_work_time = maxf(0.0, _reaction_time - artwork.sip.length) * 2.0
-		elif _reaction == &"pill":
-			_work_time = maxf(0.0, _reaction_time - artwork.swallow.length)
-		elif _reaction != &"protest":
-			_work_time += delta
-	_pose()
-	mood_effects.animate(_motion_time)
+	var direction: Vector2 = Vector2.ZERO
+	if _has_target and tracking_enabled:
+		direction = (gaze_target - get_global_rect().get_center()) / 180.0
+	_gaze = _gaze.lerp(direction.limit_length(1.0), 1.0 - exp(-delta * 12.0))
+	_look(_gaze)
 
 # --- Handlers ---
+
+func _on_visibility_changed() -> void:
+	player.active = is_visible_in_tree()
+
+
+func _on_breath_transition() -> void:
+	var weight: float = smoothstep(0.0, 0.22, player.current_animation_position)
+	_chest.scale.y = lerpf(_previous_height, _chest.scale.y, weight)
+	if weight >= 1.0:
+		player.mixer_applied.disconnect(_on_breath_transition)
+
+
+func _on_animation_finished(_clip: StringName) -> void:
+	if _reacting:
+		_play_state()
+
 
 func _on_resized() -> void:
 	_layout_rig()
@@ -121,10 +142,8 @@ func present(state: Constants.ConnectionState, loading: bool = false) -> void:
 		return
 	connection_state = state
 	_loading = loading
-	_reaction = &""
-	_work_time = 0.0
 	if is_node_ready():
-		_apply_expression()
+		_play_state()
 
 
 func look_at_point(point: Vector2) -> void:
@@ -133,87 +152,56 @@ func look_at_point(point: Vector2) -> void:
 
 
 func pet() -> void:
-	if _loading or _reaction != &"":
+	if _loading or _reacting:
 		return
-	_reaction_time = 0.0
+	var clip: StringName
 	if connection_state == Constants.ConnectionState.DISCONNECTED:
-		_reaction = &"wave"
-		_gaze = Vector2.ZERO
+		clip = &"wave"
+		set_process(true)
 	elif connection_state == Constants.ConnectionState.CONNECTED:
-		_reaction = WORK_REACTIONS[_next_reaction]
+		clip = WORK_REACTIONS[_next_reaction]
 		_next_reaction = (_next_reaction + 1) % WORK_REACTIONS.size()
-		_work_time = 0.0
-	_apply_expression()
+	else:
+		return
+	_reacting = true
+	_play(clip)
 	petted.emit()
+
 
 # --- Private ---
 
-func _reaction_duration() -> float:
-	match _reaction:
-		&"wave":
-			return artwork.wave.length
-		&"sip":
-			return artwork.sip.length + BOOST_SECONDS
-		&"protest":
-			return artwork.protest.length
-		&"pill":
-			return artwork.swallow.length + RAIN_SECONDS
-		_:
-			return 0.0
+func _look(direction: Vector2) -> void:
+	var shift: Vector2 = direction * Vector2(19, 13)
+	left_eye.position = _left_rest + shift
+	right_eye.position = _right_rest + shift
 
 
-func _expression_for_state() -> StringName:
-	if _loading:
-		return &"checking"
+func _play_state() -> void:
+	_reacting = false
+	set_process(false)
+	_gaze = Vector2.ZERO
+	_look(_gaze)
 	match connection_state:
-		Constants.ConnectionState.DISCONNECTED:
-			return &"wave" if _reaction == &"wave" else &"sleep"
-		Constants.ConnectionState.CONNECTED:
-			return &"happy"
-		Constants.ConnectionState.ERROR:
-			return &"error"
+		Constants.ConnectionState.DISCONNECTED when not _loading:
+			_play(&"sleep")
+		Constants.ConnectionState.CONNECTED when not _loading:
+			_play(&"typing")
+		Constants.ConnectionState.ERROR when not _loading:
+			_play(&"smash")
 		_:
-			return &"checking"
+			_play(&"think")
 
 
-func _apply_expression() -> void:
-	var next: StringName = _expression_for_state()
-	if expression != next:
-		_motion_time = 0.0
-		if expression != &"happy" and expression != &"error":
-			_device_time = 0.0
-	expression = next
-	_pose()
-	mood_effects.present(expression)
-	mood_effects.animate(_motion_time)
-
-
-func _pose() -> void:
-	match expression:
-		&"sleep":
-			var breath: float = 0.5 - 0.5 * cos(_motion_time * TAU / 3.6)
-			artwork.pose(&"sleep_peek", lerpf(6.0, 16.0, breath) / 18.0)
-		&"error":
-			artwork.pose(&"smash", FrogAnimation.anger_phase(_motion_time))
-		&"happy":
-			var sipping: bool = _reaction == &"sip" and _reaction_time < artwork.sip.length
-			var swallowing: bool = _reaction == &"pill" and _reaction_time < artwork.swallow.length
-			if _reaction == &"protest" or sipping or swallowing:
-				artwork.pose(_reaction, _reaction_time)
-			else:
-				var rain_time: float = _work_time if _reaction == &"pill" else -1.0
-				artwork.pose(&"typing", fposmod(_work_time, 2.4), Vector2.ZERO, rain_time)
-		&"wave":
-			artwork.pose(&"wave", _reaction_time, _gaze)
-		_:
-			artwork.pose(&"think", fposmod(_motion_time, 2.4))
-	if artwork.monitor.visible:
-		artwork.reveal_desk(smoothstep(0.0, 0.32, _device_time))
+func _play(clip: StringName) -> void:
+	# Blend only an interrupted breath; props must switch on the first frame.
+	_previous_height = _chest.scale.y
+	if not is_equal_approx(_previous_height, 1.0) and not player.mixer_applied.is_connected(_on_breath_transition):
+		player.mixer_applied.connect(_on_breath_transition)
+	player.play(clip)
+	player.advance(0.0)
 
 
 func _layout_rig() -> void:
 	var factor: float = minf(size.x / 512.0, size.y / 416.0)
 	rig.scale = Vector2.ONE * factor
 	rig.position = Vector2(size.x / 2.0, size.y)
-	mood_effects.scale = Vector2.ONE * factor
-	mood_effects.position = Vector2((size.x - 512.0 * factor) / 2.0, size.y - 416.0 * factor)

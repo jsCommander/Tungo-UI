@@ -44,10 +44,8 @@ def build_worker(go: str, target: str, files: dict[str, Path], output: Path, *,
 def stage_project(stage: Path, payload: Path, extension: bool = False) -> None:
     for pattern in ("installer/*", "components/vpn/backend_connection.gd*",
                     "components/ui/ui_kit/controls/ui_kit_progress_bar.*",
-                    "components/ui/mascot/ui_frog_*", "globals/constants.gd*", "globals/frog_animation.gd*",
-                    "resources/themes/frog_*", "assets/ui/mascot/parts/*.png*",
-                    "assets/ui/mascot/frog_moves.tres",
-                    "assets/ui/mascot/pupil.png*",
+                    "components/ui/mascot/ui_frog_mascot.*", "globals/constants.gd*",
+                    "assets/ui/mascot/parts/*.png*",
                     "resources/themes/industrial*",
                     "resources/themes/dark.tres", "resources/fonts/roboto_mono_*.tres",
                     "assets/ui/fonts/RobotoMono-Variable.ttf*",
@@ -55,7 +53,7 @@ def stage_project(stage: Path, payload: Path, extension: bool = False) -> None:
                     "assets/ui/icons/lucide/copy.svg*", "assets/ui/icons/lucide/download.svg*",
                     "assets/generated/frog-chill-*.png*"):
         for source in UI.glob(pattern):
-            if source.is_file():
+            if source.is_file() and source.name.removesuffix(".import") not in ("phone.png", "fx.anger.png"):
                 target = stage / source.relative_to(UI)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, target)
