@@ -13,9 +13,17 @@ func _ready() -> void:
 
 # --- Private ---
 
+func _eyelids_at(mascot: FrogMascot, closure: float) -> bool:
+	for lid: Sprite2D in [mascot.upper_lid, mascot.lower_lid, mascot.right_upper_lid, mascot.right_lower_lid]:
+		var material: ShaderMaterial = lid.material as ShaderMaterial
+		if not lid.is_visible_in_tree() or not is_equal_approx(material.get_shader_parameter(&"closure"), closure):
+			return false
+	return true
+
+
 func _run() -> void:
 	# Both layouts play the mascot reactions in real time, including the coffee boost.
-	tests.timeout_seconds = 55.0
+	tests.timeout_seconds = 65.0
 	await tests.describe("Home", func() -> void:
 		await tests.it("keeps connection controls reachable when the window grows and shrinks", func() -> void:
 			await story.open()
@@ -260,7 +268,7 @@ func _run() -> void:
 			var status_y: float = home.hero_status.global_position.y
 			await story.click(home.scope.mascot)
 			tests.check(home.scope.mascot.thought.is_visible_in_tree() and story.pets == 0, "Initialization shows a thought bubble and ignores pet taps")
-			tests.check(home.scope.mascot.left_eye.visible and home.scope.mascot.right_eye.visible, "Both eyes are open during initialization")
+			tests.check(_eyelids_at(home.scope.mascot, 0.0), "Both eyes are open during initialization")
 			await story.capture("waiting-for-service")
 			var confirmed: VpnView = VpnView.new()
 			confirmed.received = true
@@ -374,13 +382,14 @@ func _run() -> void:
 				var bottom: float = lower.get_shader_parameter(&"closure")
 				return top > 0.0 and top < 1.0 and bottom > 0.0 and bottom < 1.0
 			, "Both eyelids move towards each other before the blink", 2.5)
-			var eyes_closed: Callable = func() -> bool: return not mascot.left_eye.visible and not mascot.right_eye.visible
+			var eyes_closed: Callable = func() -> bool: return _eyelids_at(mascot, 1.0)
 			await story.until(eyes_closed, "The typing frog closes both eyes", 2.5)
 			await get_tree().create_timer(0.25).timeout
 			tests.check(eyes_closed.call(), "The blink holds long enough to see the closed eyes")
-			tests.check(mascot.upper_lid.z_index > mascot.lower_lid.z_index and upper.get_shader_parameter(&"closure") == 1.0 and lower.get_shader_parameter(&"closure") == 1.0, "The upper eyelid overlaps the lower eyelid at full closure")
+			tests.check(mascot.upper_lid.z_index > mascot.lower_lid.z_index and mascot.right_upper_lid.z_index > mascot.right_lower_lid.z_index, "The upper eyelids overlap the lower eyelids at full closure")
+			tests.check(mascot.left_eye.is_visible_in_tree() and mascot.right_eye.is_visible_in_tree(), "Both pupils stay behind the moving lids during a blink")
 			await story.capture("frog-blink")
-			await story.until(func() -> bool: return mascot.left_eye.visible and mascot.right_eye.visible, "Both eyes reopen while typing", 0.6)
+			await story.until(func() -> bool: return _eyelids_at(mascot, 0.0), "Both eyes reopen while typing", 0.6)
 			await story.click(mascot)
 			await story.until(func() -> bool: return mascot.coffee.is_visible_in_tree() and mascot.coffee.modulate.a > 0.9, "The frog lifts a coffee at the keyboard")
 			tests.check(mascot.monitor.visible and mascot.keyboard.visible, "The desk stays visible during the sip")
@@ -401,13 +410,15 @@ func _run() -> void:
 			story.shell.present(story.view)
 			await story.until(func() -> bool: return mascot.monitor_glow.visible and mascot.keyboard.position.y > 795.0, "The angry frog hits the keyboard under the red monitor glow")
 			tests.check(not mascot.glasses.visible, "The error interrupts the glasses reaction")
+			tests.check(mascot.monitor_fault.is_visible_in_tree(), "The monitor sparks from the first impact")
 			await story.capture("frog-mobile-error")
 			story.view.snapshot.state = Constants.ConnectionState.DISCONNECTED
 			story.view.snapshot.last_error = null
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(not mascot.monitor.visible and not mascot.keyboard.visible and not mascot.left_eye.visible, "Disconnecting hides the desk and closes the eyes")
+			tests.check(not mascot.monitor.visible and not mascot.keyboard.visible and _eyelids_at(mascot, 1.0), "Disconnecting hides the desk and closes the eyes")
 			tests.check(not mascot.monitor_glow.visible and not mascot.mood_effects.visible and mascot.sleep_sign.is_visible_in_tree(), "Sleep clears the error glow and shouts and restores the sleep bubble")
+			tests.check(not mascot.monitor_fault.visible, "Disconnecting clears the monitor fault")
 		)
 
 		await tests.it("wakes with both eyes open, waves, follows the pointer and goes back to sleep", func() -> void:
@@ -416,7 +427,7 @@ func _run() -> void:
 			var bottom: Vector2 = mascot.body.get_rect().end
 			var resting_corner: Vector2 = mascot.body.to_global(bottom)
 			tests.check(mascot.thought.is_visible_in_tree() and mascot.sleep_sign.is_visible_in_tree() and not mascot.idea.visible, "The sleeping frog dreams of ZZZ")
-			tests.check(not mascot.left_eye.visible and not mascot.right_eye.visible, "Both eyes close during sleep")
+			tests.check(_eyelids_at(mascot, 1.0), "Both eyes close during sleep")
 			await story.frames()
 			var height: float = mascot.body.global_scale.y
 			await story.until(func() -> bool: return mascot.body.global_scale.y > height * 1.04, "The sleeping frog takes a deep breath", 2.0)
@@ -425,13 +436,13 @@ func _run() -> void:
 			await story.capture("frog-sleep-animation")
 			var paw_y: float = mascot.right_paw.global_position.y
 			await story.click(mascot)
-			tests.check(mascot.left_eye.visible and mascot.right_eye.visible, "Petting opens both eyes")
+			await story.until(func() -> bool: return _eyelids_at(mascot, 0.0), "Petting opens both eyes", 0.5)
 			var left_x: float = mascot.left_eye.global_position.x
 			var right_x: float = mascot.right_eye.global_position.x
 			story.move_pointer(mascot.get_global_rect().end)
 			await story.until(func() -> bool: return mascot.right_paw.global_position.y < paw_y - 40.0, "The frog raises a paw to wave", 1.2)
 			tests.check(mascot.body.to_global(bottom).distance_to(resting_corner) < 1.0, "Waving keeps the frog seated")
-			tests.check(mascot.left_eye.visible and mascot.right_eye.visible and is_equal_approx(mascot.left_eye.global_position.x, left_x) and is_equal_approx(mascot.right_eye.global_position.x, right_x), "The frog looks straight ahead while waving")
+			tests.check(_eyelids_at(mascot, 0.0) and is_equal_approx(mascot.left_eye.global_position.x, left_x) and is_equal_approx(mascot.right_eye.global_position.x, right_x), "The frog looks straight ahead while waving")
 			await story.capture("frog-wave")
 			await story.click(mascot)
 			tests.check(story.pets == 1 and mascot.right_paw.global_position.y < paw_y - 40.0, "Another click cannot restart the wave")
@@ -441,7 +452,7 @@ func _run() -> void:
 			story.move_pointer(mascot.get_global_rect().position)
 			await story.until(func() -> bool: return mascot.left_eye.global_position.x < left_x - 2.0 and mascot.right_eye.global_position.x < right_x - 2.0, "Both eyes follow a change in direction", 0.7)
 			tests.check(not mascot.thought.visible and not mascot.sleep_sign.visible and story.connections == 0 and story.shell.home.connection_status.text == "Не подключено", "Petting stops the Z symbols and wakes the frog without connecting")
-			await story.until(func() -> bool: return mascot.sleep_sign.is_visible_in_tree() and not mascot.left_eye.visible and not mascot.right_eye.visible, "Both eyes close and the sleep bubble returns", 2.7)
+			await story.until(func() -> bool: return mascot.sleep_sign.is_visible_in_tree() and _eyelids_at(mascot, 1.0), "Both eyes close and the sleep bubble returns", 2.7)
 		)
 
 		await tests.it("animates work and grumbling without confusing requests with confirmed states", func() -> void:
@@ -460,7 +471,7 @@ func _run() -> void:
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(not mascot.mood_effects.visible and mascot.left_eye.visible and mascot.right_eye.visible, "A confirmed connection uses separately layered open eyes without sleep or error symbols")
+			tests.check(not mascot.mood_effects.visible and _eyelids_at(mascot, 0.0), "A confirmed connection uses separately layered open eyes without sleep or error symbols")
 			tests.check(mascot.monitor.visible and mascot.keyboard.visible and not mascot.thought.visible, "The connected desktop frog works at a keyboard and monitor")
 			tests.check(mascot.body.to_global(bottom).distance_to(resting_corner) < 1.0, "Typing keeps the frog rooted in place")
 			var typing_gaze: Vector2 = mascot.right_eye.global_position
@@ -471,13 +482,16 @@ func _run() -> void:
 			await story.until(func() -> bool: return mascot.coffee.is_visible_in_tree() and mascot.coffee.position.y < 700.0, "The frog brings coffee to its mouth")
 			tests.check(mascot.body.to_global(bottom).distance_to(resting_corner) < 1.0, "Lifting the mug keeps the frog seated")
 			tests.check(mascot.sparks.modulate.a == 0.0, "The keyboard does not spark during the sip")
+			tests.check(mascot.left_fire.modulate.a == 0.0 and mascot.right_fire.modulate.a == 0.0, "The eyes stay unlit during the sip")
 			await story.until(func() -> bool: return not mascot.coffee.visible and mascot.keyboard.visible, "The frog returns to typing after coffee")
 			await story.until(func() -> bool: return mascot.sparks.modulate.a > 0.9 and mascot.left_eye.scale.x < 0.8 and mascot.right_eye.scale.x < 0.8, "Sparks and small pupils show the speed boost", 0.5)
+			tests.check(mascot.left_fire.modulate.a > 0.9 and mascot.right_fire.modulate.a > 0.9, "Both eyes burn during fast typing")
 			await story.capture("frog-coffee-boost")
 			await story.click(mascot)
 			tests.check(not mascot.glasses.visible, "Clicking during faster typing does not interrupt the boost")
 			await story.until(func() -> bool: return mascot.player.current_animation == &"typing", "The complete coffee clip returns to normal typing", 4.0)
 			tests.check(mascot.sparks.modulate.a == 0.0 and mascot.left_eye.scale == Vector2.ONE and mascot.right_eye.scale == Vector2.ONE, "The boost leaves no sparks or pupil changes behind")
+			tests.check(mascot.left_fire.modulate.a == 0.0 and mascot.right_fire.modulate.a == 0.0, "Normal typing clears both flames")
 			await story.click(mascot)
 			var pill: Sprite2D = mascot.pill
 			await story.until(func() -> bool: return pill.is_visible_in_tree() and pill.scale.x > 0.95, "The frog shows a red pill before the rain", 1.0)
@@ -487,6 +501,11 @@ func _run() -> void:
 			await story.until(func() -> bool: return not pill.visible, "The frog swallows the pill", 0.6)
 			tests.check(not mascot.glasses.visible and mascot.monitor.visible, "The pill disappears before the glasses come down")
 			await story.until(func() -> bool: return mascot.glasses.is_visible_in_tree() and mascot.glasses.modulate.a > 0.95, "The frog puts on glasses at the keyboard")
+			await story.until(func() -> bool:
+				var left: Vector2 = mascot.glasses.to_local(mascot.left_eye.global_position)
+				var right: Vector2 = mascot.glasses.to_local(mascot.right_eye.global_position)
+				return left.distance_to(Vector2(-131, 0)) < 5.0 and right.distance_to(Vector2(131, 0)) < 5.0
+			, "Both pupils settle behind the centres of the lenses", 0.6)
 			await story.capture("frog-rain")
 			await story.until(func() -> bool: return not mascot.glasses.visible, "The glasses come off after the green rain")
 			await story.click(mascot)
@@ -516,6 +535,23 @@ func _run() -> void:
 			await story.until(func() -> bool: return not sign.visible, "The frog puts the sign away", 4.0)
 			var paw_y: float = mascot.right_paw.global_position.y
 			await story.until(func() -> bool: return absf(mascot.right_paw.global_position.y - paw_y) > 1.0, "Typing resumes after the protest", 0.6)
+			var whisker_rest: Vector2 = mascot.whiskers.position
+			var whisker_width: float = mascot.whiskers.global_transform.x.length()
+			await story.click(mascot)
+			await story.until(func() -> bool: return mascot.whiskers.global_position.x > face_center + eye_spacing * 0.45, "The moustache first flies right", 1.5)
+			await story.until(func() -> bool: return mascot.whiskers.global_position.y < mascot.left_eye.global_position.y - eye_spacing * 0.5, "The moustache flies above the eyes", 1.8)
+			await story.click(mascot)
+			tests.check(story.pets == 5 and not mascot.coffee.visible, "A second click cannot interrupt the flying moustache")
+			await story.until(func() -> bool: return mascot.whiskers.global_position.x < face_center - eye_spacing * 0.4, "The moustache sweeps left before the catch", 1.5)
+			tests.check(absf(mascot.whiskers.global_transform.x.length() / whisker_width - 1.0) < 0.01, "The moustache stays full size in flight")
+			await story.until(func() -> bool:
+				var palm: Vector2 = mascot.left_paw.to_global(Vector2(0, 46))
+				var head_top: float = mascot.body.to_global(mascot.body.get_rect().position).y
+				return absf(palm.x - face_center) < eye_spacing * 0.2 and palm.y < head_top and palm.distance_to(mascot.whiskers.global_position) < eye_spacing * 0.1
+			, "The left paw catches the moustache directly above the head", 2.4)
+			tests.check(absf(mascot.whiskers.global_transform.y.length() / whisker_width - 1.0) < 0.01, "Crouching does not squash the moustache")
+			await story.until(func() -> bool: return mascot.whiskers.position.is_equal_approx(whisker_rest) and _eyelids_at(mascot, 1.0), "The frog presses the moustache back onto its face", 1.0)
+			await story.until(func() -> bool: return mascot.player.current_animation == &"typing", "Typing resumes after the catch", 1.7)
 			await story.click(mascot)
 			tests.check(mascot.coffee.visible, "The next click starts a new coffee reaction")
 			await story.until(func() -> bool: return mascot.coffee.modulate.a > 0.9, "The mug is visible before a connection failure", 1.0)
@@ -530,15 +566,21 @@ func _run() -> void:
 			tests.check(mascot.monitor_glow.is_visible_in_tree(), "The monitor casts a red glow during a failure")
 			tests.check(mascot.right_eye.global_position.y > typing_gaze.y and mascot.right_eye.global_position.x >= typing_gaze.x - 1.0, "The angry frog looks down and right towards the monitor")
 			await story.until(func() -> bool: return mascot.keyboard.position.y > 795.0, "The keyboard bounces under the frog's paws", 0.65)
-			await story.until(func() -> bool: return mascot.first_shout.modulate.a > 0.95 and mascot.second_shout.visible, "The frog shouts successive words")
-			tests.check(mascot.first_shout.text.contains("***") and mascot.first_shout.modulate.r > mascot.first_shout.modulate.g, "The shout is censored and red")
+			await story.until(func() -> bool: return mascot.first_shout.modulate.a > 0.95 and mascot.second_shout.visible, "The frog shouts successive bursts of symbols")
+			var symbols: RegEx = RegEx.create_from_string("^[#@!%&?']+$")
+			tests.check(symbols.search(mascot.first_shout.text) != null and mascot.first_shout.modulate.r > mascot.first_shout.modulate.g, "The red shout contains only punctuation")
 			await story.capture("frog-grumble-animation")
 			var first_shout: String = mascot.first_shout.text
 			await story.until(func() -> bool: return mascot.first_shout.visible and mascot.first_shout.text != first_shout, "The frog keeps shouting while the error persists")
+			await story.until(func() -> bool: return mascot.first_shout.scale.x > 0.81 and mascot.first_shout.modulate.a > 0.6, "The new shout expands as it rises", 0.4)
+			await story.until(func() -> bool: return mascot.first_shout.scale.x < 0.7 and mascot.first_shout.modulate.a > 0.9, "The shout contracts before fading", 0.4)
 			await story.frames(2)
 			await get_tree().create_timer(mascot.player.current_animation_length).timeout
 			tests.check(mascot.body.to_global(bottom).distance_to(resting_corner) < 1.0 and mascot.monitor_glow.visible, "The frog stays seated across the anger loop boundary")
 			await story.until(func() -> bool: return mascot.keyboard.position.y > 795.0, "The frog keeps hitting the keyboard in the next cycle", 0.7)
+			tests.check(mascot.monitor_fault.is_visible_in_tree(), "Smoke and sparks continue into the next cycle")
+			await story.until(func() -> bool: return mascot.keyboard.position.y < 792.0, "The keyboard rebounds after the hit", 0.3)
+			tests.check(mascot.monitor_fault.is_visible_in_tree(), "The monitor keeps sparking between impacts")
 			await story.click(story.shell.nav_settings)
 			var hidden_pose: Transform2D = mascot.keyboard.transform
 			await get_tree().create_timer(0.1).timeout

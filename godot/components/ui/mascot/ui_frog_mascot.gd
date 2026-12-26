@@ -2,7 +2,7 @@ class_name FrogMascot extends Control
 
 # --- Constants ---
 
-const WORK_REACTIONS: Array[StringName] = [&"coffee", &"matrix", &"protest"]
+const WORK_REACTIONS: Array[StringName] = [&"coffee", &"matrix", &"protest", &"butterfly"]
 
 # --- Signals ---
 
@@ -15,6 +15,7 @@ signal petted
 @onready var rig: Node2D = %Rig
 @onready var left_paw: Bone2D = %PawL
 @onready var right_paw: Bone2D = %PawR
+@onready var whiskers: Bone2D = %Whiskers
 @onready var placard: Sprite2D = %Placard
 @onready var sleep_sign: Sprite2D = %FxSleepArt
 @onready var idea: Label = %Idea
@@ -22,13 +23,18 @@ signal petted
 @onready var right_eye: Sprite2D = %PupilRArt
 @onready var upper_lid: Sprite2D = %UpperLidL
 @onready var lower_lid: Sprite2D = %LowerLidL
+@onready var right_upper_lid: Sprite2D = %UpperLidR
+@onready var right_lower_lid: Sprite2D = %LowerLidR
 @onready var _left_rest: Vector2 = left_eye.position
 @onready var _right_rest: Vector2 = right_eye.position
 @onready var monitor: Sprite2D = %Monitor
+@onready var monitor_fault: Node2D = %Fault
 @onready var monitor_glow: Sprite2D = %MonitorGlow
 @onready var keyboard: Sprite2D = %Keyboard
 @onready var coffee: Sprite2D = %Coffee
 @onready var sparks: Node2D = %Sparks
+@onready var left_fire: ColorRect = %FireL
+@onready var right_fire: ColorRect = %FireR
 @onready var pill: Sprite2D = %Pill
 @onready var glasses: Sprite2D = %Glasses
 @onready var thought: Sprite2D = %Thought
