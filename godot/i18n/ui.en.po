@@ -405,6 +405,15 @@ msgstr "%.2f GiB"
 msgid "Открыть TunGo"
 msgstr "Open TunGo"
 
+msgid "Выйти из TunGo"
+msgstr "Quit TunGo"
+
+msgid "Выйти из TunGo?"
+msgstr "Quit TunGo?"
+
+msgid "При выходе VPN отключится."
+msgstr "Quitting will disconnect the VPN."
+
 msgid "Выход"
 msgstr "Quit"
 

@@ -15,6 +15,23 @@ func _ready() -> void:
 
 func _run() -> void:
 	await tests.describe("Navigation and appearance", func() -> void:
+		await tests.it("offers desktop exit without the tray and allows cancellation", func() -> void:
+			await story.open(Vector2i(900, 600))
+			await story.click(story.shell.nav_settings)
+			var button: Button = story.shell.settings_page.section_quit
+			if not tests.check(button.is_visible_in_tree() and story.fits(button), "Quit is reachable in Settings"):
+				return
+			await story.capture("settings-quit")
+			await story.click(button)
+			if not tests.check(story.shell.dialog_manager.is_open, "Quit asks for confirmation"):
+				return
+			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
+			tests.check((dialog.get_node("%Note") as Label).text == "При выходе VPN отключится.", "The dialog warns about disconnection")
+			await story.capture("quit-confirmation")
+			await story.click(dialog.get_node("%Cancel") as Button)
+			tests.check(not story.shell.dialog_manager.is_open and button.is_visible_in_tree() and story.disconnections == 0, "Cancel keeps Settings open without disconnecting")
+		)
+
 		await tests.it("shows button focus only during keyboard navigation", func() -> void:
 			await story.open(Vector2i(390, 844), 0)
 			await story.click(story.shell.nav_settings)

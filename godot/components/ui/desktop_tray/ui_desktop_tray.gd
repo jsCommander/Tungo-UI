@@ -33,7 +33,12 @@ func _ready() -> void:
 		return
 	if DisplayServer.has_feature(DisplayServer.FEATURE_STATUS_INDICATOR):
 		visible = true
-		_set_available(true)
+		if OS.has_feature("windows"):
+			get_tree().create_timer(1.0).timeout.connect(check_windows_icon)
+		else:
+			_set_available(true)
+	elif OS.has_feature("windows"):
+		SB.journal_ui_event.emit("tray_unsupported", "APP", "Windows tray indicator unsupported")
 	elif OS.has_feature("linux") and DisplayServer.get_name() != "headless":
 		var extension: String = OS.get_executable_path().get_base_dir().path_join("linux_tray.gdextension")
 		if OS.has_feature("editor"):
@@ -73,6 +78,22 @@ func _on_action_requested(id: int) -> void:
 	action_requested.emit(id)
 
 # --- Public ---
+
+func check_windows_icon() -> void:
+	if not visible:
+		return
+	# Explorer can lose the icon on restart. A hidden icon may also have no rect.
+	if not get_rect().has_area():
+		SB.journal_ui_event.emit("tray_retry", "APP", "Retrying Windows tray icon registration")
+		visible = false
+		visible = true
+	var located: bool = get_rect().has_area()
+	if located and not available:
+		SB.journal_ui_event.emit("tray_located", "APP", "Windows reported the tray icon position")
+	elif not located:
+		SB.journal_ui_event.emit("tray_unconfirmed", "APP", "Windows tray icon position unavailable")
+	_set_available(located)
+
 
 func present(view: VpnView, status: String) -> void:
 	var previous_icon: Texture2D = icon

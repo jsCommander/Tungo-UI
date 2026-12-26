@@ -35,6 +35,7 @@ func _ready() -> void:
 	SB.vpn_stopped.connect(_on_stopped)
 	SB.vpn_shutdown_failed.connect(_on_shutdown_failed)
 	SB.app_close_requested.connect(_on_close_requested)
+	SB.app_quit_requested.connect(quit_application)
 	SB.app_update_install_requested.connect(_on_update_install_requested)
 	if OS.has_feature("android") and Engine.has_singleton("TunGoPlatform"):
 		var host: Object = Engine.get_singleton("TunGoPlatform")
@@ -57,8 +58,13 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_node_ready() and not _quitting:
+		if OS.has_feature("windows"):
+			if _in_tray and get_window().mode != Window.MODE_MINIMIZED:
+				_in_tray = false
+				SB.journal_ui_event.emit("window_restored", "APP", "Window restored by Windows")
+			return
 		if _in_tray:
-			_show_window()
+			_show_window("focus")
 		elif get_window().mode == Window.MODE_MINIMIZED:
 			get_window().mode = Window.MODE_WINDOWED
 
@@ -68,24 +74,30 @@ func _on_vpn_state_changed(view: VpnView) -> void:
 	tray.present(view, VpnPresentation.status(view))
 	if _in_tray and ((view.snapshot.state == Constants.ConnectionState.ERROR and _last_state != view.snapshot.state)
 		or (not view.sync_message.is_empty() and view.sync_message != _last_sync_message)):
-		_show_window()
+		_show_window("vpn")
 	_last_state = view.snapshot.state
 	_last_sync_message = view.sync_message
 
 
 func _on_operation_finished(message: String, _error_code: int, _connection_command: bool) -> void:
 	if _in_tray and not message.is_empty():
-		_show_window()
+		_show_window("operation")
 
 
 func _on_close_requested() -> void:
+	if _quitting:
+		return
+	if OS.has_feature("windows"):
+		tray.check_windows_icon()
 	if OS.has_feature("android"):
 		SB.vpn_detach_requested.emit()
 		get_tree().quit()
 	# Godot forwards macOS application quit and window close as the same event.
-	elif tray.available and not OS.has_feature("macos"):
+	elif (tray.available or OS.has_feature("windows")) and not OS.has_feature("macos"):
 		_in_tray = true
 		tray.hide_window(get_window())
+		if OS.has_feature("windows"):
+			SB.journal_ui_event.emit("window_minimized", "APP", "Close requested; minimized to taskbar")
 	else:
 		quit_application()
 
@@ -93,7 +105,7 @@ func _on_close_requested() -> void:
 func _on_tray_action(id: int) -> void:
 	match id:
 		0:
-			_show_window()
+			_show_window("tray")
 		1:
 			var view: VpnView = VpnControl.view
 			if _quitting or not view.synchronized or view.snapshot.state == Constants.ConnectionState.DISCONNECTING:
@@ -107,8 +119,8 @@ func _on_tray_action(id: int) -> void:
 
 
 func _on_tray_availability_changed(available: bool) -> void:
-	if not available and _in_tray:
-		_show_window()
+	if not available and _in_tray and not OS.has_feature("windows"):
+		_show_window("unavailable")
 		SB.app_notice_requested.emit("Системный трей недоступен. Окно TunGo восстановлено.", Constants.AlertKind.INFO)
 
 
@@ -211,6 +223,8 @@ func _report_update_install_failure(error_code: int, detail: String = "") -> voi
 	VpnControl.report_update_error(error_code, true, Constants.AlertKind.ERROR, detail)
 
 
-func _show_window() -> void:
+func _show_window(reason: String) -> void:
 	_in_tray = false
 	tray.restore_window(get_window())
+	if OS.has_feature("windows"):
+		SB.journal_ui_event.emit("window_show_" + reason, "APP", "Window restore requested: " + reason)

@@ -262,6 +262,7 @@ func _mount_page(page: Constants.Page) -> Control:
 			profiles_page.present(_view)
 		Constants.Page.SETTINGS:
 			settings_page = screen as SettingsPage
+			settings_page.dialog_manager = dialog_manager
 			settings_page.page_requested.connect(show_page)
 			settings_page.apply_density(_density)
 		Constants.Page.LOGS:
