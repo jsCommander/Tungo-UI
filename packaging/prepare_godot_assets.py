@@ -10,6 +10,7 @@ ASSETS = {
     "frog-chill-dark-1024.png": "branding/frog-chill-dark-1024.png",
     "frog-chill-transparent-1024.png": "branding/frog-chill-transparent-1024.png",
     "android-launcher-background.png": "platforms/android/launcher/background.png",
+    "android-launcher-foreground.png": "platforms/android/resources/drawable-nodpi/frog_launcher_chill_foreground.png",
 }
 
 
