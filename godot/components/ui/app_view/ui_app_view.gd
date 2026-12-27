@@ -57,6 +57,7 @@ var _view: VpnView = VpnView.new()
 var _frame: StyleBoxEmpty = StyleBoxEmpty.new()
 var _keyboard_navigation: bool = false
 var _outlined_button: BaseButton
+var _pending_update: String = ""
 
 # --- Lifecycle ---
 
@@ -73,6 +74,7 @@ func _ready() -> void:
 	get_viewport().gui_focus_changed.connect(_on_focus_changed)
 	root.resized.connect(_on_viewport_resized)
 	workspace.item_rect_changed.connect(_position_notice)
+	navigation_panel.item_rect_changed.connect(_position_notice)
 	nav_home.pressed.connect(show_page.bind(Constants.Page.HOME))
 	nav_profiles.pressed.connect(show_page.bind(Constants.Page.PROFILES))
 	nav_logs.pressed.connect(show_page.bind(Constants.Page.LOGS))
@@ -80,6 +82,8 @@ func _ready() -> void:
 	back.pressed.connect(_on_go_back_requested)
 	profiles_import.pressed.connect(_on_import_requested)
 	dialog_manager.visibility_changed.connect(_on_modal_visibility_changed)
+	notice_overlay.update_requested.connect(_on_update_requested)
+	notice_overlay.alert.presentation_changed.connect(_on_notice_changed)
 	SB.sfx_play_requested.connect(audio.play_sfx)
 	SD.sfx_mute_changed.connect(audio.set_sfx_muted)
 	audio.set_sfx_muted(SD.sfx_muted)
@@ -124,6 +128,8 @@ func _on_go_back_requested() -> void:
 
 func _on_modal_visibility_changed() -> void:
 	var active: bool = dialog_manager.is_open
+	if not active:
+		_show_pending_update.call_deferred()
 	page_scroll.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if active else Control.FOCUS_BEHAVIOR_INHERITED
 	navigation.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if active else Control.FOCUS_BEHAVIOR_INHERITED
 	if home != null:
@@ -135,6 +141,15 @@ func _on_import_requested() -> void:
 		return
 	SB.journal_ui_event.emit("profile_import_opened", "PROFILES", "Profile import opened")
 	dialog_manager.open_dialog(IMPORT_DIALOG, {})
+
+
+func _on_notice_changed(active: bool) -> void:
+	if not active and not _pending_update.is_empty():
+		_show_pending_update.call_deferred()
+
+
+func _on_update_requested() -> void:
+	show_page(Constants.Page.UPDATE, true)
 
 
 func _on_viewport_resized() -> void:
@@ -175,7 +190,7 @@ func _on_viewport_resized() -> void:
 
 # --- Public ---
 
-func show_page(page: Constants.Page) -> void:
+func show_page(page: Constants.Page, from_notice: bool = false) -> void:
 	var entering: bool = page != _page
 	var screen: Control = _pages.get(page)
 	if screen == null:
@@ -197,7 +212,10 @@ func show_page(page: Constants.Page) -> void:
 	elif page == Constants.Page.ROUTING:
 		page_scroll.scroll_vertical = 0
 	elif page == Constants.Page.UPDATE and entering:
-		update_page.open()
+		_pending_update = ""
+		notice_overlay.clear_update()
+		if not from_notice:
+			update_page.open()
 
 
 func apply_appearance() -> void:
@@ -229,8 +247,28 @@ func present(next: VpnView) -> void:
 		journal_screen.present(next)
 	if routing_page != null:
 		routing_page.present(next)
+	if next.synchronized and update_page == null:
+		var api: VpnApiClient = VpnControl.release_update_api()
+		if api != null:
+			check_startup_update(api)
+
+
+func check_startup_update(api: VpnApiClient) -> void:
+	if update_page != null or _mount_page(Constants.Page.UPDATE) == null:
+		return
+	var version: String = await update_page.check_at_startup(api)
+	if not version.is_empty() and _page != Constants.Page.UPDATE:
+		_pending_update = version
+		_show_pending_update()
 
 # --- Private ---
+
+func _show_pending_update() -> void:
+	if _pending_update.is_empty() or dialog_manager.is_open or notice_overlay.alert.visible:
+		return
+	notice_overlay.show_update(_pending_update)
+	_pending_update = ""
+
 
 func _mount_page(page: Constants.Page) -> Control:
 	var path: String = PAGE_SCENES[page]
@@ -310,7 +348,12 @@ func _present_navigation() -> void:
 
 
 func _position_notice() -> void:
+	if _density == Constants.UiDensity.COMPACT:
+		var mobile_area: Rect2 = workspace.get_global_rect()
+		mobile_area.end = Vector2(mobile_area.end.x, navigation_panel.global_position.y)
+		notice_overlay.set_area(mobile_area, _density, INF)
+		return
 	var is_home: bool = _page == Constants.Page.HOME and home != null
-	var area: Rect2 = workspace.get_global_rect() if is_home or _density == Constants.UiDensity.COMPACT else get_viewport().get_visible_rect()
+	var area: Rect2 = workspace.get_global_rect() if is_home else get_viewport().get_visible_rect()
 	var above_y: float = home.statistics_bounds().position.y if is_home else INF
 	notice_overlay.set_area(area, _density, above_y)

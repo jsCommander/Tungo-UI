@@ -21,10 +21,16 @@ import (
 const Filename = "tungo.db"
 
 type Database struct {
-	db        *gorm.DB
-	sql       *sql.DB
-	directory string
+	db                *gorm.DB
+	sql               *sql.DB
+	directory         string
+	interruptedOnOpen bool
+	recoveryProfileID string
 }
+
+func (d *Database) InterruptedOnOpen() bool { return d.interruptedOnOpen }
+
+func (d *Database) RecoveryProfileOnOpen() string { return d.recoveryProfileID }
 
 func Open(directory string) (*Database, error) {
 	if !filepath.IsAbs(directory) {

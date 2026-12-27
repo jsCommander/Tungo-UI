@@ -46,6 +46,9 @@ type VPNConnectionManager struct {
 	routingRestart      string
 	enableAvailability  bool
 	refreshAvailability chan string
+	recoveryEnabled     bool
+	recoveryProfile     string
+	requestedProfile    string
 }
 
 func NewManager(p *profiles.Profiles, routes *routing.Rules, logs *journal.Journal, db *database.Database, session TunnelRunner, changed func(), enableAvailability bool) *VPNConnectionManager {
@@ -88,6 +91,7 @@ func (s *VPNConnectionManager) History(limit int) ([]models.VPNSessionRecord, er
 
 func (s *VPNConnectionManager) Connect(id string) error {
 	s.mu.Lock()
+	s.recoveryProfile = ""
 	err := s.connectLocked(id)
 	s.mu.Unlock()
 	s.changed()
@@ -148,6 +152,9 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 			if ctx.Err() == nil {
 				if snapshot.State == models.Connected {
 					s.routingApplied = selection.Revision
+					if s.snapshot.State != models.Connected {
+						s.saveRequestLocked(id)
+					}
 				}
 				snapshot.ProfileID, snapshot.SessionID = id, sessionID
 				snapshot.Stats.Interruptions = s.snapshot.Stats.Interruptions
@@ -230,6 +237,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 			}
 		}
 		if s.cancel == nil {
+			s.saveRequestLocked("")
 			if platform, ok := s.session.(sessionLifecycle); ok {
 				platform.SetActive(false)
 			}
@@ -243,6 +251,8 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 
 func (s *VPNConnectionManager) Disconnect() {
 	s.mu.Lock()
+	s.recoveryProfile = ""
+	s.saveRequestLocked("")
 	s.routingRestart = ""
 	if s.cancel != nil && s.snapshot.State != models.Disconnecting {
 		s.logProfile("info", "Disconnect requested; waiting for network cleanup", s.snapshot.ProfileID, s.snapshot.SessionID)

@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://components/ui/alert/ui_alert.gd" id="script"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_copy_label.tscn" id="copy_label"]
 
 [node name="Alert" type="PanelContainer"]
 visible = false
@@ -16,18 +17,30 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="Message" type="Label" parent="Row/Content"]
+[node name="Message" parent="Row/Content" instance=ExtResource("copy_label")]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/normal_font_size = 18
 autowrap_mode = 3
 
-[node name="Code" type="Label" parent="Row/Content"]
+[node name="OpenAction" type="Button" parent="Row/Content/Message"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_default_cursor_shape = 2
+flat = true
+
+[node name="Code" parent="Row/Content" instance=ExtResource("copy_label")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_type_variation = &"KitMuted"
-theme_override_font_sizes/font_size = 13
+theme_type_variation = &"KitCopyCode"
+theme_override_font_sizes/normal_font_size = 13
 autowrap_mode = 3
 
 [node name="Dismiss" type="Button" parent="Row"]

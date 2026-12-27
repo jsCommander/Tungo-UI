@@ -77,6 +77,13 @@ func _run() -> void:
 			await story.click(story.shell.settings_page.section_routing)
 			var page: RoutingPage = story.shell.routing_page
 			tests.check(alert.visible and alert.error_code == Constants.ErrorCode.ROUTING_STORAGE and story.fits(page.reset_button) and page.reset_button.global_position.y > page.ip_route_toggle.global_position.y, "The bottom notice explains the reset action below the rules")
+			if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+				var clipboard: String = DisplayServer.clipboard_get()
+				await story.click(alert.code_label)
+				await story.key(KEY_A, null, true)
+				await story.key(KEY_C, null, true)
+				tests.check(DisplayServer.clipboard_get() == alert.code_label.text, "The selected code line is copied as shown")
+				DisplayServer.clipboard_set(clipboard)
 			await story.click(page.back)
 			tests.check(not alert.visible, "Leaving routing clears page-specific guidance")
 		)

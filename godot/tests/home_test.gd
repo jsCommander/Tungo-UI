@@ -332,16 +332,43 @@ func _run() -> void:
 			tests.check(story.shell.home.connection_status.get_theme_color("font_color") == story.shell.home.get_theme_color("log_error", "App"), "The connection failure status is red")
 			await story.until(func() -> bool:
 				var toast: Rect2 = story.shell.notice_overlay.alert.get_global_rect()
-				return story.fits(story.shell.notice_overlay.alert) and absf(toast.end.y - (story.shell.home.statistics_bounds().position.y - 12.0)) <= 1.0,
-				"The error toast settles above mobile statistics")
+				return story.fits(story.shell.notice_overlay.alert) and absf(toast.end.y - (story.shell.navigation_panel.global_position.y - 12.0)) <= 1.0,
+				"The mobile error stays anchored above navigation")
 			await story.capture("connection-error")
+			var identifier: KitCopyLabel = story.shell.home.hero_status
+			var message: KitCopyLabel = story.shell.notice_overlay.alert.message_label
+			if DisplayServer.get_name() == "headless":
+				# RichTextLabel samples the physical cursor during a drag on desktop.
+				await story.select_text_prefix(identifier, "501")
+				tests.check(identifier.get_selected_text() == "501", "Dragging over just the error number selects it")
+				tests.check(identifier.is_menu_visible(), "Touch selection offers the context menu")
+				await story.key(KEY_ESCAPE, identifier.get_menu())
+				await story.select_text_prefix(message, "Проверьте")
+				tests.check(message.get_selected_text() == "Проверьте", "Dragging over the first word selects only that word")
+				await story.key(KEY_ESCAPE, message.get_menu())
+			if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+				var clipboard: String = DisplayServer.clipboard_get()
+				await story.double_click(message.global_position + Vector2(20, 10))
+				tests.check(message.get_selected_text() == "Проверьте", "Double-clicking selects the first word")
+				await story.capture("connection-error-selection")
+				await story.key(KEY_C, null, true)
+				tests.check(DisplayServer.clipboard_get() == "Проверьте", "The copy shortcut copies selected text")
+				await story.click(identifier)
+				await story.key(KEY_A, null, true)
+				await story.key(KEY_C, null, true)
+				tests.check(DisplayServer.clipboard_get() == "501_connection_timeout", "Selecting the status copies the exact error identifier")
+				DisplayServer.clipboard_set(clipboard)
 			SD.set_language("en")
 			await story.frames()
 			tests.check(story.shell.notice_overlay.alert.message_label.text == "Check your internet connection and the server address in the profile. Then try again.", "English renders the same backend error using frontend guidance")
 			tests.check(story.shell.home.hero_status.text == "501_connection_timeout", "Switching languages keeps the error number and name unchanged")
 			await story.capture("connection-error-en")
 			SD.set_language("ru")
+			story.resize(Vector2i(320, 480))
 			await story.frames()
+			tests.check(story.fits(story.shell.notice_overlay.alert) and story.shell.notice_overlay.alert.get_global_rect().end.y < story.shell.navigation_panel.global_position.y, "The smallest phone keeps navigation accessible")
+			tests.check(story.shell.home.power.get_global_rect().end.y <= story.shell.notice_overlay.alert.global_position.y, "The small phone keeps Connect above the error")
+			await story.capture("connection-error-narrow")
 			story.resize(Vector2i(1040, 700))
 			await story.frames()
 			await story.until(func() -> bool:

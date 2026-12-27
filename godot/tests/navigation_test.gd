@@ -1,5 +1,14 @@
 extends Node
 
+# --- Constants ---
+
+class ReleaseFixture extends VpnApiClient:
+	var phase: String = "available"
+
+	func check_for_update(_current: String) -> Response:
+		await get_tree().process_frame
+		return Response.new(Outcome.OK, "", {"phase": phase, "version": "9.8.7"})
+
 # --- @onready ---
 
 @onready var story: UiTestFixture = %Fixture
@@ -199,6 +208,50 @@ func _run() -> void:
 			await story.click(shell.nav_home)
 			tests.check(shell.home.home_header.is_visible_in_tree() and shell.home.home_version.text == Constants.VERSION, "Home shows the TunGo header and release version")
 			tests.check(shell.home.scope.mascot.is_visible_in_tree() and shell.nav_home.button_pressed and not shell.nav_settings.button_pressed, "Home restores the frog and exactly one active tab")
+		)
+
+		await tests.it("opens the available release from the startup notice", func() -> void:
+			await story.open()
+			var shell: AppView = story.shell
+			var api: ReleaseFixture = ReleaseFixture.new()
+			story.app.add_child(api)
+			await shell.check_startup_update(api)
+			var alert: AppAlert = shell.notice_overlay.alert
+			await story.until(func() -> bool: return alert.visible and alert.modulate.a == 1.0, "Startup shows the available release")
+			tests.check(alert.message_label.text.contains("9.8.7") and alert.get_global_rect().end.y < shell.navigation.global_position.y, "The release version appears above phone navigation")
+			await story.capture("update-available-phone")
+			await story.click(alert.message_label)
+			tests.check(not alert.visible and shell.page_title.text == "Обновление" and shell.nav_settings.button_pressed, "Tapping the notice goes directly to Updates")
+			tests.check(shell.update_page.status.text == "Доступная версия: 9.8.7" and story.fits(shell.update_page.install) and not shell.update_page.progress.visible, "The checked version is ready for an explicit install action")
+			await story.click(shell.back)
+			tests.check(story.fits(shell.settings_page.section_update), "Back from the release returns to Settings")
+		)
+
+		await tests.it("keeps a VPN error visible before offering an update once", func() -> void:
+			await story.open(Vector2i(320, 480))
+			var shell: AppView = story.shell
+			var api: ReleaseFixture = ReleaseFixture.new()
+			story.app.add_child(api)
+			story.view.snapshot.state = Constants.ConnectionState.ERROR
+			story.view.snapshot.last_error = VpnError.from_wire({"code": 501})
+			shell.present(story.view)
+			await shell.check_startup_update(api)
+			var alert: AppAlert = shell.notice_overlay.alert
+			tests.check(alert.message_label.text == VpnPresentation.error_message(501), "The update does not replace a VPN failure")
+			await story.click(alert.dismiss)
+			await story.until(func() -> bool: return alert.visible and alert.message_label.text.contains("9.8.7"), "The deferred update appears when the alert area is free")
+			await story.click(alert.dismiss)
+			await shell.check_startup_update(api)
+			tests.check(not alert.visible and shell.nav_home.button_pressed, "Closing the update stays on Home and does not repeat the notice")
+		)
+
+		await tests.it("keeps a failed startup update check silent", func() -> void:
+			await story.open()
+			var api: ReleaseFixture = ReleaseFixture.new()
+			api.phase = "check_failed"
+			story.app.add_child(api)
+			await story.shell.check_startup_update(api)
+			tests.check(not story.shell.notice_overlay.alert.visible and story.fits(story.shell.home.power), "A failed background check leaves Home usable without a warning")
 		)
 
 		await tests.it("checks for app updates when entering Settings", func() -> void:

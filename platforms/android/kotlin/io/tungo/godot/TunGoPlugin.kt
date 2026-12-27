@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.SystemClock
 import android.util.Log
 import io.tungo.vpn.TunGoVpnService
 import io.tungo.vpn.VpnNotificationPermission
@@ -37,11 +38,21 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
         true
     })
     private val connection = object : ServiceConnection {
+        private var lostAt: Long? = null
+
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             service = Messenger(binder)
-            requestConnection()
+            val lost = lostAt
+            lostAt = null
+            requestConnection(if (lost == null) 1 else 2, lost?.let {
+                (SystemClock.elapsedRealtime() - it).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            } ?: 0)
         }
-        override fun onServiceDisconnected(name: ComponentName) { connectionData = ""; service = null }
+        override fun onServiceDisconnected(name: ComponentName) {
+            lostAt = SystemClock.elapsedRealtime()
+            connectionData = ""
+            service = null
+        }
     }
 
     override fun getPluginName() = "TunGoPlatform"
@@ -51,8 +62,8 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
         SignalInfo("update_install_result", String::class.java, Int::class.javaObjectType, String::class.java)
     )
 
-    private fun requestConnection() {
-        val message = Message.obtain(null, 1).apply { replyTo = reply }
+    private fun requestConnection(binding: Int = 0, downtimeMs: Int = 0) {
+        val message = Message.obtain(null, 1, binding, downtimeMs).apply { replyTo = reply }
         try { service?.send(message) } catch (_: android.os.RemoteException) { connectionData = "" }
     }
 

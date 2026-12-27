@@ -26,6 +26,30 @@ func (jsonBlobSerializer) Value(_ context.Context, _ *schema.Field, _ reflect.Va
 
 func init() { schema.RegisterSerializer("json_blob", jsonBlobSerializer{}) }
 
+func clearVPNRequest(tx *gorm.DB) error {
+	return tx.Table("vpn_intent").Where("vpn_requested = 1").Update("vpn_requested", false).Error
+}
+
+// Clearing the request keeps the last profile until it is deleted.
+func (d *Database) SaveVPNRequest(profileID string) error {
+	ctx, cancel := operation()
+	defer cancel()
+	tx := d.db.WithContext(ctx)
+	var err error
+	if profileID == "" {
+		err = clearVPNRequest(tx)
+	} else {
+		err = tx.Table("vpn_intent").Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "singleton"}},
+			DoUpdates: clause.AssignmentColumns([]string{"vpn_requested", "profile_id"}),
+		}).Create(map[string]any{"singleton": 1, "vpn_requested": true, "profile_id": profileID}).Error
+	}
+	if err != nil {
+		return storageError()
+	}
+	return nil
+}
+
 func (d *Database) SaveSession(record models.VPNSessionRecord) error {
 	ctx, cancel := operation()
 	defer cancel()

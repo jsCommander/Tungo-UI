@@ -32,12 +32,24 @@ JNIEXPORT jboolean JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeStart(JNIEnv 
     if(path)(*env)->ReleaseStringUTFChars(env,root,path);
     return ok?JNI_TRUE:JNI_FALSE;
 }
+JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeEvent(JNIEnv *env,jobject self,jstring message,jboolean warning){
+    (void)self;
+    const char *text=(*env)->GetStringUTFChars(env,message,NULL);
+    if(text){
+        TungoAndroidEvent((char *)text,warning);
+        (*env)->ReleaseStringUTFChars(env,message,text);
+    }
+}
 JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeStop(JNIEnv *env,jobject self){
     (void)self;
     TungoAndroidStop();
     pthread_mutex_lock(&service_lock);
     if(service){(*env)->DeleteGlobalRef(env,service);service=NULL;}
     pthread_mutex_unlock(&service_lock);
+}
+JNIEXPORT jboolean JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeRestore(JNIEnv *env,jobject self){
+    (void)env;(void)self;
+    return TungoAndroidRestore()?JNI_TRUE:JNI_FALSE;
 }
 JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeDisconnect(JNIEnv *env,jobject self){(void)env;(void)self;TungoAndroidDisconnect();}
 int platform_open_tun(const char *configuration){

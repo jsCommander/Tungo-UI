@@ -741,6 +741,9 @@ msgstr "Try again. If the error repeats, save the logs and share them with the e
 msgid "Обновление"
 msgstr "Updates"
 
+msgid "Доступно обновление TunGo %s. Нажмите, чтобы открыть."
+msgstr "TunGo %s is available. Tap to open."
+
 msgid "Текущая версия %s"
 msgstr "Current version %s"
 

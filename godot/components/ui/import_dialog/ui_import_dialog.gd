@@ -10,7 +10,7 @@ extends BaseDialog
 @onready var import_button: Button = %Import
 @onready var cancel_button: Button = %Cancel
 @onready var file_dialog: FileDialog = %FilePicker
-@onready var error_label: Label = %Error
+@onready var error_label: KitCopyLabel = %Error
 @onready var panel: KitSection = %Panel
 @onready var description: Label = %Description
 
@@ -43,7 +43,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _on_clipboard() -> void:
 	var text: String = DisplayServer.clipboard_get()
 	if text.is_empty():
-		error_label.text = "В буфере обмена нет JSON-конфигурации."
+		_show_result("В буфере обмена нет JSON-конфигурации.")
 		return
 	_set_pending(true)
 	SB.profile_import_requested.emit(text, name_field.text)

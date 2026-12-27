@@ -43,7 +43,7 @@ signal statistics_layout_changed
 @onready var actions: VBoxContainer = %Actions
 @onready var hero_status_group: HBoxContainer = %Status
 @onready var status_spinner: Control = %StatusSpinner
-@onready var hero_status: Label = %HeroStatus
+@onready var hero_status: KitCopyLabel = %HeroStatus
 @onready var status_block: VBoxContainer = %StatusBlock
 @onready var readout: PanelContainer = %Readout
 @onready var readouts: BoxContainer = %Readouts
@@ -108,7 +108,10 @@ func apply_density(density: Constants.UiDensity) -> void:
 	var height: float = 92.0 if compact else 108.0
 	var extra_space: float = maxf(0.0, get_viewport_rect().size.y - 480.0)
 	scope.custom_minimum_size = Vector2(0.0, minf(height + extra_space * 0.6, Constants.MASCOT_MAX_HEIGHT))
-	# Keep room for notices below the action, even before an error appears.
+	# Reserve the phone notice area below statistics, independent of alert visibility.
+	var notice_parent: Container = upper if compact else display
+	if classic_panel and notice_space.get_parent() != notice_parent:
+		notice_space.reparent(notice_parent, false)
 	notice_space.visible = classic_panel and extra_space > 0.0
 	notice_space.custom_minimum_size.y = minf(extra_space * 0.4, 128.0)
 
@@ -313,32 +316,34 @@ func _present_power_style(has_profiles: bool, disconnect: bool) -> void:
 func _present_hero_status(state: Constants.ConnectionState, status_text: String, pending: bool, error_code: int) -> void:
 	var failed: bool = error_code != Constants.ErrorCode.NONE
 	status_spinner.visible = pending and not failed
-	hero_status.text = VpnPresentation.error_identifier(error_code) if failed else status_text
+	var caption: String = VpnPresentation.error_identifier(error_code) if failed else status_text
+	if hero_status.text != caption:
+		hero_status.text = caption
+	hero_status.set_selectable(failed)
 	hero_status.tooltip_text = connection_status.text if failed and hero_status.text != connection_status.text else ""
 	hero_status.size_flags_horizontal = Control.SIZE_FILL if status_spinner.visible else Control.SIZE_EXPAND_FILL
 	var wrap: bool = pending or failed
 	hero_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
-	hero_status.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if wrap else TextServer.OVERRUN_TRIM_ELLIPSIS
 	_size_status_label()
 	if failed:
-		hero_status.add_theme_color_override("font_color", get_theme_color("log_error", "App"))
+		hero_status.add_theme_color_override("default_color", get_theme_color("log_error", "App"))
 	elif pending:
-		hero_status.add_theme_color_override("font_color", get_theme_color("log_warn", "App"))
+		hero_status.add_theme_color_override("default_color", get_theme_color("log_warn", "App"))
 	elif state == Constants.ConnectionState.CONNECTED:
-		hero_status.add_theme_color_override("font_color", get_theme_color("log_core", "App"))
+		hero_status.add_theme_color_override("default_color", get_theme_color("log_core", "App"))
 	else:
-		hero_status.remove_theme_color_override("font_color")
+		hero_status.remove_theme_color_override("default_color")
 
 
 func _size_status_label() -> void:
 	if not status_spinner.visible:
 		hero_status.custom_minimum_size.x = 0.0
 		return
-	var font: Font = hero_status.get_theme_font("font")
-	var font_size: int = hero_status.get_theme_font_size("font_size")
+	var font: Font = hero_status.get_theme_font("normal_font")
+	var font_size: int = hero_status.get_theme_font_size("normal_font_size")
 	var text_width: float = font.get_string_size(hero_status.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var available: float = hero_status_group.size.x - status_spinner.get_combined_minimum_size().x
-	available -= hero_status_group.get_theme_constant("separation")
+	var available: float = hero_status_group.size.x
+	available -= status_spinner.get_combined_minimum_size().x + hero_status_group.get_theme_constant("separation")
 	hero_status.custom_minimum_size.x = clampf(available, 0.0, ceilf(text_width))
 
 

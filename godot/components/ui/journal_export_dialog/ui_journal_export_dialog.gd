@@ -16,7 +16,7 @@ func _ready() -> void:
 	var period: KitSelect = period_field.select
 	for id: Constants.JournalExportPeriod in Constants.JOURNAL_EXPORT_LABELS:
 		period.add_item(Constants.JOURNAL_EXPORT_LABELS[id], id)
-	period.select(period.get_item_index(Constants.JournalExportPeriod.RUN))
+	period.select(period.get_item_index(Constants.JournalExportPeriod.THREE_DAYS))
 	period.popup_top_limit = close
 	period.popup_bottom_limit = download
 	period.inline_choices_requested.connect(_on_inline_choices_requested)

@@ -175,6 +175,39 @@ func click(control: Control) -> void:
 	await frames()
 
 
+func select_text_prefix(label: RichTextLabel, prefix: String) -> void:
+	var font: Font = label.get_theme_font("normal_font")
+	var font_size: int = label.get_theme_font_size("normal_font_size")
+	var start: Vector2 = label.global_position + Vector2(1.0, font.get_height(font_size) * 0.5)
+	if label.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+		start.x += (label.size.x - font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) * 0.5
+	var end: Vector2 = start + Vector2(font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, 0)
+	Input.emulate_mouse_from_touch = true
+	await _touch(start, true)
+	var motion: InputEventScreenDrag = InputEventScreenDrag.new()
+	motion.index = 0
+	motion.position = end
+	motion.relative = end - start
+	Input.parse_input_event(motion)
+	Input.flush_buffered_events()
+	await get_tree().create_timer(0.12).timeout
+	await _touch(end, false)
+
+
+func double_click(point: Vector2) -> void:
+	move_pointer(point)
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.position = point
+	event.global_position = point
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	event.pressed = true
+	event.double_click = true
+	get_viewport().push_input(event, true)
+	pointer_button(point, false)
+	await frames()
+
+
 func pointer_button(point: Vector2, pressed: bool) -> void:
 	var event: InputEventMouseButton = InputEventMouseButton.new()
 	event.position = point

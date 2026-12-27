@@ -8,6 +8,75 @@ import (
 	"tungo-app/vpn-backend/models"
 )
 
+func TestRecoveryRequiresMatchingRequestAndConsumesItOnce(t *testing.T) {
+	for _, scenario := range []string{"interrupted", "disconnecting", "deleted", "different profile", "finished"} {
+		t.Run(scenario, func(t *testing.T) {
+			dir := t.TempDir()
+			reopen := func() *Database {
+				t.Helper()
+				db, err := Open(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { db.Close() })
+				return db
+			}
+			db := reopen()
+			if err := db.db.Exec(`INSERT INTO profiles(id,name,endpoint,transport,configuration,identity,position)
+				VALUES ('p','fixture','','udp',x'00',x'01',0)`).Error; err != nil {
+				t.Fatal(err)
+			}
+			record := models.VPNSessionRecord{ID: "original", ProfileID: "p", State: models.Connecting}
+			if scenario == "different profile" {
+				record.ProfileID = "another"
+			}
+			if scenario == "finished" {
+				record.EndedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			}
+			if err := db.SaveSession(record); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.SaveVPNRequest("p"); err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "disconnecting" {
+				if err := db.SaveVPNRequest(""); err != nil {
+					t.Fatal(err)
+				}
+				var row struct {
+					VPNRequested bool
+					ProfileID    string
+				}
+				if err := db.db.Table("vpn_intent").Take(&row).Error; err != nil || row.VPNRequested || row.ProfileID != "p" {
+					t.Fatal("disconnect must clear only the request", err)
+				}
+			}
+			if scenario == "deleted" {
+				if err := db.DeleteProfile("p"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			db.Close()
+			db = reopen()
+			want := ""
+			if scenario == "interrupted" {
+				want = "p"
+			}
+			if got := db.RecoveryProfileOnOpen(); got != want {
+				t.Fatalf("recovery profile %q, want %q", got, want)
+			}
+			// A second interruption before the new tunnel reaches connected.
+			if err := db.SaveSession(models.VPNSessionRecord{ID: "retry", ProfileID: "p", State: models.Connecting}); err != nil {
+				t.Fatal(err)
+			}
+			db.Close()
+			if reopen().RecoveryProfileOnOpen() != "" {
+				t.Fatal("recovery request survived a failed recovery")
+			}
+		})
+	}
+}
+
 func TestSessionJSONKeepsBlobAndNullStorage(t *testing.T) {
 	db, err := Open(t.TempDir())
 	if err != nil {

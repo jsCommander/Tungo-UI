@@ -74,7 +74,7 @@ func _run() -> void:
 			var previous: int = _operations
 			await story.click(dialog.get_node("%Import") as Button)
 			await story.until(func() -> bool: return _operations > previous, "Invalid import returns a result")
-			var error: Label = dialog.get_node("%Error") as Label
+			var error: RichTextLabel = dialog.get_node("%Error") as RichTextLabel
 			tests.check(story.fits(content) and story.fits(error) and not error.text.is_empty() and not error.text.contains("do-not-echo"), "Invalid input stays editable and reports an error without exposing its contents")
 			await story.type_text(content, PROFILE.content(), true)
 			await story.click(dialog.get_node("%Import") as Button)
@@ -126,7 +126,7 @@ func _run() -> void:
 			for index: int in period.item_count:
 				periods.append(period.get_item_text(index))
 			tests.check(periods == ["За последний час", "С запуска службы", "За последние 6 часов", "За этот день", "За 3 дня", "За неделю", "Весь журнал"], "The export offers all seven periods in order")
-			tests.check(period.text == "С запуска службы", "The export defaults to this service run")
+			tests.check(period.text == "За 3 дня" and period.get_selected_id() == Constants.JournalExportPeriod.THREE_DAYS, "The export defaults to the last three days")
 			tests.check((dialog.get_node("%Download") as Button).icon != null and (dialog.get_node("%Copy") as Button).icon != null, "Export actions have their own icons")
 			await story.click(dialog.get_node("%Close") as Button)
 			tests.check(not story.shell.dialog_manager.is_open and not story.shell.journal_screen.export_dialog.visible, "Closing the modal does not start an export")
@@ -147,9 +147,10 @@ func _run() -> void:
 			tests.check(story.fits(download) and story.fits(copy) and choices.get_global_rect().end.y <= download.get_global_rect().position.y, "The visible list leaves both export actions below it")
 			await story.capture("logs-export-periods-inline")
 			await story.key(KEY_ESCAPE)
-			tests.check(not choices.is_visible_in_tree() and period.text == "С запуска службы" and story.shell.dialog_manager.is_open, "Escape collapses the list without changing the selected period")
+			tests.check(not choices.is_visible_in_tree() and period.text == "За 3 дня" and story.shell.dialog_manager.is_open, "Escape collapses the list without changing the selected period")
 			await story.click(period)
-			await story.key(KEY_DOWN)
+			await story.key(KEY_UP)
+			await story.key(KEY_UP)
 			await story.key(KEY_ENTER)
 			tests.check(not choices.is_visible_in_tree() and period.text == "За последние 6 часов", "Selecting six hours collapses the inline list")
 			story.resize(Vector2i(1280, 800))
@@ -169,9 +170,9 @@ func _run() -> void:
 				await story.click(story.shell.journal_screen.log_export)
 				dialog = story.shell.dialog_manager.current_dialog
 				period_field = dialog.get_node("%Period") as KitSelectField
-				tests.check(period_field.select.text == "С запуска службы", "Reopening export defaults to this service run again")
+				tests.check(period_field.select.text == "За 3 дня", "Reopening export defaults to the last three days again")
 				await story.click(dialog.get_node("%Copy") as Button)
-				await story.until(func() -> bool: return story.shell.notice_overlay.alert.message_label.text == "Логи скопированы.", "Clipboard export confirms copying the selected run")
+				await story.until(func() -> bool: return story.shell.notice_overlay.alert.message_label.text == "Логи скопированы.", "Clipboard export confirms copying the selected period")
 				tests.check(DisplayServer.clipboard_get().contains("Тестовый профиль"), "Clipboard contains full diagnostics, even with no matches on screen")
 				DisplayServer.clipboard_set(clipboard)
 				await story.click(story.shell.notice_overlay.alert.dismiss)

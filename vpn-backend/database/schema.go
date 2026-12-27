@@ -38,6 +38,12 @@ var journalExportOrder string
 //go:embed migrations/20261219000000_journal_export_order.down.sql
 var journalExportOrderRollback string
 
+//go:embed migrations/20261227000000_vpn_intent.up.sql
+var vpnIntentSchema string
+
+//go:embed migrations/20261227000000_vpn_intent.down.sql
+var vpnIntentRollback string
+
 const schemaMigrationsTable = "schema_migrations"
 const previewFrontendPreferencesID = "20261210000002"
 
@@ -68,6 +74,10 @@ func schemaMigrations(includePreview bool) []*gormigrate.Migration {
 		ID:       "20261219000000",
 		Migrate:  func(tx *gorm.DB) error { return tx.Exec(journalExportOrder).Error },
 		Rollback: func(tx *gorm.DB) error { return tx.Exec(journalExportOrderRollback).Error },
+	}, &gormigrate.Migration{
+		ID:       "20261227000000",
+		Migrate:  func(tx *gorm.DB) error { return tx.Exec(vpnIntentSchema).Error },
+		Rollback: func(tx *gorm.DB) error { return tx.Exec(vpnIntentRollback).Error },
 	})
 }
 
@@ -113,9 +123,25 @@ func (d *Database) initialize() error {
 	if err := db.Exec("PRAGMA journal_mode=DELETE").Error; err != nil {
 		return storageError()
 	}
-	// A process restart cannot restore a live network session from a DB row.
-	if err := db.Table("vpn_sessions").Where("ended_at = ?", "").
-		Updates(map[string]any{"state": "interrupted", "ended_at": utils.UTCTimestamp(time.Now())}).Error; err != nil {
+	// Consume the request atomically with marking the old session interrupted.
+	// A crash during recovery must not start another recovery on the next boot.
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		var intent struct{ ProfileID string }
+		if err := tx.Table("vpn_intent").Select("profile_id").
+			Where("vpn_requested = 1 AND profile_id IN (?)",
+				tx.Table("vpn_sessions").Select("profile_id").Where("ended_at = ?", "")).
+			Find(&intent).Error; err != nil {
+			return err
+		}
+		d.recoveryProfileID = intent.ProfileID
+		if err := clearVPNRequest(tx); err != nil {
+			return err
+		}
+		result := tx.Table("vpn_sessions").Where("ended_at = ?", "").
+			Updates(map[string]any{"state": "interrupted", "ended_at": utils.UTCTimestamp(time.Now())})
+		d.interruptedOnOpen = result.RowsAffected > 0
+		return result.Error
+	}); err != nil {
 		return storageError()
 	}
 	return nil

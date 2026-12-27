@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_copy_label.gd" id="script"]
+
+[node name="CopyLabel" type="RichTextLabel"]
+focus_mode = 1
+theme_type_variation = &"KitCopyLabel"
+fit_content = true
+scroll_active = false
+selection_enabled = true
+context_menu_enabled = true
+deselect_on_focus_loss_enabled = false
+drag_and_drop_selection_enabled = false
+script = ExtResource("script")

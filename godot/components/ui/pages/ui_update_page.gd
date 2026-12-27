@@ -89,6 +89,22 @@ func _on_install_finished(phase: String) -> void:
 
 # --- Public ---
 
+func check_at_startup(api: VpnApiClient) -> String:
+	_set_phase("checking")
+	var response: VpnApiClient.Response = await api.check_for_update(_installed_version())
+	if not is_inside_tree():
+		return ""
+	# Opening the page during the request shares this check. Keep failures
+	# silent while the user is elsewhere.
+	if not is_visible_in_tree():
+		if response.outcome != VpnApiClient.Outcome.OK or not response.body is Dictionary \
+				or response.body.get("phase") not in ["available", "ready", "manual"]:
+			_set_phase("idle")
+			return ""
+	_accept(response)
+	return _available_version if _phase in ["available", "ready", "manual"] else ""
+
+
 func open(user_requested: bool = false) -> void:
 	if _busy():
 		return

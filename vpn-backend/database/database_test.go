@@ -112,9 +112,17 @@ func TestRestartMarksUnfinishedHistoryInterruptedInsteadOfConnected(t *testing.T
 		t.Fatal(err)
 	}
 	db.Close()
-	history, err := openDB(t, dir).Sessions(10)
+	reopened := openDB(t, dir)
+	if !reopened.InterruptedOnOpen() {
+		t.Fatal("missing interruption on restart")
+	}
+	history, err := reopened.Sessions(10)
 	if err != nil || len(history) != 1 || history[0].State != "interrupted" || history[0].EndedAt == "" {
 		t.Fatal("database restored fictional connected state", err)
+	}
+	reopened.Close()
+	if openDB(t, dir).InterruptedOnOpen() {
+		t.Fatal("reported the same interruption twice")
 	}
 }
 

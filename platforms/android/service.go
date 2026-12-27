@@ -78,6 +78,7 @@ func TungoAndroidStart(root *C.char) C.int {
 		unlock()
 		return 0
 	}
+	controller.EnableRecovery()
 	s, err := httpapi.New(controller)
 	if err != nil {
 		controller.Close()
@@ -108,6 +109,22 @@ func TungoAndroidStart(root *C.char) C.int {
 	return 1
 }
 
+//export TungoAndroidEvent
+func TungoAndroidEvent(message *C.char, warning C.int) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	if application == nil {
+		return
+	}
+	level := "info"
+	if warning != 0 {
+		level = "warn"
+	}
+	entry := journal.NewEntry(level, C.GoString(message))
+	entry.Component = "ANDROID"
+	application.RecordPlatformEvent(entry)
+}
+
 //export TungoAndroidStop
 func TungoAndroidStop() {
 	stateMu.Lock()
@@ -122,6 +139,16 @@ func TungoAndroidStop() {
 		releaseRuntime()
 		releaseRuntime = nil
 	}
+}
+
+//export TungoAndroidRestore
+func TungoAndroidRestore() C.int {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	if application != nil && application.RestoreInterrupted() {
+		return 1
+	}
+	return 0
 }
 
 //export TungoAndroidDisconnect
