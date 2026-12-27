@@ -4,7 +4,7 @@ class_name Constants extends RefCounted
 
 enum ThemeMode { SYSTEM, LIGHT, DARK }
 enum ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCONNECTING, ERROR }
-enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING, SOUND, UPDATE }
+enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING, SOUND, UPDATE, ERROR_REPORTS }
 enum ErrorCode {
 	NONE = 0,
 	UI_ACTION_FAILED = 100,
@@ -61,7 +61,7 @@ enum Sfx { MASCOT = 0, BUTTON = 1, POWER_BUTTON = 2, SWITCH_ON = 3, SWITCH_OFF =
 
 # --- Constants ---
 
-const VERSION: String = "0.4.11"
+const VERSION: String = "0.4.12"
 const UI_SCALES: Array[float] = [1.0, 1.25, 1.5]
 const PHONE_WIDTH: float = 600.0
 const MASCOT_MAX_HEIGHT: float = 260.0
@@ -78,7 +78,7 @@ const JOURNAL_EXPORT_LABELS: Dictionary[JournalExportPeriod, String] = {
 	JournalExportPeriod.WEEK: "За неделю",
 	JournalExportPeriod.ALL: "Весь журнал",
 }
-const PAGE_NAMES: Array[String] = ["Главная", "Профили", "Настройки", "Логи", "О программе", "Внешний вид", "Маршрутизация", "Звук", "Обновление"]
+const PAGE_NAMES: Array[String] = ["Главная", "Профили", "Настройки", "Логи", "О программе", "Внешний вид", "Маршрутизация", "Звук", "Обновление", "Отчёты об ошибках"]
 
 # --- Public ---
 

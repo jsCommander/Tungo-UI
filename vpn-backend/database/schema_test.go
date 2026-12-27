@@ -54,7 +54,7 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 		t.Fatal("migrate", err)
 	}
 	var count int64
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 5 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 7 {
 		t.Fatal("migration status was not recorded exactly once", err)
 	}
 	if db.Migrator().HasTable("log_entries") ||
@@ -74,8 +74,14 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 	if err := migrator.Migrate(); err != nil {
 		t.Fatal("applied schema ran again", err)
 	}
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 5 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 7 {
 		t.Fatal("reopening duplicated migration status", err)
+	}
+	if err := migrator.RollbackLast(); err != nil || db.Migrator().HasTable("telemetry_outbox") {
+		t.Fatal("rollback outbox", err)
+	}
+	if err := migrator.RollbackLast(); err != nil || db.Migrator().HasTable("telemetry_delivery") {
+		t.Fatal("rollback telemetry", err)
 	}
 	if err := migrator.RollbackLast(); err != nil || db.Migrator().HasTable("vpn_intent") {
 		t.Fatal("rollback VPN intent", err)
@@ -327,7 +333,7 @@ func TestGORMAdoptsExistingSQLiteWithoutRewritingData(t *testing.T) {
 		t.Fatal("existing profile order changed", err)
 	}
 	var count int
-	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 5 {
+	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 7 {
 		t.Fatal("existing SQLite schema was not adopted and upgraded", err)
 	}
 }

@@ -13,6 +13,7 @@ const PAGE_SCENES: Dictionary[Constants.Page, String] = {
 	Constants.Page.APPEARANCE: "res://components/ui/pages/ui_appearance_page.tscn",
 	Constants.Page.ROUTING: "res://components/ui/pages/ui_routing_page.tscn",
 	Constants.Page.SOUND: "res://components/ui/pages/ui_sound_page.tscn",
+	Constants.Page.ERROR_REPORTS: "res://components/ui/pages/ui_error_reports_page.tscn",
 	Constants.Page.UPDATE: "res://components/ui/pages/ui_update_page.tscn",
 }
 
@@ -43,6 +44,7 @@ const PAGE_SCENES: Dictionary[Constants.Page, String] = {
 
 var home: HomePage
 var settings_page: SettingsPage
+var reports_page: ErrorReportsPage
 var appearance_page: AppearancePage
 var profiles_page: ProfilesPage
 var journal_screen: JournalScreen
@@ -237,6 +239,8 @@ func apply_appearance() -> void:
 
 func present(next: VpnView) -> void:
 	_view = next
+	if reports_page != null:
+		reports_page.reports.disabled = not next.synchronized
 	profiles_import.disabled = not next.synchronized
 	notice_overlay.present_status(next, _page == Constants.Page.ROUTING)
 	if home != null:
@@ -318,6 +322,9 @@ func _mount_page(page: Constants.Page) -> Control:
 			routing_page.present(_view)
 		Constants.Page.SOUND:
 			sound_page = screen as SoundPage
+		Constants.Page.ERROR_REPORTS:
+			reports_page = screen as ErrorReportsPage
+			reports_page.reports.disabled = not _view.synchronized
 		Constants.Page.UPDATE:
 			update_page = screen as UpdatePage
 			update_page.install_requested.connect(SB.app_update_install_requested.emit)
@@ -325,7 +332,7 @@ func _mount_page(page: Constants.Page) -> Control:
 
 
 func _is_settings_child() -> bool:
-	return _page in [Constants.Page.ABOUT, Constants.Page.APPEARANCE, Constants.Page.ROUTING, Constants.Page.SOUND, Constants.Page.UPDATE] \
+	return _page in [Constants.Page.ABOUT, Constants.Page.APPEARANCE, Constants.Page.ROUTING, Constants.Page.SOUND, Constants.Page.ERROR_REPORTS, Constants.Page.UPDATE] \
 		or (_density == Constants.UiDensity.COMPACT and _page in [Constants.Page.PROFILES, Constants.Page.LOGS])
 
 

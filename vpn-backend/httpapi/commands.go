@@ -108,7 +108,9 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		}
 		result.Status = "accepted"
 	case "clear_journal":
+		c.sender.Stop()
 		err = c.journal.Clear()
+		c.startDelivery()
 	case "query_journal":
 		result.Value, err = c.journal.Query(args.Query)
 	case "record_events":
@@ -129,7 +131,11 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		if args.Settings == nil {
 			err = models.NewError("settings_invalid", "application settings missing")
 		} else {
+			if enabled := args.Settings.ErrorTelemetryEnabled; enabled != nil && !*enabled {
+				c.sender.Stop()
+			}
 			result.Value, err = c.settings.Save(*args.Settings)
+			c.startDelivery()
 			if err == nil {
 				entry := journal.NewEntry("info", "Application settings saved")
 				entry.Component = "SETTINGS"

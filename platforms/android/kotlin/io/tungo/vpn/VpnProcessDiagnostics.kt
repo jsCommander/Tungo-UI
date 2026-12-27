@@ -12,6 +12,33 @@ import java.util.UUID
 internal object VpnProcessDiagnostics {
     private val processId = UUID.randomUUID().toString()
 
+    // Called on binding too: the UI can restart while :vpn stays alive.
+    fun reportCrashes(context: Context, log: (String, Boolean) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) return
+        val prefs = context.getSharedPreferences("vpn_process", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val since = prefs.getLong("exit_scan", now)
+        val manager = context.getSystemService(ActivityManager::class.java)
+        val exits = try {
+            manager.getHistoricalProcessExitReasons(context.packageName, 0, 32)
+        } catch (_: RuntimeException) {
+            return
+        }
+        for (exit in exits.sortedBy { it.timestamp }) {
+            if (exit.timestamp <= since || exit.timestamp > now) continue
+            val role = when (exit.processName) {
+                context.packageName -> "UI"
+                "${context.packageName}:vpn" -> "VPN"
+                else -> continue
+            }
+            val reason = reasonName(exit.reason)
+            if (reason in setOf("CRASH", "CRASH_NATIVE", "ANR")) {
+                log("Android $role process: $reason @${exit.timestamp}", false)
+            }
+        }
+        prefs.edit().putLong("exit_scan", now).apply()
+    }
+
     fun record(context: Context, log: (String, Boolean) -> Unit): Int? {
         val prefs = context.getSharedPreferences("vpn_process", Context.MODE_PRIVATE)
         val previous = prefs.getString("id", null)

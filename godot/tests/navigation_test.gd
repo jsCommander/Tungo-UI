@@ -24,6 +24,32 @@ func _ready() -> void:
 
 func _run() -> void:
 	await tests.describe("Navigation and appearance", func() -> void:
+		await tests.it("keeps reports off until enabled and remembers the choice", func() -> void:
+			await story.open(Vector2i(390, 844))
+			await story.click(story.shell.nav_settings)
+			await story.click(story.shell.settings_page.section_reports)
+			if not tests.check(story.shell.reports_page != null and not story.shell.dialog_manager.is_open and story.shell.page_title.text == "Отчёты об ошибках", "Error reports opens as a settings page"):
+				return
+			var toggle: KitSwitch = story.shell.reports_page.reports
+			tests.check(not toggle.button_pressed and not ApplicationSettings.from_wire({}).error_telemetry_enabled, "Error reports default to off even for older settings")
+			await story.capture("reports-phone")
+			await story.click(toggle)
+			tests.check(SD.application_settings(0).to_wire()["error_telemetry_enabled"], "Reports can be enabled explicitly")
+			await story.click(story.shell.back)
+			await story.click(story.shell.settings_page.section_reports)
+			tests.check(story.shell.reports_page.reports.button_pressed, "The saved choice stays on")
+			await story.click(story.shell.reports_page.reports)
+			tests.check(not SD.application_settings(0).to_wire()["error_telemetry_enabled"], "Turning reports off immediately updates preferences")
+			await story.click(story.shell.back)
+			await story.click(story.shell.settings_page.section_reports)
+			tests.check(not story.shell.reports_page.reports.button_pressed, "The saved choice stays off")
+			story.resize(Vector2i(1280, 800))
+			await story.frames()
+			await story.capture("reports-desktop")
+			await story.click(story.shell.back)
+			tests.check(story.shell.settings_page.is_visible_in_tree(), "Back returns to Settings")
+		)
+
 		await tests.it("dismisses an update after navigating to Logs without leaving the journal", func() -> void:
 			await story.open(Vector2i(1280, 800))
 			var shell: AppView = story.shell

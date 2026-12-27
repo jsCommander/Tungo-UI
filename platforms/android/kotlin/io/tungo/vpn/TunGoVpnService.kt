@@ -72,6 +72,7 @@ class TunGoVpnService : VpnService() {
     private val root by lazy { File(filesDir, "backend") }
     private val handler = Handler(Looper.getMainLooper()) { message ->
         if (message.what == 1) {
+            if (ready) VpnProcessDiagnostics.reportCrashes(this, ::nativeEvent)
             if (message.arg1 == 1) {
                 nativeEvent("Android VPN service bound")
             } else if (message.arg1 == 2) {
@@ -102,6 +103,7 @@ class TunGoVpnService : VpnService() {
         ready = nativeStart(root.path)
         if (ready) {
             previousExit = VpnProcessDiagnostics.record(this, ::nativeEvent)
+            VpnProcessDiagnostics.reportCrashes(this, ::nativeEvent)
             nativeEvent("Android VPN service created")
         } else Log.e("TunGoVPN", "Android VPN backend startup failed")
     }

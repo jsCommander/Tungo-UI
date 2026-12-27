@@ -3,11 +3,13 @@ package database
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
+	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/utils"
 )
 
@@ -44,6 +46,18 @@ var vpnIntentSchema string
 //go:embed migrations/20261227000000_vpn_intent.down.sql
 var vpnIntentRollback string
 
+//go:embed migrations/20261227000001_telemetry.up.sql
+var telemetrySchema string
+
+//go:embed migrations/20261227000001_telemetry.down.sql
+var telemetryRollback string
+
+//go:embed migrations/20261227000002_outbox.up.sql
+var outboxSchema string
+
+//go:embed migrations/20261227000002_outbox.down.sql
+var outboxRollback string
+
 const schemaMigrationsTable = "schema_migrations"
 const previewFrontendPreferencesID = "20261210000002"
 
@@ -78,6 +92,23 @@ func schemaMigrations(includePreview bool) []*gormigrate.Migration {
 		ID:       "20261227000000",
 		Migrate:  func(tx *gorm.DB) error { return tx.Exec(vpnIntentSchema).Error },
 		Rollback: func(tx *gorm.DB) error { return tx.Exec(vpnIntentRollback).Error },
+	}, &gormigrate.Migration{
+		ID:       "20261227000001",
+		Migrate:  func(tx *gorm.DB) error { return tx.Exec(telemetrySchema).Error },
+		Rollback: func(tx *gorm.DB) error { return tx.Exec(telemetryRollback).Error },
+	}, &gormigrate.Migration{
+		ID:      "20261227000002",
+		Migrate: func(tx *gorm.DB) error { return tx.Exec(outboxSchema).Error },
+		Rollback: func(tx *gorm.DB) error {
+			var pending int64
+			if err := tx.Table("telemetry_outbox").Count(&pending).Error; err != nil {
+				return err
+			}
+			if pending != 0 {
+				return errors.New("cannot roll back a non-empty telemetry outbox")
+			}
+			return tx.Exec(outboxRollback).Error
+		},
 	})
 }
 
@@ -126,6 +157,25 @@ func (d *Database) initialize() error {
 	// Consume the request atomically with marking the old session interrupted.
 	// A crash during recovery must not start another recovery on the next boot.
 	if err := db.Transaction(func(tx *gorm.DB) error {
+		// Earlier builds enabled the outbox even without a saved preference.
+		// Reconcile it before the first journal write and keep explicit choices.
+		var prefs settingsRow
+		if err := tx.Table("app_settings").Where("singleton = ?", 1).Find(&prefs).Error; err != nil {
+			return err
+		}
+		var settings models.AppSettings
+		if len(prefs.Settings) > 0 && json.Unmarshal(prefs.Settings, &settings) != nil {
+			return storageError()
+		}
+		var enabled bool
+		if err := tx.Raw("SELECT enabled FROM telemetry_delivery WHERE singleton=1").Row().Scan(&enabled); err != nil {
+			return err
+		}
+		if enabled != settings.TelemetryEnabled() {
+			if err := resetDelivery(tx, settings.TelemetryEnabled()); err != nil {
+				return err
+			}
+		}
 		var intent struct{ ProfileID string }
 		if err := tx.Table("vpn_intent").Select("profile_id").
 			Where("vpn_requested = 1 AND profile_id IN (?)",

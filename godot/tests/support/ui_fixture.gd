@@ -82,6 +82,7 @@ func reset() -> void:
 	SD.set_theme_mode(Constants.ThemeMode.SYSTEM)
 	SD.set_ui_scale(1.0)
 	SD.set_sfx_muted(false)
+	SD.error_telemetry_enabled = false
 	SD.select_profile("")
 	VpnControl.set_fixture_view(VpnView.new())
 	VpnControl.local_journal_entries.clear()

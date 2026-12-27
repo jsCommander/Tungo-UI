@@ -240,7 +240,15 @@ func journalTimeBound(value string) (time.Time, error) {
 func (d *Database) ClearJournal() error {
 	ctx, cancel := operation()
 	defer cancel()
-	if err := d.db.WithContext(ctx).Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&journalRow{}).Error; err != nil {
+	if err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("DELETE FROM telemetry_outbox").Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("UPDATE telemetry_delivery SET start_time=?", utils.UTCTimestamp(time.Now())).Error; err != nil {
+			return err
+		}
+		return tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&journalRow{}).Error
+	}); err != nil {
 		return storageError()
 	}
 	return nil

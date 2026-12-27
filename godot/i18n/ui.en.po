@@ -213,6 +213,15 @@ msgstr "Replace configuration"
 msgid "Вставьте новую JSON-конфигурацию"
 msgstr "Paste the new JSON configuration"
 
+msgid "Отчёты об ошибках"
+msgstr "Error reports"
+
+msgid "Отправлять отчёты автоматически"
+msgstr "Send reports automatically"
+
+msgid "Отчёты помогают нам исправлять ошибки, чтобы VPN работал стабильнее на вашем устройстве."
+msgstr "Reports help us fix bugs so the VPN runs more reliably on your device."
+
 msgid "Сохранить"
 msgstr "Save"
 

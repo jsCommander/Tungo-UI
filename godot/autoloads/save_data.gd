@@ -10,6 +10,7 @@ const LANGUAGES: Array[String] = ["ru", "en"]
 
 signal appearance_changed
 signal sfx_mute_changed(muted: bool)
+signal error_telemetry_changed(active: bool)
 signal settings_changed
 signal language_changed
 
@@ -19,6 +20,7 @@ var theme_mode: Constants.ThemeMode = Constants.ThemeMode.SYSTEM
 var selected_profile_id: String = ""
 var ui_scale: float = 1.0
 var sfx_muted: bool = false
+var error_telemetry_enabled: bool = false
 var language: String = "ru"
 var enabled: bool = false
 var _path: String = "user://preferences.cfg"
@@ -100,6 +102,14 @@ func set_sfx_muted(muted: bool) -> void:
 	_save()
 
 
+func set_error_telemetry(value: bool) -> void:
+	if error_telemetry_enabled == value:
+		return
+	error_telemetry_enabled = value
+	error_telemetry_changed.emit(value)
+	_save()
+
+
 func application_settings(revision: int) -> ApplicationSettings:
 	var result: ApplicationSettings = ApplicationSettings.new()
 	result.revision = revision
@@ -107,6 +117,7 @@ func application_settings(revision: int) -> ApplicationSettings:
 	result.selected_profile_id = selected_profile_id
 	result.ui_scale = ui_scale
 	result.sfx_muted = sfx_muted
+	result.error_telemetry_enabled = error_telemetry_enabled
 	return result
 
 
@@ -118,6 +129,9 @@ func apply_backend_settings(settings: ApplicationSettings) -> void:
 	selected_profile_id = settings.selected_profile_id
 	ui_scale = settings.ui_scale
 	sfx_muted = settings.sfx_muted
+	if error_telemetry_enabled != settings.error_telemetry_enabled:
+		error_telemetry_enabled = settings.error_telemetry_enabled
+		error_telemetry_changed.emit(error_telemetry_enabled)
 	_save(false)
 	if changed:
 		appearance_changed.emit()

@@ -1,0 +1,37 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_switch.tscn" id="switch"]
+[ext_resource type="Script" path="res://components/ui/pages/ui_error_reports_page.gd" id="page_script"]
+
+[node name="ErrorReportsPage" instance=ExtResource("panel")]
+theme_type_variation = &"KitBarePanel"
+script = ExtResource("page_script")
+
+[node name="ReportsRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+size_flags_vertical = 0
+theme_override_constants/separation = 12
+
+[node name="Reports" parent="ReportsRow" instance=ExtResource("switch")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+text = ""
+accessibility_name = "Отправлять отчёты автоматически"
+
+[node name="Labels" type="VBoxContainer" parent="ReportsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="Label" type="Label" parent="ReportsRow/Labels"]
+layout_mode = 2
+text = "Отправлять отчёты автоматически"
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="ReportsRow/Labels"]
+layout_mode = 2
+theme_type_variation = &"KitMuted"
+text = "Отчёты помогают нам исправлять ошибки, чтобы VPN работал стабильнее на вашем устройстве."
+autowrap_mode = 3

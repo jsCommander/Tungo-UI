@@ -13,7 +13,10 @@ import (
 	"context"
 	"net"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"tungo-app/vpn-backend/database"
@@ -121,6 +124,13 @@ func TungoAndroidEvent(message *C.char, warning C.int) {
 		level = "warn"
 	}
 	entry := journal.NewEntry(level, C.GoString(message))
+	if text, stamp, ok := strings.Cut(entry.Message, " @"); ok && strings.HasPrefix(text, "Android ") && strings.Contains(text, " process: ") {
+		if ms, err := strconv.ParseInt(stamp, 10, 64); err == nil {
+			entry.Time = utils.UTCTimestamp(time.UnixMilli(ms))
+			entry.Level, entry.Message = "error", text
+			entry.ClientID = "android-exit-" + stamp + "-" + strings.Fields(text)[1]
+		}
+	}
 	entry.Component = "ANDROID"
 	application.RecordPlatformEvent(entry)
 }

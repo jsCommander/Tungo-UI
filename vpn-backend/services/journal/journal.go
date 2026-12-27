@@ -30,6 +30,7 @@ type Journal struct {
 	failure         error
 	lastReadFailure string
 	runID           string
+	errorsReady     chan struct{}
 }
 
 func New(db *database.Database, version string) (*Journal, error) {
@@ -39,7 +40,18 @@ func New(db *database.Database, version string) (*Journal, error) {
 	}
 	slices.Reverse(page.Entries)
 	// Keep the random prefix searchable even if export starts mid-run.
-	return &Journal{db: db, entries: page.Entries, revision: 1, runID: rand.Text() + "@" + version}, nil
+	return &Journal{db: db, entries: page.Entries, revision: 1, runID: rand.Text() + "@" + version, errorsReady: make(chan struct{}, 1)}, nil
+}
+
+func (j *Journal) ErrorsReady() <-chan struct{} { return j.errorsReady }
+
+func (j *Journal) signalError(entry models.JournalEntry) {
+	if entry.Level == "error" {
+		select {
+		case j.errorsReady <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // Append runs outside the packet path. A storage failure remains visible while
@@ -60,6 +72,7 @@ func (j *Journal) appendLocked(entry models.JournalEntry) {
 			return
 		}
 		entry = saved
+		j.signalError(entry)
 	}
 	j.remember(entry)
 	j.revision++
@@ -75,6 +88,10 @@ func (j *Journal) RecordDiagnostics(entries ...models.JournalEntry) {
 		j.recordStorageFailure(err)
 		for _, entry := range entries {
 			j.remember(entry)
+		}
+	} else {
+		for _, entry := range entries {
+			j.signalError(entry)
 		}
 	}
 	j.revision++
@@ -188,6 +205,14 @@ func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 		return models.NewError("journal_event", "unknown UI event or invalid event ID")
 	}
 	entry := NewEntry(item.level, item.message)
+	if event.Code == "engine_crash" {
+		at, err := time.Parse(time.RFC3339Nano, event.Detail)
+		if err != nil || at.After(time.Now()) || at.Year() < 2020 {
+			return models.NewError("journal_event", "invalid crash time")
+		}
+		entry.Time = utils.UTCTimestamp(at)
+		event.Detail = ""
+	}
 	if item.component == "UPDATE" && item.level == "warn" {
 		entry.Message = models.PublicErrorCode(event.Code).String() + ": " + entry.Message
 	}
@@ -197,7 +222,8 @@ func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 		installDetail := strings.HasPrefix(event.Code, "update_install_") && item.level == "warn" &&
 			updateInstallDetail.MatchString(event.Detail)
 		versionDetail := event.Code == "app_opened" && appVersion.MatchString(event.Detail)
-		if !exportDetail && !installDetail && !versionDetail {
+		engineDetail := event.Code == "engine_error" && engineLocation.MatchString(event.Detail)
+		if !exportDetail && !installDetail && !versionDetail && !engineDetail {
 			return models.NewError("journal_event", "invalid UI diagnostic detail")
 		}
 		entry.Message += ": " + event.Detail
@@ -214,6 +240,8 @@ func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 type clientEventText struct{ source, level, component, message string }
 
 var clientEvents = map[string]clientEventText{
+	"engine_crash":             {"UI", "error", "GODOT", "Interface process crashed"},
+	"engine_error":             {"UI", "error", "GODOT", "Engine error"},
 	"profile_import_opened":    {"UI", "info", "PROFILES", "Profile import opened"},
 	"theme_system":             {"UI", "info", "APPEARANCE", "System theme selected"},
 	"theme_light":              {"UI", "info", "APPEARANCE", "Light theme selected"},
@@ -238,7 +266,7 @@ var clientEvents = map[string]clientEventText{
 	"control_unavailable":      {"UI", "warn", "HTTP", "Could not read VPN state via GET /state"},
 	"events_connected":         {"UI", "info", "WEBSOCKET", "VPN event subscription opened via WebSocket /events"},
 	"events_unavailable":       {"UI", "warn", "WEBSOCKET", "WebSocket /events unavailable; polling VPN state via GET /state"},
-	"command_failed":           {"UI", "warn", "COMMAND", "UI command failed or its outcome is unknown"},
+	"command_failed":           {"UI", "error", "COMMAND", "UI command failed or its outcome is unknown"},
 
 	"update_control_failed":               {"UI", "warn", "UPDATE", "The local VPN service did not answer the update request"},
 	"update_release_open_failed":          {"UI", "warn", "UPDATE", "Could not open GitHub Releases"},

@@ -1,8 +1,24 @@
 extends Node
 
+class EngineErrors extends Logger:
+	signal recorded(detail: String)
+
+	func _log_error(function: String, file: String, line: int, _code: String,
+			_rationale: String, _editor_notify: bool, error_type: int,
+			_script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == Logger.ERROR_TYPE_WARNING:
+			return
+		var location: String = ""
+		if file.begins_with("res://") and file.ends_with(".gd") and file.get_file().get_basename().is_valid_ascii_identifier() and function.is_valid_ascii_identifier():
+			location = "type=%d file=%s line=%d function=%s" % [error_type, file.get_file(), maxi(0, line), function]
+			if file.get_file().length() > 83 or function.length() > 80:
+				location = ""
+		recorded.emit.call_deferred(location)
+
 # --- Constants ---
 
 const RECOVERY_MS: int = 5000
+const CRASH_MARKER: String = "user://ui-crash.timestamp"
 const JOURNAL_SAVE_DIAGNOSTICS: Dictionary[String, String] = {
 	"journal_export_unavailable": "VPN service unavailable for journal export",
 	"journal_export_picker_failed": "Could not open or complete the Android document picker",
@@ -57,10 +73,23 @@ var _settings_revision: int = -1
 var _settings_saving: bool = false
 var _settings_dirty: bool = false
 var _settings_failed: bool = false
+var _engine_errors: EngineErrors
 
 # --- Lifecycle ---
 
 func _ready() -> void:
+	if not OS.get_cmdline_user_args().has("--test-profile"):
+		_engine_errors = EngineErrors.new()
+		_engine_errors.recorded.connect(_on_engine_error)
+		OS.add_logger(_engine_errors)
+		if not OS.has_feature("android") and FileAccess.file_exists(CRASH_MARKER):
+			var stamp: int = FileAccess.get_file_as_string(CRASH_MARKER).to_int()
+			if stamp >= 1577836800000 and stamp <= int(Time.get_unix_time_from_system() * 1000):
+				var crash: JournalEntry = JournalEntry.local(Constants.JournalSource.UI, "ERROR", "GODOT", "Interface process crashed")
+				crash.client_id = "ui-crash-%d" % stamp
+				crash.event_code = "engine_crash"
+				crash.event_detail = Time.get_datetime_string_from_unix_time(int(stamp / 1000.0)) + ".%03dZ" % (stamp % 1000)
+				local_journal_entries.append(crash)
 	SB.connection_requested.connect(_on_connection_requested)
 	SB.disconnection_requested.connect(_on_disconnection_requested)
 	SB.availability_check_requested.connect(_on_availability_check_requested)
@@ -100,6 +129,11 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_CRASH and _engine_errors != null and not OS.has_feature("android"):
+		var marker: FileAccess = FileAccess.open(CRASH_MARKER, FileAccess.WRITE)
+		if marker != null:
+			marker.store_string(str(int(Time.get_unix_time_from_system() * 1000)))
+			marker.close()
 	if what == NOTIFICATION_APPLICATION_RESUMED and _api != null:
 		_on_journal_ui_event("app_resumed", "APP", "Interface resumed; VPN state refresh requested")
 		_refresh()
@@ -119,9 +153,15 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if _engine_errors != null:
+		OS.remove_logger(_engine_errors)
 	_close_transport()
 
 # --- Handlers ---
+
+func _on_engine_error(detail: String) -> void:
+	_record_diagnostic("engine_error", "ERROR", "GODOT", "Engine error", detail)
+
 
 func _on_connection_requested(profile_id: String) -> void:
 	if _power_intent != Constants.PowerIntent.NONE or _view.snapshot.is_active() or not _view.can_connect_profile(profile_id):
@@ -272,6 +312,8 @@ func _on_journal_clear_requested() -> void:
 	_clearing_journal = false
 	if response.outcome == VpnApiClient.Outcome.OK:
 		local_journal_entries.clear()
+		if _engine_errors != null and FileAccess.file_exists(CRASH_MARKER):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(CRASH_MARKER))
 		SB.journal_local_entries_changed.emit()
 	_complete_operation(response)
 
@@ -479,6 +521,9 @@ func _flush_events() -> void:
 				entry.submitted = false
 		_refresh_on_unknown(response)
 		return
+	for id: String in ids:
+		if id.begins_with("ui-crash-"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(CRASH_MARKER))
 	_flush_events()
 
 
@@ -532,7 +577,7 @@ func _complete_operation(response: VpnApiClient.Response, connection_command: bo
 
 func _report_operation(message: String, code: int = Constants.ErrorCode.NONE, connection_command: bool = false) -> void:
 	if not message.is_empty():
-		_record_diagnostic("command_failed", "WARN", "COMMAND", "UI command failed or its outcome is unknown")
+		_record_diagnostic("command_failed", "ERROR", "COMMAND", "UI command failed or its outcome is unknown")
 	SB.operation_finished.emit(message, code if code != Constants.ErrorCode.NONE or message.is_empty() else Constants.ErrorCode.UI_ACTION_FAILED, connection_command)
 
 

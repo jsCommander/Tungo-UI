@@ -1,0 +1,8 @@
+# Import inside the HTTPS site block. Keep access logging disabled.
+handle /api/v1/errors {
+	reverse_proxy 127.0.0.1:8787 {
+		header_up -X-Forwarded-For
+		header_up -X-Real-IP
+		header_up -Forwarded
+	}
+}

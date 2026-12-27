@@ -114,6 +114,13 @@ func (d *Database) SaveSettings(settings models.AppSettings) (models.AppSettings
 		if current.Revision != settings.Revision {
 			return models.NewError("settings_conflict", "app settings revision does not match")
 		}
+		if settings.ErrorTelemetryEnabled == nil {
+			settings.ErrorTelemetryEnabled = current.ErrorTelemetryEnabled
+		} else if current.TelemetryEnabled() != settings.TelemetryEnabled() {
+			if err := resetDelivery(tx, *settings.ErrorTelemetryEnabled); err != nil {
+				return err
+			}
+		}
 		settings.Revision++
 		raw, err := json.Marshal(settings)
 		if err != nil {

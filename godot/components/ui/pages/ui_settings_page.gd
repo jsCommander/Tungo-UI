@@ -19,6 +19,7 @@ signal page_requested(page: Constants.Page)
 @onready var section_update: Button = %SectionUpdate
 @onready var section_about: Button = %SectionAbout
 @onready var section_quit: Button = %SectionQuit
+@onready var section_reports: Button = %SectionReports
 
 # --- State ---
 
@@ -36,6 +37,7 @@ func _ready() -> void:
 	section_about.pressed.connect(page_requested.emit.bind(Constants.Page.ABOUT))
 	section_quit.visible = OS.has_feature("pc")
 	section_quit.pressed.connect(_on_quit_pressed)
+	section_reports.pressed.connect(page_requested.emit.bind(Constants.Page.ERROR_REPORTS))
 
 # --- Handlers ---
 
