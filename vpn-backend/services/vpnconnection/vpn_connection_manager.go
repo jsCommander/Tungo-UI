@@ -140,7 +140,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 	s.cancel, s.done = cancel, make(chan struct{})
 	done := s.done
 	s.setSnapshot(models.VPNConnectionSnapshot{State: models.Connecting, ProfileID: id, SessionID: sessionID, Addresses: []string{}})
-	s.logProfile("info", "Connect requested; waiting for the network process", id, sessionID)
+	s.logProfile("info", "Connect requested; waiting for the network process · version="+ServiceVersion, id, sessionID)
 	if platform, ok := s.session.(sessionLifecycle); ok {
 		platform.SetActive(true)
 	}

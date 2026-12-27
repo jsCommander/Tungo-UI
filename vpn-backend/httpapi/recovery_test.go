@@ -11,6 +11,7 @@ import (
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/internal/testprofile"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo/vpn"
 )
 
@@ -97,6 +98,8 @@ func TestAndroidRecoveryAfterProcessExit(t *testing.T) {
 		}
 	}
 	for message, count := range map[string]int{
+		"TunGo backend started: version=" + vpnconnection.ServiceVersion:            2,
+		"waiting for the network process · version=" + vpnconnection.ServiceVersion: 2,
 		"VPN recovery request saved":                         2,
 		"Previous VPN session was interrupted":               1,
 		"VPN recovery started after Android service restart": 1,

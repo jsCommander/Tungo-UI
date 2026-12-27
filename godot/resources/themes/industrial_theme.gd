@@ -77,6 +77,9 @@ func _configure() -> void:
 		alert.border_width_left = 4
 		alert.border_color = accent
 		alert.set_corner_radius_all(7)
+		alert.shadow_color = Color(0, 0, 0, 0.24 if light else 0.5)
+		alert.shadow_size = 6
+		alert.shadow_offset = Vector2(0, 2)
 		set_type_variation(variation, "PanelContainer")
 		set_stylebox("panel", variation, alert)
 	set_stylebox("header", "Industrial", _metal(face.darkened(0.2), high, steel.darkened(0.2), shadow, 10, 0, Vector4.ZERO))

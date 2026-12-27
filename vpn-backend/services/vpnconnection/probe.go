@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// ServiceVersion is set by the desktop packager for both ends of the probe.
+// ServiceVersion is embedded by the desktop and Android packagers.
 var ServiceVersion = "development"
 
 const probe = `"tungo-service-version"`

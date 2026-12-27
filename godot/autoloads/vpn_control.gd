@@ -224,7 +224,8 @@ func _on_routing_requested(settings: AppRoutingSettings, reset: bool) -> void:
 
 
 func _on_journal_ui_event(code: String, component: String, message: String) -> void:
-	_record_diagnostic(code, "INFO", component, message)
+	var detail: String = "version=" + Constants.VERSION if code == "app_opened" else ""
+	_record_diagnostic(code, "INFO", component, message, detail)
 
 
 func _on_preferences_changed() -> void:

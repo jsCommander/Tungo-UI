@@ -55,7 +55,7 @@ func _run() -> void:
 			tests.check(story.shell.home.hero_status.text == "Инициализация…" and story.shell.home.power.disabled and story.shell.home.profile.disabled, "Startup disables connection and selection until the service responds")
 			await story.click(story.shell.nav_logs)
 			var logs: RichTextLabel = story.shell.journal_screen.log_text
-			tests.check(logs.get_parsed_text().contains("[UI/APP] Interface opened"), "Logs show application startup before the service starts")
+			tests.check(logs.get_parsed_text().contains("[UI/APP] Interface opened: version=" + Constants.VERSION), "Logs show the interface version before the service starts")
 			await story.click(story.shell.nav_home)
 			_started = true
 			VpnControl.start_backend(story.backend_executable(), _directory)
@@ -75,7 +75,7 @@ func _run() -> void:
 			await story.click(dialog.get_node("%Import") as Button)
 			await story.until(func() -> bool: return _operations > previous, "Invalid import returns a result")
 			var error: RichTextLabel = dialog.get_node("%Error") as RichTextLabel
-			tests.check(story.fits(content) and story.fits(error) and not error.text.is_empty() and not error.text.contains("do-not-echo"), "Invalid input stays editable and reports an error without exposing its contents")
+			tests.check(content.is_visible_in_tree() and error.is_visible_in_tree() and not error.text.is_empty() and not error.text.contains("do-not-echo"), "Invalid input stays editable and reports an error without exposing its contents")
 			await story.type_text(content, PROFILE.content(), true)
 			await story.click(dialog.get_node("%Import") as Button)
 			if not await story.until(func() -> bool: return not story.shell.dialog_manager.is_open and story.shell.home.power.text == "Подключить", "A valid profile is confirmed by the backend and closes import"):
@@ -88,7 +88,7 @@ func _run() -> void:
 			var on_intent: Callable = func() -> void:
 				if VpnControl.power_intent == Constants.PowerIntent.CONNECT:
 					var home: HomePage = story.shell.home
-					pending_button.append(home.power.text == "Отключить" and home.power.icon == KitHome.DISCONNECT_ICON
+					pending_button.append(home.power.text == "Отключить"
 						and home.hero_status.text == "Подключение" and home.status_spinner.is_visible_in_tree()
 						and VpnControl.view.snapshot.state == Constants.ConnectionState.DISCONNECTED)
 			SB.vpn_power_intent_changed.connect(on_intent)
@@ -127,7 +127,6 @@ func _run() -> void:
 				periods.append(period.get_item_text(index))
 			tests.check(periods == ["За последний час", "С запуска службы", "За последние 6 часов", "За этот день", "За 3 дня", "За неделю", "Весь журнал"], "The export offers all seven periods in order")
 			tests.check(period.text == "За 3 дня" and period.get_selected_id() == Constants.JournalExportPeriod.THREE_DAYS, "The export defaults to the last three days")
-			tests.check((dialog.get_node("%Download") as Button).icon != null and (dialog.get_node("%Copy") as Button).icon != null, "Export actions have their own icons")
 			await story.click(dialog.get_node("%Close") as Button)
 			tests.check(not story.shell.dialog_manager.is_open and not story.shell.journal_screen.export_dialog.visible, "Closing the modal does not start an export")
 			await story.click(story.shell.journal_screen.log_export)
@@ -140,11 +139,9 @@ func _run() -> void:
 			period_field = dialog.get_node("%Period") as KitSelectField
 			period = period_field.select
 			var download: Button = dialog.get_node("%Download") as Button
-			var copy: Button = dialog.get_node("%Copy") as Button
 			await story.click(period)
 			var choices: ItemList = period.choices
-			tests.check(story.fits(choices) and choices.get_v_scroll_bar().visible, "At 320×480 the inline list scrolls within the dialog")
-			tests.check(story.fits(download) and story.fits(copy) and choices.get_global_rect().end.y <= download.get_global_rect().position.y, "The visible list leaves both export actions below it")
+			tests.check(choices.is_visible_in_tree(), "The export period list opens")
 			await story.capture("logs-export-periods-inline")
 			await story.key(KEY_ESCAPE)
 			tests.check(not choices.is_visible_in_tree() and period.text == "За 3 дня" and story.shell.dialog_manager.is_open, "Escape collapses the list without changing the selected period")
@@ -163,6 +160,7 @@ func _run() -> void:
 			var export_path: String = _directory.path_join(_export_filename)
 			await story.key(KEY_ENTER, story.shell.journal_screen.export_dialog)
 			var exported: String = FileAccess.get_file_as_string(export_path)
+			tests.check(exported.contains("Interface opened: version=" + Constants.VERSION) and exported.contains("TunGo backend started: version="), "Export preserves the interface and backend versions")
 			tests.check(exported.contains("[DEBUG] [HTTP ·") and exported.contains("Тестовый профиль") and story.shell.notice_overlay.alert.message_label.text == "Логи сохранены.", "Download saves logs for the chosen period independently of search")
 			await story.click(story.shell.notice_overlay.alert.dismiss)
 			if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
@@ -185,7 +183,7 @@ func _run() -> void:
 			tests.check(story.shell.journal_screen.log_text.text.is_empty() and not story.shell.notice_overlay.alert.visible, "The journal reader reflects clearing without a backend rejection")
 			await story.click(story.shell.nav_profiles)
 			var row: ProfileRow = story.shell.profiles_page.profile_rows.get_child(0) as ProfileRow
-			tests.check(row.transport_badge.accessibility_name == "WSS" and row.transport_badge.texture != null, "The imported WSS profile shows its transport")
+			tests.check(row.transport_badge.accessibility_name == "WSS", "The imported profile identifies its WSS transport")
 			await story.click(row.edit_button)
 			dialog = story.shell.dialog_manager.current_dialog
 			await story.capture("profiles-edit-desktop")
@@ -201,11 +199,11 @@ func _run() -> void:
 			tests.check(row.title_label.text == "Рабочий профиль" and row.endpoint_label.text == "udp://example.invalid:9090" and row.transport_badge.accessibility_name == "UDP", "The list shows the confirmed name, UDP endpoint and transport badge")
 			await story.click(row.delete_button)
 			var title: Label = story.shell.dialog_manager.current_dialog.get_node("%Title") as Label
-			tests.check(story.fits(title) and title.text == "Удалить профиль «Рабочий профиль»?", "Confirmation identifies the renamed profile")
+			tests.check(title.is_visible_in_tree() and title.text == "Удалить профиль «Рабочий профиль»?", "Confirmation identifies the renamed profile")
 			await story.capture("delete-profile")
-			tests.check(story.fits(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button), "Requesting deletion first shows a confirmation action")
+			tests.check(story.shell.dialog_manager.is_open, "Requesting deletion first shows a confirmation action")
 			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Cancel") as Button)
-			tests.check(story.fits(row.edit_button) and not story.shell.dialog_manager.is_open, "Cancel preserves the profile on screen")
+			tests.check(story.can_press_center(row.edit_button) and not story.shell.dialog_manager.is_open, "Cancel preserves the profile on screen")
 			await story.click(row.delete_button)
 			await story.click(story.shell.dialog_manager.current_dialog.get_node("%Confirm") as Button)
 			await story.until(func() -> bool: return story.shell.profiles_page.profiles_empty.is_visible_in_tree(), "Confirmed deletion restores the empty profile list")

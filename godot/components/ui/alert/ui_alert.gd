@@ -32,6 +32,7 @@ func present(message: String, kind: Constants.AlertKind = Constants.AlertKind.IN
 	open_action.visible = not action_name.is_empty()
 	open_action.accessibility_name = action_name
 	message_label.custom_minimum_size.y = 52.0 if open_action.visible else 0.0
+	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if open_action.visible else VERTICAL_ALIGNMENT_TOP
 	message_label.text = message
 	message_label.set_selectable(kind in [Constants.AlertKind.WARNING, Constants.AlertKind.ERROR])
 	error_code = code

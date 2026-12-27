@@ -291,7 +291,6 @@ func _mount_page(page: Constants.Page) -> Control:
 			home = screen as HomePage
 			home.dialog_manager = dialog_manager
 			home.import_requested.connect(_on_import_requested)
-			home.statistics_layout_changed.connect(_position_notice)
 			home.apply_density(_density)
 			home.present_view(_view)
 		Constants.Page.PROFILES:
@@ -348,12 +347,9 @@ func _present_navigation() -> void:
 
 
 func _position_notice() -> void:
-	if _density == Constants.UiDensity.COMPACT:
-		var mobile_area: Rect2 = workspace.get_global_rect()
-		mobile_area.end = Vector2(mobile_area.end.x, navigation_panel.global_position.y)
-		notice_overlay.set_area(mobile_area, _density, INF)
+	if _density != Constants.UiDensity.COMPACT:
+		notice_overlay.set_area(get_viewport().get_visible_rect(), _density)
 		return
-	var is_home: bool = _page == Constants.Page.HOME and home != null
-	var area: Rect2 = workspace.get_global_rect() if is_home else get_viewport().get_visible_rect()
-	var above_y: float = home.statistics_bounds().position.y if is_home else INF
-	notice_overlay.set_area(area, _density, above_y)
+	var area: Rect2 = workspace.get_global_rect()
+	area.end = Vector2(area.end.x, navigation_panel.global_position.y)
+	notice_overlay.set_area(area, _density)

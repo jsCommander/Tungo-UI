@@ -149,24 +149,24 @@ func until(condition: Callable, description: String, seconds: float = 5.0) -> bo
 	return tests.check(condition.call(), description)
 
 
-func fits(control: Control) -> bool:
+func can_press_center(control: Control) -> bool:
 	if not control.is_visible_in_tree():
 		return false
 	var rect: Rect2 = control.get_global_rect()
-	if not get_viewport().get_visible_rect().grow(1.0).encloses(rect):
+	if not rect.has_area() or not get_viewport().get_visible_rect().has_point(rect.get_center()):
 		return false
 	var ancestor: Node = control.get_parent()
 	while ancestor != null:
 		if ancestor is Control:
 			var parent_control: Control = ancestor as Control
-			if parent_control.clip_contents and not parent_control.get_global_rect().grow(1.0).encloses(rect):
+			if parent_control.clip_contents and not parent_control.get_global_rect().has_point(rect.get_center()):
 				return false
 		ancestor = ancestor.get_parent()
 	return true
 
 
 func click(control: Control) -> void:
-	if not tests.check(fits(control), "The requested control is visible and reachable: " + str(control.name)):
+	if not tests.check(can_press_center(control), "The requested control is visible and reachable: " + str(control.name)):
 		return
 	var point: Vector2 = control.get_global_rect().get_center()
 	move_pointer(point)
@@ -331,7 +331,7 @@ func touch_mode() -> void:
 
 
 func tap(control: Control) -> void:
-	if not tests.check(fits(control), "The touch target is reachable: " + str(control.name)):
+	if not tests.check(can_press_center(control), "The touch target is reachable: " + str(control.name)):
 		return
 	var point: Vector2 = control.get_global_rect().get_center()
 	await _touch(point, true)

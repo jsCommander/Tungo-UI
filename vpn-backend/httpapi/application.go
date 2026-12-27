@@ -35,7 +35,7 @@ func NewApplication(db *database.Database, runner vpnconnection.TunnelRunner, te
 	if err != nil {
 		return nil, err
 	}
-	logs, err := journal.New(db)
+	logs, err := journal.New(db, vpnconnection.ServiceVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func NewApplication(db *database.Database, runner vpnconnection.TunnelRunner, te
 		test: test, changed: make(chan struct{}, 1),
 	}
 	c.connection = vpnconnection.NewManager(profileService, routing.New(db), logs, db, runner, c.notify, !test)
-	entry := journal.NewEntry("info", "TunGo backend started")
+	entry := journal.NewEntry("info", "TunGo backend started: version="+vpnconnection.ServiceVersion)
 	entry.Component = "BACKEND"
 	logs.Append(entry)
 	if db.InterruptedOnOpen() {

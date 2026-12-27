@@ -21,7 +21,7 @@ func TestExportPeriods(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	previousRun, err := journal.New(db)
+	previousRun, err := journal.New(db, "0.4.10")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestExportPeriods(t *testing.T) {
 			previousToday++
 		}
 	}
-	currentRun, err := journal.New(db)
+	currentRun, err := journal.New(db, "0.4.11")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +78,9 @@ func TestExportPeriods(t *testing.T) {
 				t.Fatal(err)
 			}
 			text := output.String()
+			if !strings.Contains(text, "@0.4.11") || strings.Contains(text, "@0.4.10") != (tc.previousCount > 0) {
+				t.Fatalf("wrong build for exported runs: %s", text)
+			}
 			if strings.Count(text, "\n") != tc.previousCount+1 || !strings.Contains(text, "] current run today\n") {
 				t.Fatalf("unexpected %s export: %q", tc.period, text)
 			}
@@ -96,7 +99,7 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	logs, err := journal.New(db)
+	logs, err := journal.New(db, "development")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +125,7 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer db.Close()
-	restored, err := journal.New(db)
+	restored, err := journal.New(db, "development")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +163,7 @@ func TestUpdateFailureExportsItsCodeAndAuditedReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	logs, err := journal.New(db)
+	logs, err := journal.New(db, "development")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +198,7 @@ func TestFailedReadsLogOnceWithoutSearchText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	logs, err := journal.New(db)
+	logs, err := journal.New(db, "development")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +225,7 @@ func TestJournalStorageFailureKeepsBoundedLiveDiagnosticsAndReportsFailure(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	logs, err := journal.New(db)
+	logs, err := journal.New(db, "development")
 	if err != nil {
 		t.Fatal(err)
 	}

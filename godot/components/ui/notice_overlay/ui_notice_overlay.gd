@@ -12,7 +12,6 @@ signal update_requested
 
 var _animation: Tween
 var _density: Constants.UiDensity = Constants.UiDensity.REGULAR
-var _above_y: float = INF
 var _view: VpnView = VpnView.new()
 var _routing_open: bool = false
 var _status_message: String = ""
@@ -75,20 +74,22 @@ func _on_update_pressed() -> void:
 
 # --- Public ---
 
-func set_area(area: Rect2, density: Constants.UiDensity, above_y: float) -> void:
+func set_area(area: Rect2, density: Constants.UiDensity) -> void:
 	position = area.position
 	size = area.size
 	_density = density
-	_above_y = above_y
 	var font_size: int = 18
 	if density == Constants.UiDensity.COMPACT:
 		font_size = 14 if area.size.y < 540.0 else 16
 	if alert.message_label.get_theme_font_size("normal_font_size") != font_size:
 		alert.message_label.add_theme_font_size_override("normal_font_size", font_size)
-	var inset: float = 8.0 if density == Constants.UiDensity.COMPACT else 16.0
-	var width: float = clampf(area.size.x - 2.0 * inset, 0.0, 520.0)
-	alert.offset_left = -(area.size.x + width) * 0.5
-	alert.offset_right = alert.offset_left + width
+	if density != Constants.UiDensity.COMPACT:
+		var width: float = clampf(area.size.x - 32.0, 0.0, 520.0)
+		alert.offset_right = -16.0
+		alert.offset_left = alert.offset_right - width
+	else:
+		alert.offset_left = -area.size.x
+		alert.offset_right = 0.0
 	_reveal(alert.modulate.a)
 
 
@@ -152,8 +153,5 @@ func _start_animation(fade_in: bool) -> void:
 func _reveal(progress: float) -> void:
 	alert.modulate.a = progress
 	var height: float = alert.get_combined_minimum_size().y
-	var inset: float = 12.0 if _density == Constants.UiDensity.COMPACT else 16.0
-	var bottom: float = minf(size.y - inset, _above_y - position.y - 12.0)
-	var slide: float = 0.0 if _density == Constants.UiDensity.COMPACT else lerpf(8.0, 0.0, progress)
-	alert.offset_bottom = bottom - size.y + slide
+	alert.offset_bottom = -8.0 if _density == Constants.UiDensity.COMPACT else -16.0
 	alert.offset_top = alert.offset_bottom - height

@@ -60,6 +60,9 @@ func _configure_application() -> void:
 		set_type_variation(variation, &"PanelContainer")
 		var surface: StyleBoxFlat = _flat(Color("ecf0f2").lerp(accent, 0.12), accent, Vector4(9, 6, 9, 6))
 		surface.border_width_left = 3
+		surface.shadow_color = Color(0, 0, 0, 0.24)
+		surface.shadow_size = 6
+		surface.shadow_offset = Vector2(0, 2)
 		set_stylebox("panel", variation, surface)
 
 

@@ -57,6 +57,8 @@ func line() -> String:
 		context += " · " + profile_name
 	if not backend_run_id.is_empty():
 		context += " · run " + backend_run_id.left(8)
+		if "@" in backend_run_id:
+			context += "@" + backend_run_id.get_slice("@", 1)
 	if not session_id.is_empty():
 		context += " · session " + session_id.left(8)
 	if not request_id.is_empty():

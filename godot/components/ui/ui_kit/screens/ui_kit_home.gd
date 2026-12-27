@@ -15,7 +15,6 @@ signal connection_check_requested
 signal profile_selected(index: int)
 signal power_requested
 signal mascot_petted
-signal statistics_layout_changed
 
 # --- Exports ---
 
@@ -83,7 +82,6 @@ func _ready() -> void:
 		home_version.text = Constants.VERSION
 		add_profile.reparent(header_actions, false)
 		hero_status_group.show()
-		status_cell.item_rect_changed.connect(statistics_layout_changed.emit)
 		for panel: PanelContainer in [visual_cell, status_cell, readout]:
 			panel.theme_type_variation = &"KitBarePanel"
 		status_plate.theme_type_variation = &"KitStatsWell"
@@ -108,16 +106,9 @@ func apply_density(density: Constants.UiDensity) -> void:
 	var height: float = 92.0 if compact else 108.0
 	var extra_space: float = maxf(0.0, get_viewport_rect().size.y - 480.0)
 	scope.custom_minimum_size = Vector2(0.0, minf(height + extra_space * 0.6, Constants.MASCOT_MAX_HEIGHT))
-	# Reserve the phone notice area below statistics, independent of alert visibility.
-	var notice_parent: Container = upper if compact else display
-	if classic_panel and notice_space.get_parent() != notice_parent:
-		notice_space.reparent(notice_parent, false)
+	# Keep room for notices below the action, even before an error appears.
 	notice_space.visible = classic_panel and extra_space > 0.0
 	notice_space.custom_minimum_size.y = minf(extra_space * 0.4, 128.0)
-
-
-func statistics_bounds() -> Rect2:
-	return status_cell.get_global_rect()
 
 
 func present_profiles(profiles: Array[ProfileInfo], selected: int) -> void:

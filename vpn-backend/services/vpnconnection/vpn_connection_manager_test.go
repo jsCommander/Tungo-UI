@@ -49,7 +49,7 @@ func newConnectionFixture(t *testing.T, dir string, runner TunnelRunner) connect
 	if err != nil {
 		t.Fatal(err)
 	}
-	logs, err := journal.New(db)
+	logs, err := journal.New(db, ServiceVersion)
 	if err != nil {
 		t.Fatal(err)
 	}

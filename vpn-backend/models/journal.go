@@ -39,8 +39,8 @@ type JournalPage struct {
 	HasMore      bool           `json:"has_more"`
 }
 
-// ClientEvent contains a known event code and, for journal export failures,
-// the error from the operation. It never contains the export contents.
+// ClientEvent carries a known event code and optional version or failure
+// details. It never contains the export contents.
 type ClientEvent struct {
 	ID     string `json:"id"`
 	Code   string `json:"code"`

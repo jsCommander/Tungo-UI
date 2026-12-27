@@ -32,13 +32,14 @@ type Journal struct {
 	runID           string
 }
 
-func New(db *database.Database) (*Journal, error) {
+func New(db *database.Database, version string) (*Journal, error) {
 	page, err := db.QueryJournal(models.JournalQuery{Limit: 500})
 	if err != nil {
 		return nil, err
 	}
 	slices.Reverse(page.Entries)
-	return &Journal{db: db, entries: page.Entries, revision: 1, runID: rand.Text()}, nil
+	// Keep the random prefix searchable even if export starts mid-run.
+	return &Journal{db: db, entries: page.Entries, revision: 1, runID: rand.Text() + "@" + version}, nil
 }
 
 // Append runs outside the packet path. A storage failure remains visible while
@@ -165,6 +166,7 @@ func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
 }
 
 var clientID = regexp.MustCompile(`^[a-zA-Z0-9._:-]{1,128}$`)
+var appVersion = regexp.MustCompile(`^version=[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$`)
 var updateInstallDetail = regexp.MustCompile(`^Android (exception at (apk_check_failed|settings_failed|uri_failed|launch_failed): [a-zA-Z0-9_$]{1,64}|activity result -?[0-9]{1,10}(, package installer status -?[0-9]{1,10})?)$`)
 
 func (j *Journal) RecordClientEvents(events []models.ClientEvent) error {
@@ -179,7 +181,7 @@ func (j *Journal) RecordClientEvents(events []models.ClientEvent) error {
 	return nil
 }
 
-// Only known journal export and update install failures may carry client diagnostics.
+// Only known failures and the interface version may carry client diagnostics.
 func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 	item, ok := clientEvents[event.Code]
 	if !ok || !clientID.MatchString(event.ID) {
@@ -194,7 +196,8 @@ func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 			!strings.ContainsAny(event.Detail, "\r\n\x00")
 		installDetail := strings.HasPrefix(event.Code, "update_install_") && item.level == "warn" &&
 			updateInstallDetail.MatchString(event.Detail)
-		if !exportDetail && !installDetail {
+		versionDetail := event.Code == "app_opened" && appVersion.MatchString(event.Detail)
+		if !exportDetail && !installDetail && !versionDetail {
 			return models.NewError("journal_event", "invalid UI diagnostic detail")
 		}
 		entry.Message += ": " + event.Detail

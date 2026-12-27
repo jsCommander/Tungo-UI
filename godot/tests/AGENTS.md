@@ -24,7 +24,9 @@ Use directly runnable `.tscn` scenes and recreate fixture state between cases. P
 
 ## 5. Assert observable outcomes using typed fixture references
 
-Inspect UI nodes to locate controls or check visible text, appearance, reachability and layout. Use typed references and models instead of asserting node classes, scene ancestry or private runtime state. Cover shared behavior once per outcome or meaningful boundary, not once per profile name, catalog entry or artwork variant.
+Before adding a test, name the user action and the observable failure it prevents. Check results such as opening the intended page, copying selected text, dismissing an error without reconnecting, or exporting the requested records. Use typed references and models to locate controls and read results. Cover shared behavior once per outcome or meaningful boundary.
+
+Do not assert node classes, scene ancestry or private runtime state. Use screenshots for visual review. Do not lock tests to exact positions, dimensions, spacing, colors, theme resources or animation progress. Use different window sizes when they exercise a different interaction or a real usability risk. Prove reachability by performing the action and checking its result. Do not add a test solely to capture a screenshot.
 
 ## 6. Enable writes only for a fresh persistence fixture
 
