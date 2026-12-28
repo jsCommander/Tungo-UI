@@ -30,6 +30,19 @@ class ReleaseTest(unittest.TestCase):
         (target / "SHA256SUMS").touch()
         (target / "source.tar.gz").touch()
 
+    def test_release_requires_matching_notes_for_its_tag(self):
+        with patch.object(publish, "ROOT", self.output):
+            notes = self.output / "publishing/github_releases/notes/v1.2.3.md"
+            notes.parent.mkdir(parents=True)
+            notes.write_text("## Что нового\n- Первый пункт\n\n## What's new\n- First item\n")
+            self.assertEqual(publish.release_notes("v1.2.3"), notes)
+            with self.assertRaises(RuntimeError):
+                publish.release_notes("v1.2.4")
+            for extra in ("- Extra item", "Developer details"):
+                notes.write_text("## Что нового\n- Пункт\n## What's new\n" + extra + "\n- Item")
+                with self.assertRaises(RuntimeError):
+                    publish.release_notes("v1.2.3")
+
     def test_only_four_installers_are_uploaded(self):
         with patch.object(publish, "run", self.fake_build):
             artifacts = publish.build_release(self.options, "1.2.3", self.output)

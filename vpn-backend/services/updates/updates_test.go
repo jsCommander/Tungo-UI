@@ -44,7 +44,7 @@ func TestGitHubReleaseDownload(t *testing.T) {
 	}
 	prefix := releaseURL(version)
 	remote := releaseTransport{
-		latestRelease:     `{"tag_name":"v0.3.30","assets":` + string(assets) + `}`,
+		latestRelease:     `{"tag_name":"v0.3.30","body":"## Что нового\r\n\r\n- Один\r\n- Два\r\n## What's new\n- One\n- Two\n## Assets\n- Ignore","assets":` + string(assets) + `}`,
 		prefix + pkg.Name: body,
 	}
 	s := Service{
@@ -52,6 +52,8 @@ func TestGitHubReleaseDownload(t *testing.T) {
 	}
 	if state := s.Check(ctx, "0.3.9"); state.Phase != "available" || state.Version != version || state.Size != pkg.Size {
 		t.Fatalf("GitHub update not found: %+v", state)
+	} else if state.NotesRU != "Один\nДва" || state.NotesEN != "One\nTwo" {
+		t.Fatalf("unexpected release notes: %+v", state)
 	}
 	path, err := s.save(ctx, version, s.pkg)
 	if err != nil {
@@ -61,7 +63,7 @@ func TestGitHubReleaseDownload(t *testing.T) {
 	if err != nil || string(downloaded) != body || filepath.Base(path) != pkg.Name {
 		t.Fatalf("incorrect download: %q, %v", downloaded, err)
 	}
-	if state := s.Check(ctx, "0.3.30"); state.Phase != "current" {
+	if state := s.Check(ctx, "0.3.30"); state.Phase != "current" || state.NotesRU != "" || state.NotesEN != "" {
 		t.Fatalf("same version offered as an update: %+v", state)
 	}
 	remote[prefix+pkg.Name] = strings.Repeat("x", len(body))

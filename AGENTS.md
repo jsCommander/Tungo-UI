@@ -34,6 +34,12 @@ Name tests `*_test.go` or `*_test.py`. Adjacent tests make ownership clear and r
 
 Keep `docs/ARCHITECTURE.ru.md` and `docs/BUSINESS_ENTITIES.ru.md`. Keep the root `README.md` short and link to the docs. Put directory-specific agent rules in that directory's `AGENTS.md` without copying inherited rules. Add separate guides, migration notes or catalogs only when requested. Keep task context, change history, progress, machine-specific paths and test evidence out of specs. Report what was verified, what was not, and any pre-existing failures in the task response.
 
+## 8. Write release notes with each user-visible change
+
+Update `publishing/github_releases/notes/unreleased.md` in the same change. Use `## Что нового` and `## What's new` with matching Russian and English lists. Write one short `- ` line per improvement in plain text. Say what users can now do or which problem went away, including the platform when relevant. Skip implementation details, commit titles, internal chores and vague claims. Merge related points.
+
+At version bump, rename the draft to `notes/vX.Y.Z.md` beside the publisher before tagging. Start a fresh draft for the next change. GitHub and the Updates page share this text.
+
 ## Reference: Repository paths
 
 Paths here are relative to the application repository root.

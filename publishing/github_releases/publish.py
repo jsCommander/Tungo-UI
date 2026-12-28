@@ -43,6 +43,20 @@ def validate_release(version: str) -> str:
     return tag
 
 
+def release_notes(tag: str) -> Path:
+    path = ROOT / "publishing/github_releases/notes" / f"{tag}.md"
+    if not path.is_file():
+        raise RuntimeError(f"Missing release notes: {path}")
+    lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if not lines or lines[0] != "## Что нового" or "## What's new" not in lines:
+        raise RuntimeError(f"Expected Russian and English release notes in {path}")
+    split = lines.index("## What's new")
+    ru, en = lines[1:split], lines[split + 1:]
+    if not ru or len(ru) != len(en) or any(not line.startswith("- ") for line in ru + en):
+        raise RuntimeError(f"Expected matching non-empty bullet lists in {path}")
+    return path
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -133,13 +147,14 @@ def main() -> None:
     if options.publish:
         gh = require_tool("gh", "GitHub CLI")
         tag = validate_release(version[1])
+        notes = release_notes(tag)
     output.mkdir(parents=True)
     artifacts = build_release(options, version[1], output)
     if options.publish:
         if validate_release(version[1]) != tag:
             raise RuntimeError("Release tag changed during build")
         run(gh, "release", "create", tag, "--repo", REPOSITORY, "--verify-tag", "--latest",
-            "--title", f"TunGo {version[1]}", "--generate-notes", *(str(path) for path in artifacts))
+            "--title", f"TunGo {version[1]}", "--notes-file", str(notes), *(str(path) for path in artifacts))
     print(f"Release files: {output}")
 
 

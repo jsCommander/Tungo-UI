@@ -14,6 +14,9 @@ signal install_requested(path: String, version: String)
 @onready var version_label: Label = %Version
 @onready var status: Label = %Status
 @onready var install_hint: Label = %InstallHint
+@onready var notes_section: VBoxContainer = %NotesSection
+@onready var notes_panel: KitScrollPanel = %NotesPanel
+@onready var notes: Label = %Notes
 @onready var progress: KitProgressBar = %Progress
 @onready var check: Button = %Check
 @onready var install: Button = %Install
@@ -23,6 +26,8 @@ signal install_requested(path: String, version: String)
 
 var _phase: String = "idle"
 var _available_version: String = ""
+var _notes_ru: String = ""
+var _notes_en: String = ""
 var _size: float = 0.0
 var _downloaded: float = 0.0
 var _reading: bool = false
@@ -174,6 +179,8 @@ func _accept(response: VpnApiClient.Response, verified_for_install: bool = false
 		VpnControl.report_update_error(Constants.ErrorCode.UPDATE_VERSION_CHANGED, true, Constants.AlertKind.WARNING)
 		return
 	_available_version = version
+	_notes_ru = String(state.get("notes_ru", ""))
+	_notes_en = String(state.get("notes_en", ""))
 	_size = float(state.get("size", 0))
 	_downloaded = float(state.get("downloaded", 0))
 	if phase == "ready" and not _target_version.is_empty():
@@ -227,6 +234,9 @@ func _present() -> void:
 	if OS.has_feature("android") and _phase in ["available", "download_failed"]:
 		install.text = tr("Скачать APK")
 	_present_install_hint(VpnControl.view)
+	var changes: String = _notes_en if SD.language == "en" else _notes_ru
+	notes_section.visible = not changes.is_empty() and not _available_version.is_empty() and (install.visible or updating)
+	notes.text = "• " + changes.replace("\n", "\n• ") if notes_section.visible else ""
 	progress.visible = updating
 	if updating:
 		_present_progress()

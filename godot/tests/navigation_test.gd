@@ -4,10 +4,15 @@ extends Node
 
 class ReleaseFixture extends VpnApiClient:
 	var phase: String = "available"
+	var extra_notes: String = ""
 
 	func check_for_update(_current: String) -> Response:
 		await get_tree().process_frame
-		return Response.new(Outcome.OK, "", {"phase": phase, "version": "9.8.7"})
+		return Response.new(Outcome.OK, "", {
+			"phase": phase, "version": "9.8.7",
+			"notes_ru": "На экране обновления видны обе версии TunGo.\nНа телефоне кнопка диагностики занимает меньше места." + extra_notes,
+			"notes_en": "Updates shows both versions of TunGo.\nThe diagnostics button takes less space on phones.",
+		})
 
 # --- @onready ---
 
@@ -267,9 +272,39 @@ func _run() -> void:
 			var installed: Label = shell.update_page.version_label
 			tests.check(installed.is_visible_in_tree() and installed.text == "Текущая версия " + Constants.VERSION, "Updates shows the installed version alongside the available release")
 			tests.check(shell.update_page.status.text == "Доступная версия: 9.8.7" and shell.update_page.install.is_visible_in_tree() and not shell.update_page.progress.visible, "The checked version is ready for an explicit install action")
+			var notes: Label = shell.update_page.notes
+			tests.check(notes.is_visible_in_tree() and notes.text.begins_with("• На экране") and notes.text.contains("\n• На телефоне") and not notes.text.contains("Updates"), "Updates lists the release improvements in Russian")
 			await story.capture("updates-available-light")
 			await story.click(shell.back)
 			tests.check(shell.settings_page.section_update.is_visible_in_tree(), "Back from the release returns to Settings")
+		)
+
+		await tests.it("drags the phone scrollbar to the last release note", func() -> void:
+			await story.open(Vector2i(390, 844))
+			var shell: AppView = story.shell
+			var api: ReleaseFixture = ReleaseFixture.new()
+			api.extra_notes = "\nНа телефоне стало проще открыть журнал соединения.".repeat(15)
+			story.app.add_child(api)
+			await shell.check_startup_update(api)
+			var alert: AppAlert = shell.notice_overlay.alert
+			if not await story.until(func() -> bool: return story.can_press_center(alert.message_label), "The release notice is reachable"):
+				return
+			await story.click(alert.message_label)
+			var area: ScrollContainer = shell.update_page.notes_panel.viewport
+			var slider: VScrollBar = area.get_v_scroll_bar()
+			if not await story.until(func() -> bool: return story.can_press_center(slider), "Long release notes expose a scrollbar"):
+				return
+			var track: Rect2 = slider.get_global_rect()
+			var start: Vector2 = Vector2(track.get_center().x, track.position.y + 2.0)
+			var end: Vector2 = Vector2(start.x, track.end.y - 2.0)
+			story.move_pointer(start)
+			story.pointer_button(start, true)
+			story.move_pointer(end, true)
+			story.pointer_button(end, false)
+			await story.frames()
+			var last_line: float = shell.update_page.notes.get_global_rect().end.y
+			tests.check(last_line <= area.get_global_rect().end.y, "Dragging the scrollbar reveals the last release note")
+			tests.check(story.can_press_center(shell.update_page.install) and story.can_press_center(shell.back), "Install and Back remain reachable while reading the last note")
 		)
 
 		await tests.it("keeps a VPN error visible before offering an update once", func() -> void:
@@ -308,6 +343,7 @@ func _run() -> void:
 			tests.check(shell.update_page.version_label.text == "Текущая версия " + Constants.VERSION, "The installed version stays visible")
 			tests.check(shell.update_page.status.text == "Доступная версия: нет связи", "The automatic check keeps the available-version label visible when the service is unreachable")
 			tests.check(not shell.update_page.install.visible, "An unavailable backend does not offer installation")
+			tests.check(not shell.update_page.notes.is_visible_in_tree(), "No release notes appear without an available update")
 			tests.check(not shell.notice_overlay.alert.visible, "Entering while the local service is starting does not show a premature toast")
 			await story.capture("updates-phone")
 			await story.click(shell.update_page.check)

@@ -756,6 +756,9 @@ msgstr "Current version %s"
 msgid "Доступная версия: %s"
 msgstr "Available version: %s"
 
+msgid "Что нового"
+msgstr "What's new"
+
 msgid "Проверить"
 msgstr "Check"
 

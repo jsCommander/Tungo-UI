@@ -46,6 +46,8 @@ type releaseAsset struct {
 type State struct {
 	Phase      string            `json:"phase"`
 	Version    string            `json:"version,omitempty"`
+	NotesRU    string            `json:"notes_ru,omitempty"`
+	NotesEN    string            `json:"notes_en,omitempty"`
 	Size       int64             `json:"size,omitempty"`
 	Downloaded int64             `json:"downloaded,omitempty"`
 	Path       string            `json:"path,omitempty"`
@@ -106,14 +108,18 @@ func (s *Service) Check(ctx context.Context, current string) State {
 	switch {
 	case err != nil:
 		s.state = State{Phase: "check_failed", Error: &failure}
-	case release == "":
+	case release.Version == "":
 		s.state = State{Phase: "current"}
 	case pkg.Name == "":
-		s.state = State{Phase: "manual", Version: release}
-	case previous.Phase == "ready" && previous.Version == release && s.pkg == pkg:
+		s.state = release
+		s.state.Phase = "manual"
+	case previous.Phase == "ready" && previous.Version == release.Version && s.pkg == pkg:
 		s.state = previous
+		s.state.NotesRU, s.state.NotesEN = release.NotesRU, release.NotesEN
 	default:
-		s.state = State{Phase: "available", Version: release, Size: pkg.Size}
+		s.state = release
+		s.state.Phase = "available"
+		s.state.Size = pkg.Size
 	}
 	s.pkg = pkg
 	return s.state
@@ -188,41 +194,67 @@ func verifyFile(path string, pkg releaseAsset) error {
 	return nil
 }
 
-func (s *Service) check(ctx context.Context, current string) (string, releaseAsset, error) {
+func releaseNotes(body string) (string, string) {
+	var ru, en []string
+	var items *[]string
+	for line := range strings.SplitSeq(body, "\n") {
+		line = strings.TrimSpace(line)
+		switch line {
+		case "## Что нового":
+			items = &ru
+		case "## What's new":
+			items = &en
+		case "":
+			continue
+		default:
+			if text, ok := strings.CutPrefix(line, "- "); ok && items != nil {
+				*items = append(*items, strings.TrimSpace(text))
+			} else {
+				items = nil
+			}
+		}
+	}
+	return strings.Join(ru, "\n"), strings.Join(en, "\n")
+}
+
+func (s *Service) check(ctx context.Context, current string) (State, releaseAsset, error) {
 	installed, err := parseVersion(current)
 	if err != nil {
-		return "", releaseAsset{}, err
+		return State{}, releaseAsset{}, err
 	}
 	var release struct {
 		Tag    string         `json:"tag_name"`
+		Body   string         `json:"body"`
 		Assets []releaseAsset `json:"assets"`
 	}
 	raw, err := s.read(ctx, latestRelease, 1024*1024)
 	if err != nil {
-		return "", releaseAsset{}, err
+		return State{}, releaseAsset{}, err
 	}
 	if err := json.Unmarshal(raw, &release); err != nil || !strings.HasPrefix(release.Tag, "v") {
-		return "", releaseAsset{}, diagnosticError("invalid GitHub release metadata")
+		return State{}, releaseAsset{}, diagnosticError("invalid GitHub release metadata")
 	}
 	version := strings.TrimPrefix(release.Tag, "v")
 	available, err := parseVersion(version)
 	if err != nil {
-		return "", releaseAsset{}, err
+		return State{}, releaseAsset{}, err
 	}
 	if !newer(available, installed) {
-		return "", releaseAsset{}, nil
+		return State{}, releaseAsset{}, nil
 	}
+	state := State{Version: version}
+	state.NotesRU, state.NotesEN = releaseNotes(release.Body)
 	name := packageName(s.target, version)
 	for _, asset := range release.Assets {
 		if asset.Name == name && asset.State == "uploaded" && asset.Size > 0 && asset.Size <= maxPackage {
 			digest, ok := strings.CutPrefix(asset.Digest, "sha256:")
 			decoded, err := hex.DecodeString(digest)
 			if ok && err == nil && len(decoded) == sha256.Size {
-				return version, asset, nil
+				return state, asset, nil
 			}
 		}
 	}
-	return version, releaseAsset{}, nil
+	return state, releaseAsset{}, nil
 }
 
 func (s *Service) download(ctx context.Context, version string, pkg releaseAsset) {
