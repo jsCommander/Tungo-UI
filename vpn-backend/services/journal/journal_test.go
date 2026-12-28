@@ -8,12 +8,37 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/utils"
 )
+
+func TestReportMessage(t *testing.T) {
+	for message, want := range map[string]string{
+		"VPN timeout · code: 501_connection_timeout · restarting tunnel": "VPN timeout · code: 501_connection_timeout · restarting tunnel",
+		"new failure · code: 999_new_code · retry in 5s":                 "new failure · code: 999_new_code · retry in 5s",
+		"dial 192.0.2.1:443 -> [2001:db8::1]:80 failed":                  "dial [redacted] -> [redacted] failed",
+		"lookup vpn.example.org via fe80::1%eth0":                        "lookup [redacted] via [redacted]",
+		"GET https://user:pass@example.org/path?key=abc failed":          "GET [redacted] failed",
+		"failed token=secret · retry":                                    "failed [redacted]· retry",
+		"Authorization: Bearer abc":                                      "[redacted]",
+		"open /home/user/config.json":                                    "open [redacted]",
+		"PrivateKey = abc":                                               "[redacted]",
+		"resume · resume_gap_ms=12345":                                   "resume · resume_gap_ms=12345",
+	} {
+		entry := models.JournalEntry{Source: "SERVICE", Component: "VPN", Level: "error", Message: message}
+		if got := journal.ReportMessage(entry); got != want {
+			t.Errorf("ReportMessage(%q) = %q, want %q", message, got, want)
+		}
+	}
+	long := journal.ReportMessage(models.JournalEntry{Message: strings.Repeat("я", 300)})
+	if !utf8.ValidString(long) || len(long) > 512 || !strings.HasSuffix(long, "…") {
+		t.Fatal("Invalid truncated message")
+	}
+}
 
 func TestExportPeriods(t *testing.T) {
 	db, err := database.Open(t.TempDir())

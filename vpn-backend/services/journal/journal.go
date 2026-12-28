@@ -183,6 +183,7 @@ func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
 }
 
 var clientID = regexp.MustCompile(`^[a-zA-Z0-9._:-]{1,128}$`)
+var engineLocation = regexp.MustCompile(`^type=[0-9] file=[a-zA-Z0-9_]{1,80}\.(gd|cpp|h) line=[0-9]{1,9} function=[a-zA-Z0-9_]{1,80}$`)
 var appVersion = regexp.MustCompile(`^version=[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$`)
 var updateInstallDetail = regexp.MustCompile(`^Android (exception at (apk_check_failed|settings_failed|uri_failed|launch_failed): [a-zA-Z0-9_$]{1,64}|activity result -?[0-9]{1,10}(, package installer status -?[0-9]{1,10})?)$`)
 

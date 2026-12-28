@@ -3,12 +3,39 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"database/sql"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 	"tungo-app/internal/errorreport"
 )
+
+func TestReviewMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reports.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.Exec(`CREATE TABLE error_reports(report_id TEXT PRIMARY KEY NOT NULL, received_at INTEGER NOT NULL, payload TEXT NOT NULL);
+		INSERT INTO error_reports VALUES('legacy',1,'{}')`)
+	old.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		db, err := openStore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		err = db.QueryRow(`SELECT count(*) FROM error_reports WHERE report_id='legacy' AND payload='{}' AND processed_at IS NULL`).Scan(&n)
+		db.Close()
+		if err != nil || n != 1 {
+			t.Fatal("Missing unprocessed legacy report", err)
+		}
+	}
+}
 
 func TestPrivateIngest(t *testing.T) {
 	db, err := openStore(filepath.Join(t.TempDir(), "reports.db"))
@@ -38,9 +65,16 @@ func TestPrivateIngest(t *testing.T) {
 	request("POST", strings.Replace(body, "{", `{"profile_name":"secret",`, 1), 400)
 	request("POST", strings.Repeat("x", errorreport.MaxJSON+1), 413)
 	request("POST", body, 204)
+	result, err := db.Exec(`UPDATE error_reports SET processed_at=123 WHERE processed_at IS NULL`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		t.Fatal("Expected one pending report", err)
+	}
 	request("POST", body, 204)
 	var count int
-	if err = db.QueryRow("SELECT COUNT(*) FROM error_reports").Scan(&count); err != nil || count != 1 {
+	if err = db.QueryRow("SELECT COUNT(*) FROM error_reports WHERE processed_at=123").Scan(&count); err != nil || count != 1 {
 		t.Fatal("Report missing or duplicated", err)
 	}
 }

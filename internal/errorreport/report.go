@@ -7,10 +7,11 @@ import (
 )
 
 const (
-	Path          = "/api/v1/errors"
-	MaxCompressed = 1 << 20
-	MaxJSON       = 8 << 20
-	MaxEntries    = 20000
+	Path            = "/api/v1/errors"
+	MaxCompressed   = 1 << 20
+	MaxJSON         = 8 << 20
+	MaxEntries      = 20000
+	MaxMessageBytes = 512
 )
 
 type Report struct {
@@ -77,7 +78,7 @@ func (r Report) Valid() bool {
 				return false
 			}
 		}
-		if len(l.Message) > 512 || l.Profile < 0 {
+		if len(l.Message) > MaxMessageBytes || l.Profile < 0 {
 			return false
 		}
 	}

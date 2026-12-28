@@ -27,8 +27,16 @@ func openStore(path string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	_, err = db.Exec(`PRAGMA busy_timeout=3000;
 		CREATE TABLE IF NOT EXISTS error_reports(
-			report_id TEXT PRIMARY KEY NOT NULL, received_at INTEGER NOT NULL, payload TEXT NOT NULL);
+			report_id TEXT PRIMARY KEY NOT NULL, received_at INTEGER NOT NULL, payload TEXT NOT NULL,
+			processed_at INTEGER);
 		CREATE INDEX IF NOT EXISTS reports_by_date ON error_reports(received_at);`)
+	if err == nil {
+		var migrated bool
+		err = db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('error_reports') WHERE name='processed_at')`).Scan(&migrated)
+		if err == nil && !migrated {
+			_, err = db.Exec(`ALTER TABLE error_reports ADD COLUMN processed_at INTEGER`)
+		}
+	}
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -110,7 +118,7 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(413)
 		return
 	}
-	_, err = c.db.ExecContext(r.Context(), `INSERT INTO error_reports VALUES(?,?,?) ON CONFLICT(report_id) DO NOTHING`, report.ID, time.Now().Unix(), string(clean))
+	_, err = c.db.ExecContext(r.Context(), `INSERT INTO error_reports(report_id,received_at,payload) VALUES(?,?,?) ON CONFLICT(report_id) DO NOTHING`, report.ID, time.Now().Unix(), string(clean))
 	if err != nil {
 		w.WriteHeader(503)
 		return
