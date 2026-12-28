@@ -49,8 +49,6 @@ func TestWindowSurvivesRestartAndLostResponse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	toggle(t, db, false)
-	logs.Append(journal.NewEntry("error", "Before opt-in"))
 	toggle(t, db, true)
 	incident := time.Now().Add(65 * time.Minute)
 	add := func(offset time.Duration, level, message string) {
@@ -124,7 +122,7 @@ func TestWindowSurvivesRestartAndLostResponse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"private", "sensitive", "Before opt-in", "Profile deleted", "Could not save VPN session result"} {
+	for _, secret := range []string{"private", "sensitive", "Profile deleted", "Could not save VPN session result"} {
 		if strings.Contains(string(raw), secret) {
 			t.Fatal("Excluded data in report", secret)
 		}
@@ -187,42 +185,92 @@ func TestLateCrashAndRepeatedError(t *testing.T) {
 	}
 }
 
-func TestDisableAndClearDiscardPendingReport(t *testing.T) {
+func TestDisablePreservesReportsAndClearDiscardsThem(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	defer db.Close()
-	for _, clear := range []bool{false, true} {
-		toggle(t, db, true)
-		entry, err := db.AppendJournalEntry(journal.NewEntry("error", "test"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		state := database.Delivery{ReportID: "pending-report", Payload: []byte("fixture")}
-		if err = db.QueueDelivery(t.Context(), entry.ID, state, []int64{entry.ID}); err != nil {
-			t.Fatal(err)
-		}
-		stale, err := db.AppendJournalEntry(journal.NewEntry("error", "pending"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if clear {
-			if err = db.ClearJournal(); err != nil {
-				t.Fatal(err)
-			}
-		} else {
-			toggle(t, db, false)
-			toggle(t, db, true)
-		}
-		if err = db.QueueDelivery(t.Context(), stale.ID, state, nil); err == nil {
-			t.Fatal("Stale builder recreated a packet")
-		}
-		first, err := db.NextIncident(t.Context())
-		if err != nil || first.ID != 0 {
-			t.Fatal("Stale job after reset", err)
-		}
-		state, err = db.NextDelivery(t.Context())
-		if err != nil || len(state.Payload) != 0 || state.ReportID != "" {
-			t.Fatal("Stale delivery after reset", err)
-		}
+	toggle(t, db, true)
+	entry, err := db.AppendJournalEntry(journal.NewEntry("error", "test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := database.Delivery{ReportID: "pending-report", Payload: []byte("fixture")}
+	if err = db.QueueDelivery(t.Context(), entry.ID, state, []int64{entry.ID}); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := db.AppendJournalEntry(journal.NewEntry("error", "pending"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	toggle(t, db, false)
+	if packet, err := db.NextDelivery(t.Context()); err != nil || packet.ReportID != "" {
+		t.Fatal("Delivery allowed after opt-out", err)
+	}
+	toggle(t, db, true)
+	if packet, err := db.NextDelivery(t.Context()); err != nil || packet.ReportID != state.ReportID {
+		t.Fatal("Lost pending report", err)
+	}
+	if err = db.ClearJournal(); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueueDelivery(t.Context(), stale.ID, state, nil); err == nil {
+		t.Fatal("Stale builder recreated a packet")
+	}
+	first, err := db.NextIncident(t.Context())
+	if err != nil || first.ID != 0 {
+		t.Fatal("Stale job after reset", err)
+	}
+	state, err = db.NextDelivery(t.Context())
+	if err != nil || len(state.Payload) != 0 || state.ReportID != "" {
+		t.Fatal("Stale delivery after reset", err)
+	}
+}
+
+func TestLocalReportsWaitForOptIn(t *testing.T) {
+	dir := t.TempDir()
+	db := openDB(t, dir)
+	logs, err := journal.New(db, "development")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready := make(chan struct{}, 4)
+	s := New(db, logs, "development", func() { ready <- struct{}{} })
+	uploads := make(chan struct{}, 4)
+	s.client.Transport = transportFunc(func(*http.Request) (*http.Response, error) {
+		uploads <- struct{}{}
+		return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
+	})
+	for range 2 {
+		entry := journal.NewEntry("error", "VPN session failed")
+		entry.Time = utils.UTCTimestamp(time.Now().Add(-time.Minute))
+		logs.Append(entry)
+	}
+	s.Start()
+	select {
+	case <-ready:
+	case <-time.After(3 * time.Second):
+		s.Stop()
+		t.Fatal("Local report was not prepared")
+	}
+	s.Stop()
+	s.drain(t.Context())
+	if counts := db.ReportCounts(); counts.Pending != 1 || counts.Delivered != 0 || len(uploads) != 0 {
+		t.Fatal("Expected one grouped local report and no upload", counts)
+	}
+	toggle(t, db, true)
+	s.Start()
+	select {
+	case <-ready:
+	case <-time.After(3 * time.Second):
+		s.Stop()
+		t.Fatal("No immediate delivery on opt-in")
+	}
+	s.Stop()
+	toggle(t, db, false)
+	db.Close()
+	db = openDB(t, dir)
+	defer db.Close()
+	if counts := db.ReportCounts(); counts.Pending != 0 || counts.Delivered != 1 || len(uploads) != 1 {
+		t.Fatal("Delivery counters did not survive restart", counts)
 	}
 }
 

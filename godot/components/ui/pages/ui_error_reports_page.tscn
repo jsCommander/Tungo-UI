@@ -8,30 +8,70 @@
 theme_type_variation = &"KitBarePanel"
 script = ExtResource("page_script")
 
-[node name="ReportsRow" type="HBoxContainer" parent="."]
+[node name="Content" type="VBoxContainer" parent="."]
 layout_mode = 2
 size_flags_vertical = 0
+theme_override_constants/separation = 16
+
+[node name="ReportsRow" type="HBoxContainer" parent="Content"]
+layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Reports" parent="ReportsRow" instance=ExtResource("switch")]
+[node name="Reports" parent="Content/ReportsRow" instance=ExtResource("switch")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 text = ""
 accessibility_name = "Отправлять отчёты автоматически"
 
-[node name="Labels" type="VBoxContainer" parent="ReportsRow"]
+[node name="Labels" type="VBoxContainer" parent="Content/ReportsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 
-[node name="Label" type="Label" parent="ReportsRow/Labels"]
+[node name="Label" type="Label" parent="Content/ReportsRow/Labels"]
 layout_mode = 2
 text = "Отправлять отчёты автоматически"
 autowrap_mode = 3
 
-[node name="Hint" type="Label" parent="ReportsRow/Labels"]
+[node name="Hint" type="Label" parent="Content/ReportsRow/Labels"]
 layout_mode = 2
 theme_type_variation = &"KitMuted"
-text = "Отчёты помогают нам исправлять ошибки, чтобы VPN работал стабильнее на вашем устройстве."
+text = "При включении отправятся накопленные и новые отчёты."
 autowrap_mode = 3
+
+[node name="Statistics" type="PanelContainer" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"KitStatsWell"
+
+[node name="Values" type="GridContainer" parent="Content/Statistics"]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="PendingCaption" type="Label" parent="Content/Statistics/Values"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStripValue"
+text = "Накоплено"
+autowrap_mode = 3
+
+[node name="Pending" type="Label" parent="Content/Statistics/Values"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+horizontal_alignment = 2
+
+[node name="DeliveredCaption" type="Label" parent="Content/Statistics/Values"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"KitStripValue"
+text = "Успешно отправлено"
+autowrap_mode = 3
+
+[node name="Delivered" type="Label" parent="Content/Statistics/Values"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"KitStripValue"
+horizontal_alignment = 2

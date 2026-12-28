@@ -3,10 +3,9 @@ package database
 import (
 	"context"
 	"errors"
-	"time"
 
 	"gorm.io/gorm"
-	"tungo-app/vpn-backend/utils"
+	"tungo-app/vpn-backend/models"
 )
 
 type Incident struct {
@@ -33,19 +32,28 @@ func (d *Database) InterfaceVersion(ctx context.Context, incident string) string
 	return version
 }
 
-func resetDelivery(tx *gorm.DB, enabled bool) error {
-	if err := tx.Exec("DELETE FROM telemetry_outbox").Error; err != nil {
-		return err
+func setDelivery(tx *gorm.DB, enabled bool) error {
+	return tx.Exec("UPDATE telemetry_delivery SET enabled=?", enabled).Error
+}
+
+func (d *Database) ReportCounts() *models.ReportCounts {
+	ctx, cancel := operation()
+	defer cancel()
+	var counts models.ReportCounts
+	err := d.db.WithContext(ctx).Raw(`SELECT delivered,
+		(SELECT count(*) FROM telemetry_outbox WHERE report_id IS NOT NULL AND rejected_status IS NULL)
+		FROM telemetry_delivery WHERE singleton=1`).Row().Scan(&counts.Delivered, &counts.Pending)
+	if err != nil {
+		return nil
 	}
-	return tx.Exec(`UPDATE telemetry_delivery SET enabled=?, start_time=?,
-		start_id=(SELECT coalesce(max(id),0) FROM journal_entries)`, enabled, utils.UTCTimestamp(time.Now())).Error
+	return &counts
 }
 
 func (d *Database) NextIncident(ctx context.Context) (Incident, error) {
 	var first Incident
 	err := d.db.WithContext(ctx).Raw(`SELECT j.id, j.time, j.backend_run_id, d.start_id, d.start_time
 		FROM telemetry_outbox q CROSS JOIN journal_entries j CROSS JOIN telemetry_delivery d
-		WHERE q.report_id IS NULL AND j.id=q.error_id AND d.enabled
+		WHERE q.report_id IS NULL AND j.id=q.error_id
 		ORDER BY q.error_id LIMIT 1`).Scan(&first).Error
 	return first, err
 }
@@ -82,16 +90,23 @@ func (d *Database) QueueDelivery(ctx context.Context, firstID int64, packet Deli
 func (d *Database) NextDelivery(ctx context.Context) (Delivery, error) {
 	var packet Delivery
 	err := d.db.WithContext(ctx).Raw(`SELECT report_id, payload FROM telemetry_outbox
-		WHERE report_id IS NOT NULL AND rejected_status IS NULL ORDER BY error_id LIMIT 1`).Scan(&packet).Error
+		WHERE report_id IS NOT NULL AND rejected_status IS NULL
+		AND (SELECT enabled FROM telemetry_delivery WHERE singleton=1)
+		ORDER BY error_id LIMIT 1`).Scan(&packet).Error
 	return packet, err
 }
 
 func (d *Database) ConfirmDelivery(ctx context.Context, id string) error {
-	result := d.db.WithContext(ctx).Exec("DELETE FROM telemetry_outbox WHERE report_id=?", id)
-	if result.RowsAffected != 1 {
-		return storageError()
-	}
-	return result.Error
+	return d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Exec("DELETE FROM telemetry_outbox WHERE report_id=? AND rejected_status IS NULL", id)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return storageError()
+		}
+		return tx.Exec("UPDATE telemetry_delivery SET delivered=delivered+1").Error
+	})
 }
 
 func (d *Database) RejectDelivery(ctx context.Context, id string, status int) error {

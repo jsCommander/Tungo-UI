@@ -48,6 +48,7 @@ func (s *VPNConnectionManager) RestoreInterrupted() bool {
 		s.journal.Append(journal.NewEntry("warn", "VPN recovery failed: could not start a new session"))
 		return false
 	}
+	s.saveRequestLocked(id)
 	s.logProfile("info", "VPN recovery started after Android service restart", id, s.snapshot.SessionID)
 	return true
 }

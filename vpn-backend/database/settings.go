@@ -117,7 +117,7 @@ func (d *Database) SaveSettings(settings models.AppSettings) (models.AppSettings
 		if settings.ErrorTelemetryEnabled == nil {
 			settings.ErrorTelemetryEnabled = current.ErrorTelemetryEnabled
 		} else if current.TelemetryEnabled() != settings.TelemetryEnabled() {
-			if err := resetDelivery(tx, *settings.ErrorTelemetryEnabled); err != nil {
+			if err := setDelivery(tx, *settings.ErrorTelemetryEnabled); err != nil {
 				return err
 			}
 		}

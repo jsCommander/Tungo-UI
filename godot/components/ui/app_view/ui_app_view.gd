@@ -240,7 +240,7 @@ func apply_appearance() -> void:
 func present(next: VpnView) -> void:
 	_view = next
 	if reports_page != null:
-		reports_page.reports.disabled = not next.synchronized
+		reports_page.present(next)
 	profiles_import.disabled = not next.synchronized
 	notice_overlay.present_status(next, _page == Constants.Page.ROUTING)
 	if home != null:
@@ -324,7 +324,7 @@ func _mount_page(page: Constants.Page) -> Control:
 			sound_page = screen as SoundPage
 		Constants.Page.ERROR_REPORTS:
 			reports_page = screen as ErrorReportsPage
-			reports_page.reports.disabled = not _view.synchronized
+			reports_page.present(_view)
 		Constants.Page.UPDATE:
 			update_page = screen as UpdatePage
 			update_page.install_requested.connect(SB.app_update_install_requested.emit)

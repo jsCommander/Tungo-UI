@@ -26,15 +26,24 @@ func _run() -> void:
 	await tests.describe("Navigation and appearance", func() -> void:
 		await tests.it("keeps reports off until enabled and remembers the choice", func() -> void:
 			await story.open(Vector2i(390, 844))
+			story.view.reports_pending = 12
+			story.view.reports_delivered = 3
+			story.shell.present(story.view)
 			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.settings_page.section_reports)
 			if not tests.check(story.shell.reports_page != null and not story.shell.dialog_manager.is_open and story.shell.page_title.text == "Отчёты об ошибках", "Error reports opens as a settings page"):
 				return
 			var toggle: KitSwitch = story.shell.reports_page.reports
+			var page: ErrorReportsPage = story.shell.reports_page
+			tests.check(page.pending.is_visible_in_tree() and page.pending.text == "12" and page.delivered.is_visible_in_tree() and page.delivered.text == "3", "Local and delivered counts appear while sending is off")
 			tests.check(not toggle.button_pressed and not ApplicationSettings.from_wire({}).error_telemetry_enabled, "Error reports default to off even for older settings")
 			await story.capture("reports-phone")
 			await story.click(toggle)
 			tests.check(SD.application_settings(0).to_wire()["error_telemetry_enabled"], "Reports can be enabled explicitly")
+			story.view.reports_pending = 0
+			story.view.reports_delivered = 15
+			story.shell.present(story.view)
+			tests.check(page.pending.text == "0" and page.delivered.text == "15", "Counters update while the page is open")
 			await story.click(story.shell.back)
 			await story.click(story.shell.settings_page.section_reports)
 			tests.check(story.shell.reports_page.reports.button_pressed, "The saved choice stays on")

@@ -1,6 +1,12 @@
 package models
 
+type ReportCounts struct {
+	Pending   int64 `json:"pending"`
+	Delivered int64 `json:"delivered"`
+}
+
 type AppView struct {
+	Reports         *ReportCounts       `json:"reports"`
 	Version         string              `json:"version"`
 	Profiles        []VPNProfileSummary `json:"profiles"`
 	Snapshot        AppConnectionView   `json:"snapshot"`

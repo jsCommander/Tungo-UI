@@ -58,6 +58,12 @@ var outboxSchema string
 //go:embed migrations/20261227000002_outbox.down.sql
 var outboxRollback string
 
+//go:embed migrations/20261228000000_local_reports.up.sql
+var localReportsSchema string
+
+//go:embed migrations/20261228000000_local_reports.down.sql
+var localReportsRollback string
+
 const schemaMigrationsTable = "schema_migrations"
 const previewFrontendPreferencesID = "20261210000002"
 
@@ -109,6 +115,10 @@ func schemaMigrations(includePreview bool) []*gormigrate.Migration {
 			}
 			return tx.Exec(outboxRollback).Error
 		},
+	}, &gormigrate.Migration{
+		ID:       "20261228000000",
+		Migrate:  func(tx *gorm.DB) error { return tx.Exec(localReportsSchema).Error },
+		Rollback: func(tx *gorm.DB) error { return tx.Exec(localReportsRollback).Error },
 	})
 }
 
@@ -172,7 +182,7 @@ func (d *Database) initialize() error {
 			return err
 		}
 		if enabled != settings.TelemetryEnabled() {
-			if err := resetDelivery(tx, settings.TelemetryEnabled()); err != nil {
+			if err := setDelivery(tx, settings.TelemetryEnabled()); err != nil {
 				return err
 			}
 		}

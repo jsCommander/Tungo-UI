@@ -17,7 +17,7 @@ func TestTelemetryOffForMissingChoiceAfterUpgrade(t *testing.T) {
 	}
 	// Simulate a previous build with automatic delivery but no saved choice.
 	if err := db.db.Exec(`UPDATE telemetry_delivery SET enabled=1;
-		INSERT INTO telemetry_outbox(error_id,report_id,payload) VALUES(1,'old',x'01')`).Error; err != nil {
+		INSERT INTO telemetry_outbox(error_id,report_id,payload) VALUES(10,'old',x'01')`).Error; err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -29,9 +29,11 @@ func TestTelemetryOffForMissingChoiceAfterUpgrade(t *testing.T) {
 	if _, err := db.AppendJournalEntry(models.JournalEntry{Time: utils.UTCTimestamp(time.Now().Add(time.Second)), Source: "SERVICE", Level: "error"}); err != nil {
 		t.Fatal(err)
 	}
-	var count int64
-	if err := db.db.Table("telemetry_outbox").Count(&count).Error; err != nil || count != 0 {
-		t.Fatal("Missing choice must leave no queued reports", count, err)
+	if packet, err := db.NextDelivery(t.Context()); err != nil || packet.ReportID != "" {
+		t.Fatal("Missing choice must block delivery", err)
+	}
+	if next, err := db.NextIncident(t.Context()); err != nil || next.ID == 0 || db.ReportCounts().Pending != 1 {
+		t.Fatal("Missing choice must preserve local reports and new jobs", err)
 	}
 }
 
@@ -62,6 +64,9 @@ func TestOutboxMigrationPreservesOnlyUndeliveredReports(t *testing.T) {
 	next, err := db.NextIncident(ctx)
 	if err != nil || next.ID != 4 {
 		t.Fatal("Wrong jobs after migration", next.ID, err)
+	}
+	if err := m.RollbackLast(); err != nil {
+		t.Fatal(err)
 	}
 	if err := m.RollbackLast(); err == nil {
 		t.Fatal("Rollback would discard pending reports")
@@ -94,11 +99,17 @@ func TestOutboxFullPreservesJobsAndRejectedPackets(t *testing.T) {
 	if err := db.ConfirmDelivery(ctx, "full"); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.ConfirmDelivery(ctx, "full"); err == nil || db.ReportCounts().Delivered != 1 {
+		t.Fatal("Duplicate acknowledgement counted twice")
+	}
 	if err := db.QueueDelivery(ctx, 2, packet, []int64{2, 3}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.RejectDelivery(ctx, "test", 413); err != nil {
 		t.Fatal(err)
+	}
+	if counts := db.ReportCounts(); counts.Pending != 0 || counts.Delivered != 1 {
+		t.Fatal("Rejected report affected counters", counts)
 	}
 	var count int64
 	if err := db.db.Table("telemetry_outbox").Where("rejected_status=413").Count(&count).Error; err != nil || count != 1 {

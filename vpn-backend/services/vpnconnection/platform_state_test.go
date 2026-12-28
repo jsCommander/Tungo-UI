@@ -40,6 +40,91 @@ func expectPlatformEvent(t *testing.T, events <-chan string, expected string) {
 	}
 }
 
+func TestAndroidTimeoutRestartsTunnelWithinSession(t *testing.T) {
+	events := make(chan string, 16)
+	attempt := 0
+	platform := statePlatformSession{events: events, run: func(ctx context.Context, _ clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
+		attempt++
+		update(models.VPNConnectionSnapshot{State: models.Connecting})
+		switch attempt {
+		case 1:
+			update(models.VPNConnectionSnapshot{State: models.Connected})
+			update(models.VPNConnectionSnapshot{State: models.Reconnecting, Stats: models.VPNConnectionStats{RXBytes: 42}})
+		case 2:
+			// Still offline for the entire replacement attempt.
+		default:
+			update(models.VPNConnectionSnapshot{State: models.Connected, Stats: models.VPNConnectionStats{RXBytes: 5}})
+			<-ctx.Done()
+			return nil
+		}
+		return models.NewError("connection_timeout", "Readiness timed out")
+	}}
+	f := newConnectionFixture(t, t.TempDir(), platform)
+	f.manager.EnableRecovery()
+	p, err := f.profiles.Import("Recovery", fixtureJSON(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.Connect(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range []string{"connecting", "active", "connected", "reconnecting", "connected"} {
+		expectPlatformEvent(t, events, event)
+	}
+	f.manager.Close()
+	expectPlatformEvent(t, events, "disconnecting")
+	expectPlatformEvent(t, events, "disconnected")
+	expectPlatformEvent(t, events, "inactive")
+	history, err := f.manager.History(10)
+	if err != nil || len(history) != 1 || history[0].Stats.RXBytes != 47 || history[0].Stats.Interruptions != 1 || attempt != 3 {
+		t.Fatalf("attempts=%d history=%+v err=%v", attempt, history, err)
+	}
+}
+
+func TestAndroidRecoveryStops(t *testing.T) {
+	for _, scenario := range []string{"initial timeout", "disconnect during cleanup", "cleanup", "permission"} {
+		t.Run(scenario, func(t *testing.T) {
+			attempts := 0
+			runner := sessionFunc(func(ctx context.Context, _ clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
+				attempts++
+				if attempts > 1 {
+					return errors.New("unexpected retry")
+				}
+				if scenario != "initial timeout" {
+					update(models.VPNConnectionSnapshot{State: models.Connected})
+					update(models.VPNConnectionSnapshot{State: models.Reconnecting})
+				}
+				switch scenario {
+				case "disconnect during cleanup":
+					<-ctx.Done()
+				case "cleanup", "permission":
+					return models.NewError(scenario, "Terminal failure")
+				}
+				return models.NewError("connection_timeout", "Readiness timed out")
+			})
+			f := newConnectionFixture(t, t.TempDir(), runner)
+			f.manager.EnableRecovery()
+			p, err := f.profiles.Import("Recovery", fixtureJSON(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := f.manager.Connect(p.ID); err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "disconnect during cleanup" {
+				waitState(t, f.manager, models.Reconnecting)
+				f.manager.Close()
+				waitState(t, f.manager, models.Disconnected)
+			} else {
+				waitState(t, f.manager, models.ConnectionError)
+			}
+			if attempts != 1 || f.manager.requestedProfile != "" {
+				t.Fatalf("attempts=%d, request not cleared or unexpected retry", attempts)
+			}
+		})
+	}
+}
+
 func TestPlatformReceivesConfirmedStatesAndWaitsForCleanup(t *testing.T) {
 	for _, failure := range []error{nil, errors.New("fixture failure")} {
 		t.Run(map[bool]string{true: "success", false: "failure"}[failure == nil], func(t *testing.T) {

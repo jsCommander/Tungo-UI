@@ -17,6 +17,8 @@ var instance_id: String = ""
 var journal_revision: int = 0
 var journal_reset: int = 0
 var journal_error: VpnError
+var reports_pending: int = -1
+var reports_delivered: int = -1
 
 # --- Public ---
 
@@ -48,6 +50,10 @@ static func from_wire(data: Dictionary) -> VpnView:
 	result.settings = ApplicationSettings.from_wire(data.get("settings", {}))
 	result.journal_revision = int(data.get("journal_revision", 0))
 	result.journal_reset = int(data.get("journal_reset", 0))
+	var reports: Variant = data.get("reports")
+	if reports is Dictionary:
+		result.reports_pending = int(reports.get("pending", -1))
+		result.reports_delivered = int(reports.get("delivered", -1))
 	var failure: Variant = data.get("journal_error")
 	if failure is Dictionary:
 		result.journal_error = VpnError.from_wire(failure, Constants.ErrorCode.JOURNAL_STORAGE)

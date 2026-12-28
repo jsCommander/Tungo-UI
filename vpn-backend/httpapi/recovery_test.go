@@ -16,10 +16,15 @@ import (
 )
 
 type recoveryRunner struct {
-	connected chan struct{}
+	connected   chan struct{}
+	timeoutOnce bool
 }
 
-func (r recoveryRunner) Run(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+func (r *recoveryRunner) Run(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+	if r.timeoutOnce {
+		r.timeoutOnce = false
+		return models.NewError("connection_timeout", "Restored tunnel timed out")
+	}
 	update(models.VPNConnectionSnapshot{State: models.Connected})
 	close(r.connected)
 	<-ctx.Done()
@@ -46,7 +51,7 @@ func TestAndroidRecoveryAfterProcessExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	runner := recoveryRunner{connected: make(chan struct{})}
+	runner := &recoveryRunner{connected: make(chan struct{}), timeoutOnce: !child}
 	app, err := NewApplication(db, runner, false)
 	if err != nil {
 		t.Fatal(err)

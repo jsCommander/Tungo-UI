@@ -55,19 +55,16 @@ func TestApplicationToCollector(t *testing.T) {
 			app.Close()
 		}
 	}()
-	app.RecordPlatformEvent(journal.NewEntry("error", "while disabled"))
 	prefs := app.View().Settings
-	if job, err := db.NextIncident(t.Context()); err != nil || job.ID != 0 || prefs.TelemetryEnabled() {
-		t.Fatal("Reports must be off by default", err)
+	if prefs.TelemetryEnabled() {
+		t.Fatal("Delivery must be off by default")
 	}
-	enabled := true
-	prefs.ErrorTelemetryEnabled = &enabled
-	app.Execute("set_settings", httpapi.Arguments{Settings: &prefs})
 	app.Execute("record_events", httpapi.Arguments{Events: []models.ClientEvent{
 		{ID: "start", Code: "app_opened", Detail: "version=0.4.11"},
 		{ID: "test", Code: "engine_error", Detail: "type=2 file=ui_test.gd line=24 function=_ready"},
 	}})
 	app.RecordPlatformEvent(journal.NewEntry("warn", "private text"))
+	app.RecordPlatformEvent(journal.NewEntry("error", "while disabled"))
 	deadline := time.After(16 * time.Second)
 	restarted := false
 	for {
@@ -75,26 +72,31 @@ func TestApplicationToCollector(t *testing.T) {
 		case <-deadline:
 			t.Fatal("No delivery confirmation")
 		case <-app.Changes():
-			state, err := db.NextDelivery(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			// A new error wakes preparation only. Restarting the service
-			// initiates a delivery pass without waiting a full minute.
+			counts := app.View().Reports
 			if !restarted {
-				if state.ReportID == "" {
+				if counts.Pending == 0 {
 					continue
 				}
 				app.Close()
+				var received int
+				if err := store.QueryRow("SELECT count(*) FROM error_reports").Scan(&received); err != nil || received != 0 || counts.Pending != 1 || counts.Delivered != 0 {
+					t.Fatal("Expected one local report and no upload", counts, received, err)
+				}
 				app, err = httpapi.NewApplication(db, nil, false)
 				if err != nil {
 					t.Fatal(err)
 				}
 				restarted = true
+				enabled := true
+				prefs.ErrorTelemetryEnabled = &enabled
+				app.Execute("set_settings", httpapi.Arguments{Settings: &prefs})
 				continue
 			}
-			if state.ReportID != "" {
+			if counts.Delivered == 0 {
 				continue
+			}
+			if counts.Pending != 0 || counts.Delivered != 1 {
+				t.Fatal("Unexpected counters after opt-in", counts)
 			}
 			var data string
 			if err := store.QueryRow("SELECT payload FROM error_reports").Scan(&data); err != nil {
@@ -107,10 +109,14 @@ func TestApplicationToCollector(t *testing.T) {
 			if !report.Valid() || report.AppVersion != "0.4.11" || !strings.Contains(data, "ui_test.gd") || strings.Contains(data, "private text") {
 				t.Fatal("Incorrect report")
 			}
+			foundPlatformError := false
 			for _, entry := range report.Logs {
 				if entry.Level == "error" && entry.Source != "UI" {
-					t.Fatal("Reported an error from before consent")
+					foundPlatformError = true
 				}
+			}
+			if !foundPlatformError {
+				t.Fatal("Missing locally collected platform error")
 			}
 			t.Logf("Confirmed report %s: %d events, UI %s, HTTP 204", report.ID, len(report.Logs), report.AppVersion)
 			return

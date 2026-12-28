@@ -213,7 +213,8 @@ func (s *Sender) collect(ctx context.Context, first database.Incident, t time.Ti
 	pivot := -1
 	// SQLite julianday rounds to milliseconds. Recheck exact bounds below.
 	start, end := t.Add(-time.Hour), t.Add(aftermath)
-	if since, err := time.Parse(time.RFC3339Nano, first.StartTime); err == nil && since.After(start) {
+	// A crash imported on startup can predate the local collection boundary.
+	if since, err := time.Parse(time.RFC3339Nano, first.StartTime); err == nil && since.After(start) && !since.After(t) {
 		start = since.Truncate(time.Millisecond)
 	}
 	q := models.JournalQuery{From: utils.UTCTimestamp(start.Add(-time.Millisecond)), Until: utils.UTCTimestamp(end.Add(time.Millisecond))}

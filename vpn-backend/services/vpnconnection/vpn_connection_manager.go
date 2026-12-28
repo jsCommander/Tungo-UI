@@ -147,9 +147,16 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 	go func() {
 		var stopAvailability context.CancelFunc
 		var availabilityTasks sync.WaitGroup
-		err := s.session.Run(ctx, config, func(snapshot models.VPNConnectionSnapshot) {
+		var totals models.VPNConnectionStats
+		update := func(snapshot models.VPNConnectionSnapshot) {
 			s.mu.Lock()
 			if ctx.Err() == nil {
+				if s.recoveryEnabled && snapshot.State == models.Connecting && s.snapshot.State == models.Reconnecting {
+					snapshot.State = models.Reconnecting
+				}
+				snapshot.Stats.RXBytes += totals.RXBytes
+				snapshot.Stats.TXBytes += totals.TXBytes
+				snapshot.Stats.Elapsed += totals.Elapsed
 				if snapshot.State == models.Connected {
 					s.routingApplied = selection.Revision
 					if s.snapshot.State != models.Connected {
@@ -186,13 +193,47 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 			}
 			s.mu.Unlock()
 			s.changed()
-		})
-		if stopAvailability != nil {
-			stopAvailability()
 		}
-		availabilityTasks.Wait()
-		s.mu.Lock()
-		s.refreshAvailability = nil
+		var err error
+		for {
+			// Run waits for cleanup. Only a full readiness timeout can retry immediately.
+			err = s.session.Run(ctx, config, update)
+			if stopAvailability != nil {
+				stopAvailability()
+				stopAvailability = nil
+			}
+			availabilityTasks.Wait()
+			s.mu.Lock()
+			s.refreshAvailability = nil
+			var failure *models.AppError
+			if !s.recoveryEnabled || !errors.As(err, &failure) || failure.Code != "connection_timeout" {
+				break
+			}
+			if ctx.Err() != nil {
+				err = nil // Disconnect or routing replacement won during cleanup.
+				break
+			}
+			if s.requestedProfile != id {
+				break
+			}
+			s.logProfile("error", fmt.Sprintf("%s · code: %s · restarting tunnel", failure.Message, models.PublicErrorCode(failure.Code)), id, sessionID)
+			totals = s.snapshot.Stats
+			if s.snapshot.State == models.Connected {
+				totals.Interruptions++
+			}
+			totals.RXRate, totals.TXRate = 0, 0
+			s.setSnapshot(models.VPNConnectionSnapshot{
+				State: models.Reconnecting, ProfileID: id, SessionID: sessionID,
+				Addresses: []string{}, Stats: totals,
+			})
+			s.mu.Unlock()
+			s.changed()
+			if ctx.Err() != nil {
+				s.mu.Lock()
+				err = nil
+				break
+			}
+		}
 		snapshot := s.snapshot
 		if ctx.Err() == nil && snapshot.State == models.Connected {
 			snapshot.Stats.Interruptions++
