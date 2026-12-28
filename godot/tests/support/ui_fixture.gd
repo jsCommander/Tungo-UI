@@ -340,20 +340,20 @@ func tap(control: Control) -> void:
 	await frames()
 
 
-func swipe(point: Vector2, distance: float = -96.0, release_in_motion: bool = false) -> void:
+func swipe(point: Vector2, distance: float = -96.0, release_in_motion: bool = false, direction: Vector2 = Vector2.DOWN) -> void:
 	await _touch(point, true)
 	for step: int in 8:
 		var event: InputEventScreenDrag = InputEventScreenDrag.new()
 		event.index = 0
-		event.relative = Vector2(0, distance / 8.0)
-		event.position = point + Vector2(0, distance * (step + 1) / 8.0)
+		event.relative = direction * (distance / 8.0)
+		event.position = point + direction * (distance * (step + 1) / 8.0)
 		Input.parse_input_event(event)
 		Input.flush_buffered_events()
 		await get_tree().create_timer(0.02, true, false, true).timeout
 	# End with the finger still, rather than a renderer-FPS-dependent fling.
 	if not release_in_motion:
 		await get_tree().create_timer(0.15, true, false, true).timeout
-	await _touch(point + Vector2(0, distance), false)
+	await _touch(point + direction * distance, false)
 	await frames()
 
 

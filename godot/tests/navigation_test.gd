@@ -24,6 +24,32 @@ func _ready() -> void:
 
 func _run() -> void:
 	await tests.describe("Navigation and appearance", func() -> void:
+		await tests.it("toggles sound once on a slightly moving click or tap", func() -> void:
+			SD.set_theme_mode(Constants.ThemeMode.LIGHT)
+			await story.open(Vector2i(390, 844))
+			await story.click(story.shell.nav_settings)
+			await story.click(story.shell.settings_page.section_sound)
+			var toggle: KitSwitch = story.shell.sound_page.sfx_toggle
+			var point: Vector2 = toggle.get_global_rect().get_center() + Vector2(14, 0)
+			await story.capture("sound-on-light")
+			story.move_pointer(point)
+			story.pointer_button(point, true)
+			await story.frames(2)
+			point -= Vector2(5, 1)
+			story.move_pointer(point, true)
+			story.pointer_button(point, false)
+			await story.frames()
+			tests.check(SD.sfx_muted and not toggle.button_pressed, "A small movement while clicking the thumb still turns sound off")
+			await story.capture("sound-off-light")
+			story.touch_mode()
+			await story.tap(toggle)
+			tests.check(not SD.sfx_muted and toggle.button_pressed, "Tapping the track turns sound back on")
+			await story.swipe(toggle.get_global_rect().get_center(), -32.0)
+			tests.check(toggle.button_pressed, "A vertical swipe leaves sound on")
+			await story.swipe(toggle.get_global_rect().get_center() + Vector2(14, 0), 28.0, false, Vector2.LEFT)
+			tests.check(SD.sfx_muted and not toggle.button_pressed, "Sliding the thumb left turns sound off")
+		)
+
 		await tests.it("keeps reports off until enabled and remembers the choice", func() -> void:
 			await story.open(Vector2i(390, 844))
 			story.view.reports_pending = 12

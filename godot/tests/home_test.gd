@@ -46,6 +46,7 @@ func _run() -> void:
 		)
 
 		await tests.it("reads session traffic and disconnects without hiding a still-active connection", func() -> void:
+			SD.set_theme_mode(Constants.ThemeMode.LIGHT)
 			await story.open()
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.view.snapshot.active_profile_id = story.view.profiles[0].id

@@ -42,7 +42,7 @@ autowrap_mode = 3
 
 [node name="Statistics" type="PanelContainer" parent="Content"]
 layout_mode = 2
-theme_type_variation = &"KitStatsWell"
+theme_type_variation = &"KitStatusWell"
 
 [node name="Values" type="GridContainer" parent="Content/Statistics"]
 layout_mode = 2

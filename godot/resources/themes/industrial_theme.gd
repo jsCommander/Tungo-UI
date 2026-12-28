@@ -43,7 +43,6 @@ func _configure() -> void:
 	var light_journal: Array[Color] = [Color("225ba5"), Color("216b4b"), Color("6d3e99"), Color("805016"), Color("895600"), Color("a52832")]
 	for index: int in journal_colors.size():
 		set_color(journal_colors[index], "App", light_journal[index] if light else dark_journal[index])
-		set_color(journal_colors[index], "AppDarkJournal", dark_journal[index])
 	set_color("steel", "Industrial", steel)
 	set_color("slot", "Industrial", Color("64717b") if light else Color("0d1318"))
 	set_color("selection", "Industrial", Color("725514") if light else Color("f1cb50"))
@@ -216,9 +215,13 @@ func _configure() -> void:
 	set_stylebox("read_only", "KitField", field)
 	set_stylebox("read_only", "TextEdit", well)
 	set_color("font_readonly_color", "TextEdit", text)
-	var log_well: StyleBox = _metal(Color("f6f7f4"), face, button_rim, shadow, 7, 0, Vector4(12, 12, 12, 12)) if light else well
-	log_well.set("recessed", not light)
-	set_stylebox("normal", "RichTextLabel", log_well)
+	var readout: StyleBox = _metal(
+		Color("f6f7f4") if light else Color("171d21"),
+		face if light else Color("283036"),
+		button_rim if light else Color("65727d"),
+		shadow, 7, 0, Vector4(12, 12, 12, 12))
+	readout.set("recessed", not light)
+	set_stylebox("normal", "RichTextLabel", readout)
 	set_color("default_color", "RichTextLabel", text)
 	set_color("font_color", "LinkButton", text)
 	set_color("font_hover_color", "LinkButton", Color("bda357") if light else Color("f1cb50"))
@@ -268,14 +271,15 @@ func _configure() -> void:
 		set_icon("unchecked_disabled", "KitCheckbox", unchecked)
 	set_color("checkbox_checked_color", "KitCheckbox", gold_icon)
 	set_color("checkbox_unchecked_color", "KitCheckbox", muted)
-	var track_off: StyleBox = _metal(face.darkened(0.32), high, steel.darkened(0.24), shadow, 9, 1, Vector4.ZERO)
+	var switch_shadow: Color = Color("495158") if light else shadow
+	var track_off: StyleBox = _metal(Color("89949c") if light else face.darkened(0.32), high, steel.darkened(0.24), switch_shadow, 9, 1, Vector4.ZERO)
+	var track_on: StyleBox = _metal(Color("886729") if light else Color("483718"), high, Color("b58a3c"), switch_shadow, 9, 1, Vector4.ZERO)
 	track_off.set("recessed", true)
-	var track_on: StyleBox = _metal(Color("665022") if light else Color("483718"), high, Color("b58a3c"), shadow, 9, 1, Vector4.ZERO)
 	track_on.set("recessed", true)
 	set_stylebox("track_off", "KitSwitch", track_off)
 	set_stylebox("track_on", "KitSwitch", track_on)
-	set_stylebox("thumb_off", "KitSwitch", _metal(steel, high.lightened(0.2), steel.lightened(0.22), shadow, 6, 2, Vector4.ZERO))
-	set_stylebox("thumb_on", "KitSwitch", _metal(Color("f1cb50"), Color("fff0a6"), Color("e7ab35"), shadow, 6, 2, Vector4.ZERO))
+	set_stylebox("thumb_off", "KitSwitch", _metal(Color("ced5da") if light else steel, high.lightened(0.2), steel.lightened(0.22), switch_shadow, 6, 2, Vector4.ZERO))
+	set_stylebox("thumb_on", "KitSwitch", _metal(Color("f1cb50"), Color("fff0a6"), Color("e7ab35"), switch_shadow, 6, 2, Vector4.ZERO))
 	var rail: StyleBoxLine = StyleBoxLine.new()
 	rail.vertical = true
 	rail.thickness = 2
@@ -291,7 +295,7 @@ func _configure() -> void:
 	for icon: String in ["increment", "increment_highlight", "increment_pressed", "decrement", "decrement_highlight", "decrement_pressed"]:
 		set_icon(icon, "VScrollBar", no_arrow)
 	_configure_panel_scrollbar(steel, shadow)
-	_configure_components(log_well, toggle_empty, text)
+	_configure_components(readout, toggle_empty, text)
 
 
 func _configure_panel_scrollbar(steel: Color, shadow: Color) -> void:
@@ -365,7 +369,7 @@ func _set_action_tone(variation: StringName, tone: Color, fill: Color = Color.TR
 		set_color("font_focus_color", variation, Color.WHITE)
 
 
-func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Color) -> void:
+func _configure_components(readout: StyleBox, toggle_empty: StyleBox, text: Color) -> void:
 	set_type_variation(&"KitHeading", &"Heading")
 	set_type_variation(&"KitFieldLabel", &"KitHeading")
 	set_font_size("font_size", "KitFieldLabel", default_font_size)
@@ -393,15 +397,13 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	set_type_variation(&"KitStripValue", &"Label")
 	set_color("font_color", "KitStripValue", text)
 	set_type_variation(&"KitGlass", &"PanelContainer")
-	var readout: StyleBox = log_well.duplicate() as StyleBox
-	_margins(readout, Vector4(8, 6, 8, 6))
-	set_stylebox("panel", "KitGlass", readout)
+	set_stylebox("panel", "KitGlass", _readout_panel(readout, Vector4(8, 6, 8, 6)))
 	set_type_variation(&"KitJournal", &"RichTextLabel")
 	set_font_size("normal_font_size", "KitJournal", 13)
 	set_type_variation(&"KitJournalContent", &"KitJournal")
 	set_stylebox("normal", "KitJournalContent", StyleBoxEmpty.new())
 	set_type_variation(&"KitScrollPanel", &"PanelContainer")
-	set_stylebox("panel", "KitScrollPanel", log_well)
+	set_stylebox("panel", "KitScrollPanel", readout)
 	set_type_variation(&"KitPanelViewport", &"ScrollContainer")
 	set_constant("scrollbar_h_separation", "KitPanelViewport", 10)
 	set_type_variation(&"KitSidebar", &"PanelContainer")
@@ -413,9 +415,7 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	set_type_variation(&"KitBarePanel", &"PanelContainer")
 	set_stylebox("panel", "KitBarePanel", StyleBoxEmpty.new())
 	set_type_variation(&"KitProgressTrack", &"PanelContainer")
-	var progress_track: StyleBox = _metal(Color("171c21"), Color("43494f"), Color("7a6850"), Color("090c10"), 9, 0, Vector4(4, 4, 4, 4))
-	progress_track.set("recessed", true)
-	set_stylebox("panel", "KitProgressTrack", progress_track)
+	set_stylebox("panel", "KitProgressTrack", _readout_panel(readout, Vector4(4, 4, 4, 4)))
 	set_type_variation(&"KitProgressBar", &"ProgressBar")
 	var progress_fill: StyleBox = _metal(Color("b98219"), Color("e6b849"), Color("f1cb50"), Color("503609"), 5, 0, Vector4.ZERO)
 	progress_fill.set("borderless", true)
@@ -427,18 +427,12 @@ func _configure_components(log_well: StyleBox, toggle_empty: StyleBox, text: Col
 	set_color("font_outline_color", "KitProgressCaption", Color("211609"))
 	set_constant("outline_size", "KitProgressCaption", 2)
 	set_type_variation(&"KitStatusWell", &"PanelContainer")
-	var status_well: StyleBox = _metal(Color("171d21"), Color("283036"), Color("65727d"), Color("070a0c"), 7, 0, Vector4(10, 8, 10, 8))
-	status_well.set("recessed", true)
-	set_stylebox("panel", "KitStatusWell", status_well)
-	set_type_variation(&"KitStatsWell", &"KitStatusWell")
-	if light:
-		set_stylebox("panel", "KitStatsWell", _flat(Color("f5f5f2"), 10, 8, 10, 8))
+	set_stylebox("panel", "KitStatusWell", _readout_panel(readout, Vector4(10, 8, 10, 8)))
 	set_type_variation(&"KitStatsZero", &"KitStripValue")
 	set_color("font_color", "KitStatsZero", text if light else Color.WHITE)
 	set_type_variation(&"KitStatusValue", &"KitStripValue")
-	set_color("font_color", "KitStatusValue", Color("edf0f3"))
 	set_type_variation(&"KitStatusCaption", &"KitStatusValue")
-	set_color("font_color", "KitStatusCaption", Color("b9c3cc"))
+	set_color("font_color", "KitStatusCaption", get_color("muted", "App") if light else Color("b9c3cc"))
 	set_font_size("font_size", "KitStatusCaption", 12)
 	set_type_variation(&"KitDesktopPage", &"ScrollContainer")
 	var page_insets: StyleBoxEmpty = StyleBoxEmpty.new()
@@ -485,6 +479,12 @@ func _set_profile_badge(variation: StringName, fill: Color, edge: Color, text: C
 	set_type_variation(variation, &"Label")
 	set_stylebox("normal", variation, badge)
 	set_color("font_color", variation, text)
+
+
+func _readout_panel(base: StyleBox, margins: Vector4) -> StyleBox:
+	var panel: StyleBox = base.duplicate() as StyleBox
+	_margins(panel, margins)
+	return panel
 
 
 func _flat(color: Color, left: float, top: float, right: float, bottom: float) -> StyleBoxFlat:

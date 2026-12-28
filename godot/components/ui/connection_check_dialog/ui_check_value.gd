@@ -39,8 +39,8 @@ func present(text: String, pending: bool, detail: String = "", tone: Constants.A
 		if color_name.is_empty():
 			label.remove_theme_color_override("font_color")
 		else:
-			label.add_theme_color_override("font_color", label.get_theme_color(color_name, "AppDarkJournal"))
-	spinner.modulate = spinner.get_theme_color("log_warn", "AppDarkJournal")
+			label.add_theme_color_override("font_color", label.get_theme_color(color_name, "App"))
+	spinner.modulate = spinner.get_theme_color("log_warn", "App")
 	spinner.visible = pending
 
 

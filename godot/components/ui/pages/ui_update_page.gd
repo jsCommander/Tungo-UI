@@ -235,9 +235,9 @@ func _present() -> void:
 	status.text = tr("Доступная версия: %s") % ("—" if value.is_empty() else value)
 	var status_color: Color = status.get_theme_color("font_color", "KitStatusCaption")
 	if _phase == "checking":
-		status_color = status.get_theme_color("log_warn", "AppDarkJournal")
+		status_color = status.get_theme_color("log_warn", "App")
 	elif not _available_version.is_empty():
-		status_color = status.get_theme_color("log_core", "AppDarkJournal")
+		status_color = status.get_theme_color("log_core", "App")
 	status.add_theme_color_override("font_color", status_color)
 
 

@@ -84,7 +84,7 @@ func _ready() -> void:
 		hero_status_group.show()
 		for panel: PanelContainer in [visual_cell, status_cell, readout]:
 			panel.theme_type_variation = &"KitBarePanel"
-		status_plate.theme_type_variation = &"KitStatsWell"
+		status_plate.theme_type_variation = &"KitStatusWell"
 		session_values.reparent(traffic_readouts, false)
 		session_plate.hide()
 		logs_cell.hide()
