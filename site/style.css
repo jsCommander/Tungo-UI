@@ -114,16 +114,11 @@ h2 {
   padding-block: clamp(2.25rem, 6vw, 4.75rem);
 }
 
-.hero > p {
-  margin-block: .85rem 1.6rem;
-  color: var(--muted);
-  font-size: clamp(1rem, 1.8vw, 1.2rem);
-}
-
 .screenshots {
   display: grid;
   grid-template-columns: minmax(0, 3.21fr) minmax(0, 1fr);
   gap: clamp(1rem, 3vw, 2rem);
+  margin-top: clamp(1.25rem, 3vw, 2rem);
 }
 
 .screenshots a { display: block; }
@@ -181,6 +176,11 @@ figcaption {
 }
 
 .platforms { margin-bottom: clamp(2rem, 5vw, 4rem); }
+
+.platforms > p {
+  margin-top: .5rem;
+  color: var(--muted);
+}
 
 .platform-grid, .feature-list {
   display: grid;

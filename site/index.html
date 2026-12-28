@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Скачай TunGo UI для Windows, macOS, Linux или Android. Подключайся к серверу TunGo по WSS, UDP или TCP. Для подключения нужна конфигурация клиента.">
+  <meta name="description" content="Скачай TunGo UI для Windows, macOS, Linux или Android. Для подключения нужен профиль от администратора VPN-сервера TunGo.">
   <title>TunGo UI — VPN-клиент для Windows, macOS, Linux и Android</title>
   <link rel="canonical" href="https://tungo-ui.ru/">
   <link rel="icon" href="assets/frog.webp?v=5" type="image/webp">
@@ -29,7 +29,15 @@
   <main id="main" class="container">
     <section class="hero" aria-labelledby="hero-title">
       <h1 id="hero-title">VPN-клиент для сервера TunGo</h1>
-      <p>Добавь конфигурацию клиента из файла или буфера обмена и нажми «Подключить».</p>
+      <div id="download" class="download-banner" tabindex="-1">
+        <a class="button" href="https://github.com/jsCommander/Tungo-UI/releases/latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+          </svg>
+          Скачать TunGo UI на GitHub
+        </a>
+        <p>В разделе Assets выбери установщик для Windows, macOS, Linux или Android.</p>
+      </div>
       <div class="screenshots">
         <figure>
           <a href="assets/desktop.webp?v=5">
@@ -46,19 +54,11 @@
           <figcaption>На Android</figcaption>
         </figure>
       </div>
-      <div id="download" class="download-banner" tabindex="-1">
-        <a class="button" href="https://github.com/jsCommander/Tungo-UI/releases/latest">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
-          </svg>
-          Скачать TunGo UI
-        </a>
-        <p>На GitHub выбери установщик для Windows, macOS, Linux или Android.</p>
-      </div>
     </section>
 
     <section id="platforms" class="platforms" aria-labelledby="platforms-title" tabindex="-1">
       <h2 id="platforms-title">Как установить TunGo UI</h2>
+      <p>Для подключения нужен профиль от администратора сервера TunGo.</p>
       <div class="platform-grid">
         <article class="platform-card">
           <svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -66,7 +66,7 @@
             <path d="M12 17v4m-5 0h10"/>
           </svg>
           <h3>Windows</h3>
-          <p>x86-64. Запусти файл <code>.exe</code> и разреши мастеру установить службу VPN.</p>
+          <p>Windows x64. Запусти установщик <code>.exe</code> и подтверди запрос прав администратора.</p>
         </article>
         <article class="platform-card">
           <svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -81,7 +81,7 @@
             <path d="m7 9 3 3-3 3m6 0h4"/>
           </svg>
           <h3>Linux</h3>
-          <p>x86-64 с systemd и <code>pkexec</code>. В папке загрузок выполни от обычного пользователя <code>sh ./TunGo-Setup-*.run</code>.</p>
+          <p>Linux x86-64 с systemd и <code>pkexec</code>. В терминале из папки с установщиком выполни <code>sh имя-файла.run</code>, подставив имя скачанного файла.</p>
         </article>
         <article class="platform-card">
           <svg class="platform-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -95,29 +95,23 @@
     </section>
 
     <section id="features" class="features" aria-labelledby="features-title" tabindex="-1">
-      <h2 id="features-title">Возможности TunGo UI</h2>
+      <h2 id="features-title">Что умеет TunGo UI</h2>
       <ul class="feature-list">
         <li>
-          <h3>Обход VPN</h3>
-          <p>Можно направить трафик к российским IP-адресам в обход VPN. На Android список адресов ограничен. Отдельно можно включить обход для Android-приложений из встроенного списка.</p>
+          <h3>Обход VPN для российских адресов</h3>
+          <p>Включи обход, чтобы трафик к российским IP-адресам шёл напрямую, мимо VPN. Так не придётся выключать VPN ради российских сайтов, которые через него не работают. На Android обход охватывает часть адресов и отдельно включается для приложений из списка TunGo.</p>
         </li>
         <li>
-          <h3>Проверка доступности</h3>
-          <p>Проверь, загружаются ли YouTube и Discord через VPN. Приложение отдельно проверит адрес сервера по спискам блокировок.</p>
+          <h3>Диагностика подключения</h3>
+          <p>Проверь подключение прямо в TunGo: в «Диагностике» нажми «Запустить тесты». Приложение покажет, загружаются ли данные с YouTube и Discord и есть ли адрес VPN-сервера в списках блокировок.</p>
         </li>
         <li>
-          <h3>Трафик и журнал</h3>
-          <p>Во время подключения видны скорость, объём трафика и число обрывов. В журнале можно найти события за нужный период и сохранить их в файл.</p>
+          <h3>Скорость и расход трафика</h3>
+          <p>На главном экране видно скорость загрузки и отдачи, сколько данных прошло через VPN за сеанс и были ли обрывы.</p>
         </li>
         <li>
-          <h3>Несколько серверов</h3>
-          <p>Сохрани отдельный профиль для каждого сервера и выбирай нужный перед подключением. TunGo поддерживает WSS, UDP и TCP.</p>
-        </li>
-        <li id="error-reports">
-          <h3>Отчёты об ошибках</h3>
-          <p>Отчёты создаются на устройстве. По умолчанию отправка выключена. Если включить её в разделе «Настройки → Отчёты об ошибках», отправятся накопленные и новые отчёты.</p>
-          <p>При ошибке TunGo отправит на tungo-ui.ru версии приложения и системы, архитектуру, модель устройства Android и важные события за час до ошибки и 10 секунд после неё. Имена профилей заменяются номерами. Отчёты хранятся 30 дней.</p>
-          <p>Отправка возможна без VPN. В этом случае сервер видит твой внешний IP. При отключении отправки отчёты остаются на устройстве. Чтобы удалить ожидающие отчёты, очисти журнал.</p>
+          <h3>Протоколы подключения</h3>
+          <p>TunGo UI поддерживает все протоколы подключения TunGo: WSS (защищённый WebSocket), UDP и TCP.</p>
         </li>
       </ul>
     </section>
