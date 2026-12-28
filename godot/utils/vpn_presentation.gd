@@ -2,7 +2,10 @@ class_name VpnPresentation
 
 # --- Constants ---
 
-const STATUS: Array[String] = ["Не подключено", "Подключение…", "Подключено", "Восстанавливаем связь…", "Отключение…", "Не удалось подключиться"]
+const STATUS: Array[String] = [
+	"Не подключено", "Подключение…", "Подключено", "Восстанавливаем связь…",
+	"Отключение…", "Не удалось подключиться", "Перезапускаем туннель…",
+]
 const TRANSPORT_BADGES: Dictionary[Constants.Transport, Texture2D] = {
 	Constants.Transport.WSS: preload("res://assets/ui/icons/transport/wss.svg"),
 	Constants.Transport.UDP: preload("res://assets/ui/icons/transport/udp.svg"),
@@ -224,6 +227,8 @@ static func journal_color_name(entry: JournalEntry) -> StringName:
 static func status(view: VpnView) -> String:
 	if not view.received:
 		return TranslationServer.translate("Инициализация…" if view.sync_message.is_empty() else "Статус VPN неизвестен")
+	if view.is_checking_status():
+		return TranslationServer.translate("Проверяем статус VPN…")
 	var current: String = "Нет профилей"
 	if view.snapshot.state == Constants.ConnectionState.ERROR:
 		current = error_identifier(_snapshot_error_code(view.snapshot))

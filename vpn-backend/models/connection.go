@@ -7,6 +7,7 @@ const (
 	Connecting      VPNConnectionState = "connecting"
 	Connected       VPNConnectionState = "connected"
 	Reconnecting    VPNConnectionState = "reconnecting"
+	Restarting      VPNConnectionState = "restarting"
 	Disconnecting   VPNConnectionState = "disconnecting"
 	ConnectionError VPNConnectionState = "error"
 )

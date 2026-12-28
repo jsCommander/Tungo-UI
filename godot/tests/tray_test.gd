@@ -64,6 +64,9 @@ func _run() -> void:
 			story.view.snapshot.state = Constants.ConnectionState.RECONNECTING
 			await _present()
 			tests.check(tray.icon == VpnTray.SLEEP and tray.tooltip == "TunGo · Восстанавливаем связь…", "A reconnecting session is not confused with an established connection")
+			story.view.snapshot.state = Constants.ConnectionState.RESTARTING
+			await _present()
+			tests.check(tray.icon == VpnTray.SLEEP and tray.tooltip == "TunGo · Перезапускаем туннель…", "The tray distinguishes a full tunnel restart from recovery")
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.view.snapshot.last_error = null
 			await _present()
@@ -77,7 +80,7 @@ func _run() -> void:
 			await _present()
 			story.view.synchronized = false
 			await _present()
-			tests.check(tray.icon == VpnTray.CHILL, "A routine service check retains the last known state without inventing a failure")
+			tests.check(tray.icon == VpnTray.CHILL and tray.tooltip == "TunGo · Проверяем статус VPN…", "A routine service check names the operation without inventing a failure")
 			story.view.sync_message = "VPN-служба не ответила на запрос состояния."
 			await _present()
 			tests.check(tray.icon == VpnTray.GRUMPY and tray.tooltip.contains("Последний статус: Подключено") and tray.tooltip.contains(story.view.sync_message), "A failed probe shows red and explains that the connection status is only the last known state")

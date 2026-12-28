@@ -558,6 +558,12 @@ msgstr "Connected"
 msgid "Восстанавливаем связь…"
 msgstr "Reconnecting…"
 
+msgid "Перезапускаем туннель…"
+msgstr "Restarting the tunnel…"
+
+msgid "Проверяем статус VPN…"
+msgstr "Checking VPN status…"
+
 msgid "Отключение…"
 msgstr "Disconnecting…"
 

@@ -1,6 +1,9 @@
 package vpnconnection
 
-import "tungo-app/vpn-backend/services/journal"
+import (
+	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
+)
 
 // EnableRecovery is called once by the Android host before accepting commands.
 func (s *VPNConnectionManager) EnableRecovery() {
@@ -44,7 +47,7 @@ func (s *VPNConnectionManager) RestoreInterrupted() bool {
 		s.journal.Append(journal.NewEntry("info", "VPN recovery skipped: no requested interrupted session"))
 		return false
 	}
-	if err := s.connectLocked(id); err != nil {
+	if err := s.connectLocked(id, models.Restarting); err != nil {
 		s.journal.Append(journal.NewEntry("warn", "VPN recovery failed: could not start a new session"))
 		return false
 	}

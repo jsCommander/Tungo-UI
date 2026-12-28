@@ -93,7 +93,7 @@ func TestRoutingReplacementWaitsForCleanupAndUsesLatestSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := f.manager.RoutingView()
-	if !view.Pending || view.AppliedRevision != first.Revision || f.manager.Snapshot().State != models.Disconnecting {
+	if !view.Pending || view.AppliedRevision != first.Revision || f.manager.Snapshot().State != models.Restarting {
 		t.Fatal("new routes falsely confirmed before cleanup")
 	}
 	r = view.Settings
@@ -154,6 +154,9 @@ func TestUserDisconnectCancelsRoutingReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.manager.Disconnect()
+	if f.manager.Snapshot().State != models.Disconnecting {
+		t.Fatal("cancelling the restart did not report disconnection")
+	}
 	once.Do(func() { close(cleanup) })
 	waitState(t, f.manager, models.Disconnected)
 	select {

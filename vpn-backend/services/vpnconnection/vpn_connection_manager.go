@@ -92,13 +92,13 @@ func (s *VPNConnectionManager) History(limit int) ([]models.VPNSessionRecord, er
 func (s *VPNConnectionManager) Connect(id string) error {
 	s.mu.Lock()
 	s.recoveryProfile = ""
-	err := s.connectLocked(id)
+	err := s.connectLocked(id, models.Connecting)
 	s.mu.Unlock()
 	s.changed()
 	return err
 }
 
-func (s *VPNConnectionManager) connectLocked(id string) error {
+func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNConnectionState) error {
 	if s.cancel != nil {
 		return models.NewError("busy", "a VPN connection is already in progress")
 	}
@@ -139,7 +139,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 	})
 	s.cancel, s.done = cancel, make(chan struct{})
 	done := s.done
-	s.setSnapshot(models.VPNConnectionSnapshot{State: models.Connecting, ProfileID: id, SessionID: sessionID, Addresses: []string{}})
+	s.setSnapshot(models.VPNConnectionSnapshot{State: initialState, ProfileID: id, SessionID: sessionID, Addresses: []string{}})
 	s.logProfile("info", "Connect requested; waiting for the network process · version="+ServiceVersion, id, sessionID)
 	if platform, ok := s.session.(sessionLifecycle); ok {
 		platform.SetActive(true)
@@ -151,9 +151,6 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		update := func(snapshot models.VPNConnectionSnapshot) {
 			s.mu.Lock()
 			if ctx.Err() == nil {
-				if s.recoveryEnabled && snapshot.State == models.Connecting && s.snapshot.State == models.Reconnecting {
-					snapshot.State = models.Reconnecting
-				}
 				snapshot.Stats.RXBytes += totals.RXBytes
 				snapshot.Stats.TXBytes += totals.TXBytes
 				snapshot.Stats.Elapsed += totals.Elapsed
@@ -167,6 +164,9 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 				snapshot.Stats.Interruptions = s.snapshot.Stats.Interruptions
 				if s.snapshot.State == models.Connected && snapshot.State == models.Reconnecting {
 					snapshot.Stats.Interruptions++
+				}
+				if s.snapshot.State == models.Restarting && (snapshot.State == models.Connecting || snapshot.State == models.Reconnecting) {
+					snapshot.State = models.Restarting
 				}
 				sameTunnel := snapshot.State == models.Connected && s.snapshot.State == models.Connected &&
 					slices.Equal(snapshot.Addresses, s.snapshot.Addresses)
@@ -223,7 +223,7 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 			}
 			totals.RXRate, totals.TXRate = 0, 0
 			s.setSnapshot(models.VPNConnectionSnapshot{
-				State: models.Reconnecting, ProfileID: id, SessionID: sessionID,
+				State: models.Restarting, ProfileID: id, SessionID: sessionID,
 				Addresses: []string{}, Stats: totals,
 			})
 			s.mu.Unlock()
@@ -258,7 +258,6 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		if saveErr := s.db.SaveSession(record); saveErr != nil {
 			s.journal.Append(journal.NewEntry("error", "Could not save VPN session result"))
 		}
-		s.setSnapshot(snapshot)
 		s.cancel = nil
 		s.routingApplied, s.routingSession = 0, models.AppRoutingSettings{}
 		restart := s.routingRestart
@@ -266,16 +265,18 @@ func (s *VPNConnectionManager) connectLocked(id string) error {
 		// Cleanup and replacement creation share the lock. Explicit disconnect
 		// can cancel restart intent; no second tunnel may precede cleanup.
 		if restart != "" && err == nil {
-			if restartErr := s.connectLocked(restart); restartErr != nil {
+			s.logStats(snapshot, true)
+			if restartErr := s.connectLocked(restart, models.Restarting); restartErr != nil {
 				var safe *models.AppError
 				if !errors.As(restartErr, &safe) {
-					safe = models.NewError("session_failure", "automatic VPN reconnect failed")
+					safe = models.NewError("session_failure", "VPN tunnel restart failed")
 				}
-				snapshot := s.snapshot
 				snapshot.State, snapshot.Error = models.ConnectionError, safe
 				s.setSnapshot(snapshot)
 				s.logProfile("error", fmt.Sprintf("%s · code: %s", safe.Message, models.PublicErrorCode(safe.Code)), restart, sessionID)
 			}
+		} else {
+			s.setSnapshot(snapshot)
 		}
 		if s.cancel == nil {
 			s.saveRequestLocked("")
@@ -380,7 +381,7 @@ func stateMessage(state models.VPNConnectionState) string {
 	case models.Connected:
 		return "VPN connected"
 	case models.Reconnecting:
-		return "VPN tunnel reconnecting"
+		return "VPN core reconnecting within the session"
 	default:
 		return "Connecting"
 	}

@@ -22,6 +22,10 @@ var reports_delivered: int = -1
 
 # --- Public ---
 
+func is_checking_status() -> bool:
+	return not synchronized and sync_message.is_empty()
+
+
 func can_connect_profile(id: String) -> bool:
 	for item: ProfileInfo in profiles:
 		if item.id == id:

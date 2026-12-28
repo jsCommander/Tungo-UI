@@ -82,25 +82,31 @@ func (s *VPNConnectionManager) SaveRouting(settings models.AppRoutingSettings, r
 	entry := journal.NewEntry("info", "Routing settings saved")
 	entry.Component, entry.SessionID = "ROUTING", s.snapshot.SessionID
 	s.journal.Append(entry)
-	if s.cancel != nil && s.routingDiffers(settings) && (s.snapshot.State != "disconnecting" || s.routingRestart != "") {
-		s.routingRestart = s.snapshot.ProfileID
-		if s.snapshot.State != "disconnecting" {
-			s.logProfile("info", "Reconnecting VPN to apply routing settings", s.snapshot.ProfileID, s.snapshot.SessionID)
-			s.setState("disconnecting")
-			s.cancel()
-		}
+	if s.cancel != nil && s.snapshot.State != models.Disconnecting && s.routingDiffers(settings) {
+		s.restartForRoutingLocked()
 	}
 	return nil
 }
 
 func (s *VPNConnectionManager) Reconnect() error {
 	s.mu.Lock()
-	if !s.routingSupported() || s.cancel == nil || s.snapshot.State == "disconnecting" {
-		s.mu.Unlock()
+	defer s.changed()
+	defer s.mu.Unlock()
+	if !s.routingSupported() || s.cancel == nil || s.snapshot.State == models.Disconnecting {
 		return models.NewError("routing_inactive", "cannot apply routing to an inactive VPN session")
 	}
-	id := s.snapshot.ProfileID
-	s.mu.Unlock()
-	s.Close()
-	return s.Connect(id)
+	if s.snapshot.State != models.Restarting {
+		s.restartForRoutingLocked()
+	}
+	return nil
+}
+
+func (s *VPNConnectionManager) restartForRoutingLocked() {
+	if s.routingRestart != "" {
+		return
+	}
+	s.routingRestart = s.snapshot.ProfileID
+	s.logProfile("info", "Restarting VPN tunnel to apply routing settings", s.snapshot.ProfileID, s.snapshot.SessionID)
+	s.setState(models.Restarting)
+	s.cancel()
 }

@@ -64,7 +64,8 @@ func _run() -> void:
 			if not await story.until(func() -> bool: return not VpnControl.view.synchronized, "The client detects the closed local connection"):
 				return
 			await get_tree().create_timer(0.25).timeout
-			tests.check(not _unexpected_warning and not story.shell.notice_overlay.alert.visible and story.shell.home.connection_status.text == known_status, "A fresh recovery attempt retains the known status silently")
+			var home: HomePage = story.shell.home
+			tests.check(not _unexpected_warning and not story.shell.notice_overlay.alert.visible and home.hero_status.text == "Проверяем статус VPN…" and home.status_spinner.is_visible_in_tree(), "A fresh service check shows progress without a failure warning")
 			_allow_warning = true
 			if not await story.until(func() -> bool: return story.shell.notice_overlay.alert.visible, "The unavailable service eventually produces a real failure warning", 7.0):
 				return

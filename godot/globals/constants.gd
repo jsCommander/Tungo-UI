@@ -3,7 +3,7 @@ class_name Constants extends RefCounted
 # --- Enums ---
 
 enum ThemeMode { SYSTEM, LIGHT, DARK }
-enum ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCONNECTING, ERROR }
+enum ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCONNECTING, ERROR, RESTARTING }
 enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING, SOUND, UPDATE, ERROR_REPORTS }
 enum ErrorCode {
 	NONE = 0,
@@ -66,7 +66,7 @@ const UI_SCALES: Array[float] = [1.0, 1.25, 1.5]
 const PHONE_WIDTH: float = 600.0
 const MASCOT_MAX_HEIGHT: float = 260.0
 const THEME_MODES: Array[String] = ["system", "light", "dark"]
-const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error"]
+const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error", "restarting"]
 const JOURNAL_SOURCES: Array[String] = ["UI", "CORE", "SERVICE", "IPC"]
 const JOURNAL_EXPORT_PERIODS: Array[String] = ["run", "today", "week", "all", "hour", "six_hours", "three_days"]
 const JOURNAL_EXPORT_LABELS: Dictionary[JournalExportPeriod, String] = {

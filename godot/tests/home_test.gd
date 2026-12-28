@@ -16,6 +16,7 @@ func _ready() -> void:
 func _run() -> void:
 	await tests.describe("Home", func() -> void:
 		await tests.it("keeps connection controls reachable when the window grows and shrinks", func() -> void:
+			SD.set_theme_mode(Constants.ThemeMode.LIGHT)
 			await story.open()
 			tests.check(story.shell.nav_home.button_pressed, "Home starts active")
 			tests.check(story.shell.home.check_connection.disabled, "Diagnostics are unavailable before VPN connects")
@@ -24,6 +25,8 @@ func _run() -> void:
 				await story.frames()
 				await story.click(story.shell.nav_settings)
 				await story.click(story.shell.nav_home)
+				var diagnostics: Button = story.shell.home.check_connection
+				tests.check(diagnostics.is_visible_in_tree() and diagnostics.text == "Диагностика", "The Diagnostics button stays labeled without hover in both layouts")
 				tests.check(story.shell.home.power.text == "Подключить" and story.connections == 0, "Switching layouts preserves the idle connection")
 				await story.capture("home-%d" % size.x)
 			await story.click(story.shell.home.power)
@@ -115,7 +118,12 @@ func _run() -> void:
 			await story.capture("connection-check-desktop")
 			await story.key(KEY_ESCAPE)
 			tests.check(not story.shell.dialog_manager.is_open, "Escape closes the connection check")
-			await story.click(story.shell.home.check_connection)
+			story.move_pointer(Vector2.ZERO)
+			await story.frames()
+			await story.capture("diagnostics-focused")
+			await story.key(KEY_ENTER)
+			if not tests.check(story.shell.dialog_manager.is_open, "Enter reopens diagnostics from the restored button focus"):
+				return
 			dialog = story.shell.dialog_manager.current_dialog
 			youtube = dialog.get_node("%YouTube") as CheckValue
 			SB.vpn_state_changed.emit(story.view)
@@ -129,8 +137,9 @@ func _run() -> void:
 			story.view.snapshot.stats.interruptions = 3
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(home.session_interruptions.is_visible_in_tree() and home.session_interruptions.text == "3" and home.rx.text == "—", "The counter remains readable while VPN reconnects")
-			tests.check(home.hero_status.text == "Восстанавливаем связь…" and home.power.text == "Отключить", "The user can disconnect during recovery")
+			tests.check(home.session_interruptions.text == "3" and home.session_rx.text == "1.0 МиБ" and home.rx.text == "—", "The counters remain readable without live rates while VPN reconnects")
+			tests.check(home.hero_status.text == "Восстанавливаем связь…" and home.status_spinner.is_visible_in_tree() and home.power.text == "Отключить", "Recovery shows animated progress and offers Disconnect")
+			await story.capture("reconnecting")
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
 			story.shell.present(story.view)
 			await story.frames()
@@ -145,9 +154,31 @@ func _run() -> void:
 			tests.check(story.disconnections == 1 and story.shell.home.connection_status.text == "Отключение…", "Repeated activation cannot interrupt ongoing cleanup")
 		)
 
+		await tests.it("shows a tunnel restart with progress and lets the user stop it", func() -> void:
+			await story.open(Vector2i(320, 480))
+			story.view.snapshot = ConnectionSnapshot.from_wire({
+				"state": "restarting", "active_profile_id": story.view.profiles[0].id,
+				"session_id": "replacement", "tunnel_addresses": [], "last_error": null,
+				"stats": {
+					"rx_bytes": 0, "tx_bytes": 0, "rx_bytes_per_second": 0, "tx_bytes_per_second": 0, "elapsed_seconds": 0.0,
+				},
+			})
+			story.shell.present(story.view)
+			await story.frames()
+			var home: HomePage = story.shell.home
+			tests.check(home.hero_status.text == "Перезапускаем туннель…" and home.status_spinner.is_visible_in_tree(), "Reopening Home during a tunnel restart names the operation and shows progress")
+			tests.check(home.power.text == "Отключить" and home.profile.disabled and home.check_connection.disabled, "A tunnel restart offers cancellation and blocks actions that require a ready tunnel")
+			await story.capture("restarting-small-phone")
+			await story.click(home.power)
+			tests.check(story.disconnections == 1 and story.connections == 0, "Disconnect cancels the restart without requesting a new tunnel")
+		)
+
 		await tests.it("returns to an existing session without discarding it when the service link is being restored", func() -> void:
 			await story.open()
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
+			story.view.snapshot.stats.elapsed_seconds = 42.0
+			story.view.snapshot.stats.rx_bytes = 1048576
+			story.view.snapshot.stats.rx_bytes_per_second = 4096
 			story.shell.present(story.view)
 			await story.click(story.shell.nav_settings)
 			if DisplayServer.get_name() != "headless":
@@ -164,13 +195,20 @@ func _run() -> void:
 					return
 			await story.frames()
 			await story.click(story.shell.nav_home)
-			tests.check(story.shell.home.connection_status.text == "Подключено" and story.shell.home.profile.get_item_text(0) == "Тестовый профиль 1" and not story.shell.notice_overlay.alert.visible, "Returning immediately preserves the known session and profile without a status-lost warning")
+			var home: HomePage = story.shell.home
+			tests.check(home.hero_status.text == "Проверяем статус VPN…" and home.status_spinner.is_visible_in_tree() and not story.shell.notice_overlay.alert.visible, "Returning shows an animated check without a premature warning")
+			tests.check(home.status_cell.modulate.a > 0.0 and home.session_time.text == "00:00:42" and home.session_rx.text == "1.0 МиБ" and home.rx.text == "—", "The last session totals stay visible while the live speed is unconfirmed")
+			tests.check(home.profile.get_item_text(0) == "Тестовый профиль 1", "Returning preserves the known profile")
+			await story.capture("checking-status")
+			story.resize(Vector2i(320, 480))
+			await story.frames()
+			await story.capture("checking-status-small-phone")
 			await story.click(story.shell.home.power)
 			tests.check(story.connections == 0 and story.disconnections == 0, "While checking the service, returning to the app cannot start or stop VPN")
 			story.view.synchronized = true
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.connection_status.text == "Подключено" and story.shell.home.power.text == "Отключить", "The service confirms the retained session without another connection")
+			tests.check(home.hero_status.text == "Подключено" and not home.status_spinner.is_visible_in_tree() and home.rx.text == "4.0 КиБ/с", "The service confirms the retained session and restores the live rate without reconnecting")
 			await story.click(story.shell.home.power)
 			tests.check(story.disconnections == 1, "Once the link returns, the existing session can be stopped normally")
 			await story.capture("resumed-existing-session")
@@ -215,7 +253,7 @@ func _run() -> void:
 			story.view.sync_message = ""
 			story.shell.present(story.view)
 			await story.frames()
-			tests.check(story.shell.home.connection_status.text == "Подключено" and not story.shell.notice_overlay.alert.visible, "An in-progress backend check keeps the last state without an alert")
+			tests.check(story.shell.home.hero_status.text == "Проверяем статус VPN…" and not story.shell.notice_overlay.alert.visible, "An in-progress backend check appears without an alert")
 			await story.capture("resume-checking-quiet")
 			story.view.sync_message = "VPN-служба не ответила на запрос состояния. Проверьте, работает ли сервис."
 			story.shell.present(story.view)

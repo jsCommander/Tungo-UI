@@ -7,6 +7,7 @@ const TRAFFIC_COLUMN_MIN_WIDTH: float = 200.0
 const CONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plug.svg")
 const DISCONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/unplug.svg")
 const ADD_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plus.svg")
+const DIAGNOSTICS_ICON: Texture2D = preload("res://assets/ui/icons/lucide/gauge.svg")
 
 # --- Signals ---
 
@@ -99,7 +100,7 @@ func _ready() -> void:
 
 func apply_density(density: Constants.UiDensity) -> void:
 	var compact: bool = density == Constants.UiDensity.COMPACT
-	KitControlSize.present_icon_action(check_connection, compact)
+	check_connection.icon = null if compact else DIAGNOSTICS_ICON
 	KitControlSize.present_icon_action(add_profile, compact)
 	display.add_theme_constant_override("separation", 3 if compact else 6)
 	actions.add_theme_constant_override("separation", 9 if compact else 12)
@@ -137,14 +138,12 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 	var snapshot: ConnectionSnapshot = view.snapshot
 	var connected: bool = view.synchronized and snapshot.state == Constants.ConnectionState.CONNECTED
 	var has_profiles: bool = not available_profiles.is_empty()
+	var checking: bool = view.is_checking_status()
 	var failed: bool = snapshot.state == Constants.ConnectionState.ERROR or not view.sync_message.is_empty()
-	var loading: bool = not view.received and not failed
-	var state: Constants.ConnectionState = snapshot.state
-	if failed and not view.received:
-		state = Constants.ConnectionState.ERROR
+	var state: Constants.ConnectionState = Constants.ConnectionState.ERROR if failed else snapshot.state
 	var stopping: bool = intent == Constants.PowerIntent.DISCONNECT or state == Constants.ConnectionState.DISCONNECTING
 	var disconnect: bool = snapshot.is_active() or intent != Constants.PowerIntent.NONE
-	scope.present(state, loading)
+	scope.present(state, checking)
 	if not classic_panel:
 		scope.present_traffic(snapshot.stats if connected else null)
 	connection_status.text = VpnPresentation.status(view)
@@ -170,16 +169,18 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 		power_space.custom_minimum_size.y = power.get_combined_minimum_size().y
 	rx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.rx_bytes_per_second) if connected else "—"
 	tx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.tx_bytes_per_second) if connected else "—"
-	var session_running: bool = connected or (view.synchronized and state == Constants.ConnectionState.RECONNECTING)
-	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if session_running else "—"
-	session_rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes) if connected else "—"
-	session_tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes) if connected else "—"
-	var interruptions: int = snapshot.stats.interruptions if session_running else -1
+	# Keep the last session totals during a status check and in-session recovery.
+	var has_session_stats: bool = view.received and state in [Constants.ConnectionState.CONNECTED, Constants.ConnectionState.RECONNECTING]
+	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if has_session_stats else "—"
+	session_rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes) if has_session_stats else "—"
+	session_tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes) if has_session_stats else "—"
+	var interruptions: int = snapshot.stats.interruptions if has_session_stats else -1
 	session_interruptions.text = str(interruptions) if interruptions >= 0 else "—"
 	if classic_panel:
 		# Keep the responsive readout in the layout so the frog and action never jump.
-		status_cell.modulate.a = 1.0 if session_running else 0.0
-		status_cell.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if session_running else Control.MOUSE_BEHAVIOR_DISABLED
+		var show_stats: bool = has_session_stats or state == Constants.ConnectionState.RESTARTING
+		status_cell.modulate.a = 1.0 if show_stats else 0.0
+		status_cell.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if show_stats else Control.MOUSE_BEHAVIOR_DISABLED
 		if interruptions > 0:
 			session_interruptions.theme_type_variation = &"KitWarningText"
 		elif interruptions == 0:
@@ -188,15 +189,17 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 			session_interruptions.theme_type_variation = &"KitStripValue"
 		var connect_requested: bool = view.synchronized and intent == Constants.PowerIntent.CONNECT and not snapshot.is_active()
 		var status_text: String = connection_status.text
-		var pending: bool = loading
+		var pending: bool = checking
 		if view.synchronized:
 			if stopping:
 				status_text = tr("Отключение…")
 			elif connect_requested or state == Constants.ConnectionState.CONNECTING:
 				status_text = tr("Подключение")
-			pending = pending or connect_requested or stopping or state in [Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING]
+			pending = connect_requested or stopping or state in [
+				Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING, Constants.ConnectionState.RESTARTING,
+			]
 		var error_code: int = command_error_code
-		if error_code == Constants.ErrorCode.NONE and not connect_requested:
+		if error_code == Constants.ErrorCode.NONE and not connect_requested and not checking:
 			error_code = VpnPresentation.connection_error_code(view)
 		_present_hero_status(state, status_text, pending, error_code)
 

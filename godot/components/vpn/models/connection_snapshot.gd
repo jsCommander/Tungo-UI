@@ -31,4 +31,4 @@ static func from_wire(data: Dictionary) -> ConnectionSnapshot:
 
 func is_active() -> bool:
 	return state in [Constants.ConnectionState.CONNECTING, Constants.ConnectionState.CONNECTED,
-		Constants.ConnectionState.RECONNECTING, Constants.ConnectionState.DISCONNECTING]
+		Constants.ConnectionState.RECONNECTING, Constants.ConnectionState.DISCONNECTING, Constants.ConnectionState.RESTARTING]

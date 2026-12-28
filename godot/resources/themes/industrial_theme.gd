@@ -117,6 +117,7 @@ func _configure() -> void:
 		set_stylebox("focus", control, no_focus)
 		set_font("font", control, MONO)
 		set_color("font_color", control, text)
+		set_color("font_focus_color", control, text)
 		set_color("font_hover_color", control, text)
 		set_color("font_pressed_color", control, text)
 		set_color("font_hover_pressed_color", control, text)
@@ -192,7 +193,7 @@ func _configure() -> void:
 	set_stylebox("disabled", "PowerButton", green_pressed)
 	set_stylebox("pressed", "PowerButton", green_pressed)
 	set_stylebox("hover_pressed", "PowerButton", green_pressed)
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color"]:
+	for state: String in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color"]:
 		set_color(state, "PowerButton", Color.WHITE)
 	set_type_variation("DisconnectButton", "PowerButton")
 	set_stylebox("normal", "DisconnectButton", red)
@@ -224,6 +225,7 @@ func _configure() -> void:
 	set_stylebox("normal", "RichTextLabel", readout)
 	set_color("default_color", "RichTextLabel", text)
 	set_color("font_color", "LinkButton", text)
+	set_color("font_focus_color", "LinkButton", text)
 	set_color("font_hover_color", "LinkButton", Color("bda357") if light else Color("f1cb50"))
 	set_stylebox("hover", "PopupMenu", selected)
 	set_type_variation(&"KitSelectPopup", &"PopupPanel")

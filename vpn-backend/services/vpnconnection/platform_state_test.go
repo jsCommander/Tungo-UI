@@ -68,7 +68,7 @@ func TestAndroidTimeoutRestartsTunnelWithinSession(t *testing.T) {
 	if err := f.manager.Connect(p.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, event := range []string{"connecting", "active", "connected", "reconnecting", "connected"} {
+	for _, event := range []string{"connecting", "active", "connected", "reconnecting", "restarting", "connected"} {
 		expectPlatformEvent(t, events, event)
 	}
 	f.manager.Close()
@@ -187,9 +187,19 @@ func TestPlatformReceivesConfirmedStatesAndWaitsForCleanup(t *testing.T) {
 	}
 }
 
-func TestPlatformFollowsRoutingReplacementWithoutReleasingForeground(t *testing.T) {
+func TestPlatformReportsTunnelRestartUntilTheReplacementIsReady(t *testing.T) {
 	events := make(chan string, 32)
+	starts := make(chan string, 2)
+	ready := make(chan struct{}, 1)
+	ready <- struct{}{}
 	platform := statePlatformSession{events: events, run: func(ctx context.Context, _ clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
+		update(models.VPNConnectionSnapshot{State: models.Connecting})
+		starts <- "started"
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ready:
+		}
 		update(models.VPNConnectionSnapshot{State: "connected"})
 		<-ctx.Done()
 		return nil
@@ -206,14 +216,20 @@ func TestPlatformFollowsRoutingReplacementWithoutReleasingForeground(t *testing.
 	for _, event := range []string{"connecting", "active", "connected"} {
 		expectPlatformEvent(t, events, event)
 	}
-	routing := service.RoutingView().Settings
-	routing.RUPreset = false
-	if err := service.SaveRouting(routing, false); err != nil {
+	expectPlatformEvent(t, starts, "started")
+	first := service.Snapshot()
+	if err := service.Reconnect(); err != nil {
 		t.Fatal(err)
 	}
-	for _, event := range []string{"disconnecting", "disconnected", "connecting", "active", "connected"} {
+	for _, event := range []string{"restarting", "active"} {
 		expectPlatformEvent(t, events, event)
 	}
+	expectPlatformEvent(t, starts, "started")
+	if next := service.Snapshot(); next.State != models.Restarting || next.SessionID == first.SessionID || next.ProfileID != profile.ID {
+		t.Fatal("the replacement did not retain the restart status with a new session and the same profile")
+	}
+	ready <- struct{}{}
+	expectPlatformEvent(t, events, "connected")
 	service.Close()
 	for _, event := range []string{"disconnecting", "disconnected", "inactive"} {
 		expectPlatformEvent(t, events, event)
