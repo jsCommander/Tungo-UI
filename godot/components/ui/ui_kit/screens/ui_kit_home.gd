@@ -7,7 +7,6 @@ const TRAFFIC_COLUMN_MIN_WIDTH: float = 200.0
 const CONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plug.svg")
 const DISCONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/unplug.svg")
 const ADD_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plus.svg")
-const DIAGNOSTICS_ICON: Texture2D = preload("res://assets/ui/icons/lucide/gauge.svg")
 
 # --- Signals ---
 
@@ -38,7 +37,6 @@ signal mascot_petted
 @onready var upper: BoxContainer = %Upper
 @onready var visual_cell: PanelContainer = %VisualCell
 @onready var status_cell: PanelContainer = %StatusCell
-@onready var logs_cell: PanelContainer = %LogsCell
 @onready var display: VBoxContainer = %Display
 @onready var actions: VBoxContainer = %Actions
 @onready var hero_status_group: HBoxContainer = %Status
@@ -50,7 +48,6 @@ signal mascot_petted
 @onready var status_plate: PanelContainer = %StatusPlate
 @onready var traffic_readouts: HFlowContainer = %TrafficReadouts
 @onready var session_plate: PanelContainer = %SessionPlate
-@onready var summary_heading: Label = %SummaryHeading
 @onready var status_values: GridContainer = %StatusValues
 @onready var session_values: GridContainer = %SessionValues
 @onready var session_summary: GridContainer = %SessionSummary
@@ -63,14 +60,10 @@ signal mascot_petted
 @onready var session_rx: Label = %SessionRx
 @onready var session_tx: Label = %SessionTx
 @onready var session_interruptions: Label = %SessionInterruptions
-@onready var events_heading: Label = %EventsHeading
-@onready var entries: RichTextLabel = %Entries
 
 # --- State ---
 
 var available_profiles: Array[ProfileInfo] = []
-var _recent_lines: Array[String] = []
-var _recent_capacity: int = 1
 
 # --- Lifecycle ---
 
@@ -88,7 +81,6 @@ func _ready() -> void:
 		status_plate.theme_type_variation = &"KitStatusWell"
 		session_values.reparent(traffic_readouts, false)
 		session_plate.hide()
-		logs_cell.hide()
 		_configure_home()
 	add_profile.pressed.connect(import_requested.emit)
 	check_connection.pressed.connect(connection_check_requested.emit)
@@ -100,7 +92,7 @@ func _ready() -> void:
 
 func apply_density(density: Constants.UiDensity) -> void:
 	var compact: bool = density == Constants.UiDensity.COMPACT
-	check_connection.icon = null if compact else DIAGNOSTICS_ICON
+	KitControlSize.present_icon_action(check_connection, compact)
 	KitControlSize.present_icon_action(add_profile, compact)
 	display.add_theme_constant_override("separation", 3 if compact else 6)
 	actions.add_theme_constant_override("separation", 9 if compact else 12)
@@ -204,61 +196,11 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 		_present_hero_status(state, status_text, pending, error_code)
 
 
-func present_recent_log(lines: Array[String]) -> void:
-	_recent_lines = lines
-	_show_recent_lines()
-
-
-func set_preview_layout(density: Constants.UiDensity, width: float, height: float) -> void:
-	var phone: bool = density == Constants.UiDensity.COMPACT
-	upper.vertical = phone
-	var horizontal: int = Control.SIZE_FILL if phone else Control.SIZE_SHRINK_CENTER
-	grid.size_flags_horizontal = horizontal
-	profile_row.size_flags_horizontal = horizontal
-	logs_cell.visible = not phone
-	session_values.visible = not phone
-	summary_heading.visible = phone
-	summary_heading.text = "Статус"
-	add_theme_constant_override("separation", 10 if phone else 18)
-	upper.add_theme_constant_override("separation", 8 if phone else 26)
-	grid.add_theme_constant_override("separation", 10 if phone else 26)
-	display.add_theme_constant_override("separation", 4 if phone else 8)
-	var gap: float = upper.get_theme_constant("separation")
-	var profile_band: float = profile_row.get_combined_minimum_size().y + get_theme_constant("separation")
-	var body_height: float = height - profile_band
-	var row_gap: float = grid.get_theme_constant("separation")
-	var column_width: float = width if phone else floorf(minf(width - gap, body_height - row_gap) / 2.0)
-	var layout_width: float = width if phone else 2.0 * column_width + gap
-	var value_width: float = maxf(0.0, column_width * (0.55 if phone else 0.37))
-	connection_status.custom_minimum_size.x = value_width
-	profile_row.custom_minimum_size.x = layout_width
-	grid.custom_minimum_size.x = layout_width
-	_size_readout(height < 570.0)
-	visual_cell.custom_minimum_size.x = 0.0 if phone else column_width
-	status_cell.custom_minimum_size.x = visual_cell.custom_minimum_size.x
-	var control_band: float = power.get_combined_minimum_size().y + display.get_theme_constant("separation")
-	var scope_height: float = column_width - control_band
-	if phone:
-		scope_height = minf(width, body_height - control_band - status_cell.get_combined_minimum_size().y - gap)
-	scope.custom_minimum_size = Vector2(0.0, maxf(0.0, scope_height))
-	scope.size_flags_horizontal = Control.SIZE_FILL
-	scope.set_frog_size(0.52 if phone else 0.44)
-	if not phone:
-		var event_chrome: float = logs_cell.get_combined_minimum_size().y - entries.get_combined_minimum_size().y
-		event_chrome += entries.get_theme_stylebox("normal").get_minimum_size().y
-		var line_height: float = entries.get_theme_font("normal_font").get_height(entries.get_theme_font_size("normal_font_size"))
-		line_height = ceilf(line_height) + entries.get_theme_constant("line_separation")
-		var event_height: float = body_height - row_gap - upper.get_combined_minimum_size().y - event_chrome
-		_recent_capacity = maxi(1, floori(event_height / line_height))
-		_show_recent_lines()
-
-
 # --- Private ---
 
 func _configure_home() -> void:
 	upper.vertical = true
 	readouts.vertical = true
-	summary_heading.hide()
 	connection_caption.hide()
 	connection_status.hide()
 	time_caption.reparent(session_summary, false)
@@ -288,7 +230,7 @@ func _configure_home() -> void:
 	grid.add_theme_constant_override("separation", 8)
 	upper.add_theme_constant_override("separation", 4)
 	connection_status.custom_minimum_size.x = 64.0
-	_size_readout(true)
+	_configure_readout()
 	scope.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	scope.size_flags_horizontal = Control.SIZE_FILL
 	# The scope sizes its mascot relative to the allotted area.
@@ -341,27 +283,18 @@ func _size_status_label() -> void:
 	hero_status.custom_minimum_size.x = clampf(available, 0.0, ceilf(text_width))
 
 
-func _size_readout(compact: bool) -> void:
+func _configure_readout() -> void:
 	for table: GridContainer in [status_values, session_values, session_summary]:
-		table.add_theme_constant_override("v_separation", 2 if compact else 4)
+		table.add_theme_constant_override("v_separation", 2)
 		for index: int in table.get_child_count():
 			var label: Label = table.get_child(index) as Label
 			var caption: bool = index % 2 == 0
 			if not classic_panel or label != session_interruptions:
 				label.theme_type_variation = &"KitStripValue"
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if caption else HORIZONTAL_ALIGNMENT_RIGHT
-			label.add_theme_font_size_override("font_size", 11 if compact else 12)
+			label.add_theme_font_size_override("font_size", 11)
 			if label.has_theme_color_override("font_color"):
 				label.add_theme_color_override("font_color", _error_color())
-	summary_heading.add_theme_font_size_override("font_size", 16 if compact else 18)
-	events_heading.add_theme_font_size_override("font_size", 16 if compact else 18)
-
-
-func _show_recent_lines() -> void:
-	var lines: Array[String] = _recent_lines.slice(maxi(0, _recent_lines.size() - _recent_capacity))
-	var text: String = "\n".join(lines) if not lines.is_empty() else "Пока нет событий"
-	if entries.text != text:
-		entries.text = text
 
 
 func _error_color() -> Color:

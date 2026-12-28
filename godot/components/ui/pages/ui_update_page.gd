@@ -233,12 +233,12 @@ func _present() -> void:
 	var message: String = _status_text()
 	var value: String = message if _available_version.is_empty() else _available_version
 	status.text = tr("Доступная версия: %s") % ("—" if value.is_empty() else value)
-	var status_color: Color = status.get_theme_color("font_color", "KitStatusCaption")
+	var status_style: StringName = &"KitMuted"
 	if _phase == "checking":
-		status_color = status.get_theme_color("log_warn", "App")
+		status_style = &"KitWarningText"
 	elif not _available_version.is_empty():
-		status_color = status.get_theme_color("log_core", "App")
-	status.add_theme_color_override("font_color", status_color)
+		status_style = &"KitSuccessText"
+	status.theme_type_variation = status_style
 
 
 func _present_install_hint(view: VpnView) -> void:

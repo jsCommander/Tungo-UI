@@ -290,8 +290,8 @@ static func _transfer_volume(probe: VpnAvailability.Download) -> String:
 	if probe.expected_bytes <= 0:
 		return VpnFormat.bytes(probe.received_bytes).replace(" ", "\u00a0")
 	if probe.expected_bytes < 1024:
-		return TranslationServer.translate("%d / %d Б") % [probe.received_bytes, probe.expected_bytes]
-	return TranslationServer.translate("%s / %s КиБ") % [_kib(probe.received_bytes), _kib(probe.expected_bytes)]
+		return (TranslationServer.translate("%d / %d Б") % [probe.received_bytes, probe.expected_bytes]).replace(" ", "\u00a0")
+	return (TranslationServer.translate("%s / %s КиБ") % [_kib(probe.received_bytes), _kib(probe.expected_bytes)]).replace(" ", "\u00a0")
 
 
 static func _transfer_status(probe: VpnAvailability.Download) -> String:

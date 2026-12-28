@@ -30,5 +30,5 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 custom_minimum_size = Vector2(18, 22)
-size_flags_horizontal = 0
+size_flags_horizontal = 4
 size_flags_vertical = 4

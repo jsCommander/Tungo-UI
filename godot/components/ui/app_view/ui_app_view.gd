@@ -2,7 +2,6 @@ class_name AppView extends CanvasLayer
 
 # --- Constants ---
 
-const APP_THEME: Theme = preload("res://components/ui/ui_kit/marantz_light.tres")
 const IMPORT_DIALOG: PackedScene = preload("res://components/ui/import_dialog/ui_import_dialog.tscn")
 const PAGE_SCENES: Dictionary[Constants.Page, String] = {
 	Constants.Page.HOME: "res://components/ui/pages/ui_home_page.tscn",
@@ -64,7 +63,7 @@ var _pending_update: String = ""
 # --- Lifecycle ---
 
 func _enter_tree() -> void:
-	get_window().theme = APP_THEME
+	get_window().theme = SD.current_theme()
 
 
 func _ready() -> void:
@@ -223,10 +222,11 @@ func show_page(page: Constants.Page, from_notice: bool = false) -> void:
 func apply_appearance() -> void:
 	var next_theme: Theme = SD.current_theme()
 	root.theme = next_theme
+	get_window().theme = next_theme
 	_on_focus_changed(get_viewport().gui_get_focus_owner())
 	notice_overlay.theme = next_theme
 	background.color = next_theme.get_color("background", "App")
-	dialog_manager.dialog_root.theme = next_theme
+	dialog_manager.apply_theme(next_theme, next_theme.get_color("modal_dim", "App"))
 	if journal_screen != null:
 		journal_screen.apply_theme(next_theme)
 	if home != null:

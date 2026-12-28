@@ -251,6 +251,7 @@ func _run() -> void:
 		)
 
 		await tests.it("opens the available release from the startup notice", func() -> void:
+			SD.set_theme_mode(Constants.ThemeMode.LIGHT)
 			await story.open()
 			var shell: AppView = story.shell
 			var api: ReleaseFixture = ReleaseFixture.new()
@@ -263,7 +264,10 @@ func _run() -> void:
 			await story.click(alert.message_label)
 			if not tests.check(not alert.visible and shell.page_title.text == "Обновление" and shell.nav_settings.button_pressed, "Tapping the notice goes directly to Updates"):
 				return
+			var installed: Label = shell.update_page.version_label
+			tests.check(installed.is_visible_in_tree() and installed.text == "Текущая версия " + Constants.VERSION, "Updates shows the installed version alongside the available release")
 			tests.check(shell.update_page.status.text == "Доступная версия: 9.8.7" and shell.update_page.install.is_visible_in_tree() and not shell.update_page.progress.visible, "The checked version is ready for an explicit install action")
+			await story.capture("updates-available-light")
 			await story.click(shell.back)
 			tests.check(shell.settings_page.section_update.is_visible_in_tree(), "Back from the release returns to Settings")
 		)

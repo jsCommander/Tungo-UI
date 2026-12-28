@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://components/ui/ui_kit/screens/ui_kit_home.gd" id="1"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_copy_label.tscn" id="copy_label"]
@@ -7,6 +7,8 @@
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_add_profile_button.tscn" id="add_profile"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_scope.tscn" id="4"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_spinner.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_icon_button.tscn" id="icon_button"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/gauge.svg" id="gauge"]
 
 [node name="Home" type="VBoxContainer"]
 theme_override_constants/separation = 10
@@ -39,10 +41,12 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="CheckConnection" parent="HomeHeader/HeaderActions" instance=ExtResource("3")]
+[node name="CheckConnection" parent="HomeHeader/HeaderActions" instance=ExtResource("icon_button")]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Диагностика"
+icon = ExtResource("gauge")
+tooltip_text = "Диагностика"
+accessibility_name = "Диагностика"
 disabled = true
 
 [node name="ProfileRow" type="HBoxContainer" parent="."]
@@ -145,14 +149,6 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
-
-[node name="SummaryHeading" type="Label" parent="Grid/Upper/StatusCell/StatusBlock"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_type_variation = &"KitHeading"
-theme_override_font_sizes/font_size = 18
-text = "Статус"
 
 [node name="Readout" type="PanelContainer" parent="Grid/Upper/StatusCell/StatusBlock"]
 unique_name_in_owner = true
@@ -294,33 +290,3 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"KitStripValue"
 horizontal_alignment = 2
-
-[node name="LogsCell" type="PanelContainer" parent="Grid"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="RecentLog" type="VBoxContainer" parent="Grid/LogsCell"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="EventsHeading" type="Label" parent="Grid/LogsCell/RecentLog"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"KitHeading"
-theme_override_font_sizes/font_size = 18
-text = "Последние события"
-
-[node name="Entries" type="RichTextLabel" parent="Grid/LogsCell/RecentLog"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 82)
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"KitJournal"
-fit_content = true
-scroll_active = false
-autowrap_mode = 0
-accessibility_name = "Последние записи журнала"
-text = "Пока нет событий"

@@ -26,7 +26,8 @@ func _run() -> void:
 				await story.click(story.shell.nav_settings)
 				await story.click(story.shell.nav_home)
 				var diagnostics: Button = story.shell.home.check_connection
-				tests.check(diagnostics.is_visible_in_tree() and diagnostics.text == "Диагностика", "The Diagnostics button stays labeled without hover in both layouts")
+				var expected_label: String = "" if size.x == 320 else "Диагностика"
+				tests.check(diagnostics.is_visible_in_tree() and diagnostics.icon != null and diagnostics.text == expected_label, "Diagnostics uses just the icon on mobile and shows its label on desktop")
 				tests.check(story.shell.home.power.text == "Подключить" and story.connections == 0, "Switching layouts preserves the idle connection")
 				await story.capture("home-%d" % size.x)
 			await story.click(story.shell.home.power)

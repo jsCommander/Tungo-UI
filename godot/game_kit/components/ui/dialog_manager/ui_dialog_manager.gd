@@ -4,6 +4,7 @@ class_name DialogManager extends CanvasLayer
 
 # Same modal/pause contract as game-teamlead, with duplicate-open and cleanup guards.
 @onready var dialog_root: Control = %DialogRoot
+@onready var _dim: ColorRect = %Dim
 
 # --- State ---
 
@@ -44,6 +45,11 @@ func _on_dialog_finished(_result: Dictionary) -> void:
 
 
 # --- Public ---
+
+func apply_theme(surface_theme: Theme, dim_color: Color) -> void:
+	dialog_root.theme = surface_theme
+	_dim.color = dim_color
+
 
 func close_dialog(result: Dictionary = {}) -> void:
 	if is_open:

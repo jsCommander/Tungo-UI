@@ -38,6 +38,7 @@ func _configure() -> void:
 	set_color("background", "App", background)
 	set_color("text", "App", text)
 	set_color("muted", "App", muted)
+	set_color("modal_dim", "App", Color(0, 0, 0, 0.28 if light else 0.55))
 	var journal_colors: Array[String] = ["log_ui", "log_core", "log_service", "log_ipc", "log_warn", "log_error"]
 	var dark_journal: Array[Color] = [Color("84b9ff"), Color("83d6ae"), Color("c9abef"), Color("e7b77f"), Color("ffd277"), Color("ff8585")]
 	var light_journal: Array[Color] = [Color("225ba5"), Color("216b4b"), Color("6d3e99"), Color("805016"), Color("895600"), Color("a52832")]
@@ -49,16 +50,10 @@ func _configure() -> void:
 	set_color("font_color", "Label", text)
 	set_type_variation("Muted", "Label")
 	set_color("font_color", "Muted", muted)
-	for heading: String in ["Heading", "SectionHeading", "BrandTitle"]:
+	for heading: String in ["Heading", "SectionHeading"]:
 		set_type_variation(heading, "Label")
 		set_font("font", heading, BOLD)
-		set_font_size("font_size", heading, 18 if heading != "BrandTitle" else 26)
-	set_color("font_color", "BrandTitle", text)
-	set_type_variation(&"KitCanvas", &"PanelContainer")
-	set_stylebox("panel", "KitCanvas", _flat(background, 0, 0, 0, 0))
-	var app: StyleBoxFlat = _flat(background, 20, 96, 20, 20)
-	set_type_variation("AppPanel", "PanelContainer")
-	set_stylebox("panel", "AppPanel", app)
+		set_font_size("font_size", heading, 18)
 	set_stylebox("panel", "TabContainer", _flat(Color.TRANSPARENT, 0, 0, 0, 0))
 	var panel_highlight: Color = high if light else high.darkened(0.2)
 	var panel_insets: Vector4 = Vector4(16, 16, 16, 16)
@@ -86,10 +81,6 @@ func _configure() -> void:
 	var button_rim: Color = Color("e4e6e4") if light else steel
 	var hover_face: Color = Color.WHITE if light else face.lightened(0.1)
 	var normal: StyleBox = _metal(button_face, high, button_rim, shadow, 9, 3, Vector4(16, 12, 16, 12))
-	set_type_variation(&"KitRaisedCard", &"PanelContainer")
-	var card_insets: Vector4 = Vector4(10, 10, 10, 10)
-	var card: StyleBox = _metal(button_face, high, button_rim, shadow, 11, 3, card_insets) if light else _metal(face.lightened(0.06), high, steel.darkened(0.18), shadow, 11, 4, card_insets)
-	set_stylebox("panel", "KitRaisedCard", card)
 	set_type_variation(&"KitProfileRow", &"PanelContainer")
 	var profile_row: StyleBoxFlat = _flat(button_face if light else face.lightened(0.06), 10, 10, 10, 10)
 	profile_row.set_corner_radius_all(9)
@@ -130,11 +121,6 @@ func _configure() -> void:
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		set_color("icon_%s_color" % state, "KitIconButton", text)
 	set_color("icon_disabled_color", "KitIconButton", Color(muted, 0.65))
-	set_type_variation("CompactMenuButton", "MenuButton")
-	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		var compact: StyleBox = get_stylebox(state, "MenuButton").duplicate() as StyleBox
-		_margins(compact, Vector4(6, 8, 6, 8))
-		set_stylebox(state, "CompactMenuButton", compact)
 	set_constant("arrow_margin", "OptionButton", 12)
 	set_stylebox("separator", "HSeparator", _flat(steel.darkened(0.4), 0, 1, 0, 1))
 	set_type_variation("NavButton", "Button")
@@ -338,37 +324,30 @@ func _navigation_glow() -> GradientTexture2D:
 	return texture
 
 
-func _set_action_tone(variation: StringName, tone: Color, fill: Color = Color.TRANSPARENT) -> void:
+func _set_action_tone(variation: StringName, tone: Color, fill: Color) -> void:
 	var base: StringName = &"KitLabeledIconButton"
 	set_type_variation(variation, base)
-	var filled: bool = fill.a > 0.0
 	for state: String in BUTTON_STATES:
-		if state == "disabled" and not filled:
-			continue
 		var surface: IndustrialStyleBox = get_stylebox(state, base).duplicate() as IndustrialStyleBox
 		surface.rim = surface.rim.lerp(tone, 0.4)
-		if filled:
-			surface.face = fill
-			if state == "hover":
-				surface.face = fill.lightened(0.08)
-			elif state == "disabled":
-				surface.face = fill.lerp(Color("343940"), 0.35)
-			surface.highlight = surface.face.lightened(0.12)
-			if light:
-				surface.rim = surface.face.lightened(0.28)
-				surface.shadow = surface.face.darkened(0.18)
-				surface.lower_edge = surface.face.darkened(0.48)
-				surface.bevel_shading = 0.18
-			var foreground: Color = Color("e2e8ec") if state == "disabled" else Color.WHITE
-			var font_state: String = "font_color" if state == "normal" else "font_%s_color" % state
-			set_color(font_state, variation, foreground)
-			set_color("icon_%s_color" % state, variation, foreground)
-		else:
-			set_color("icon_%s_color" % state, variation, tone)
+		surface.face = fill
+		if state == "hover":
+			surface.face = fill.lightened(0.08)
+		elif state == "disabled":
+			surface.face = fill.lerp(Color("343940"), 0.35)
+		surface.highlight = surface.face.lightened(0.12)
+		if light:
+			surface.rim = surface.face.lightened(0.28)
+			surface.shadow = surface.face.darkened(0.18)
+			surface.lower_edge = surface.face.darkened(0.48)
+			surface.bevel_shading = 0.18
+		var foreground: Color = Color("e2e8ec") if state == "disabled" else Color.WHITE
+		var font_state: String = "font_color" if state == "normal" else "font_%s_color" % state
+		set_color(font_state, variation, foreground)
+		set_color("icon_%s_color" % state, variation, foreground)
 		set_stylebox(state, variation, surface)
-	set_color("icon_focus_color", variation, Color.WHITE if filled else tone)
-	if filled:
-		set_color("font_focus_color", variation, Color.WHITE)
+	set_color("icon_focus_color", variation, Color.WHITE)
+	set_color("font_focus_color", variation, Color.WHITE)
 
 
 func _configure_components(readout: StyleBox, toggle_empty: StyleBox, text: Color) -> void:
@@ -390,11 +369,12 @@ func _configure_components(readout: StyleBox, toggle_empty: StyleBox, text: Colo
 	_set_profile_badge(&"KitActiveBadge", Color("183c32"), Color("70c69e"), Color("d1f6e2"))
 	set_type_variation(&"KitWarningText", &"Label")
 	set_color("font_color", "KitWarningText", get_color("log_warn", "App"))
+	set_type_variation(&"KitSuccessText", &"Label")
+	set_color("font_color", "KitSuccessText", get_color("log_core", "App"))
 	set_type_variation(&"KitNav", &"NavButton")
 	set_type_variation(&"KitConnect", &"PowerButton")
 	set_type_variation(&"KitDisconnect", &"DisconnectButton")
 	_set_action_tone(&"KitSuccessAction", get_color("log_core", "App"), Color("245f48"))
-	_set_action_tone(&"KitWarningAction", get_color("log_warn", "App"))
 	_set_action_tone(&"KitErrorAction", get_color("log_error", "App"), Color("892d3a"))
 	set_type_variation(&"KitStripValue", &"Label")
 	set_color("font_color", "KitStripValue", text)
