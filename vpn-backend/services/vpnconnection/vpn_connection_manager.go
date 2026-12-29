@@ -198,8 +198,8 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 		var platform platformEvents
 		if monitor, ok := s.session.(platformMonitor); ok {
 			platform.log = func(level, message string) {
-				entry := journal.NewEntry(level, message)
-				entry.Component, entry.SessionID, entry.ProfileName = "PLATFORM", sessionID, record.ProfileName
+				entry := journal.PlatformEntry(level, "PLATFORM", message)
+				entry.SessionID, entry.ProfileName = sessionID, record.ProfileName
 				s.journal.Append(entry)
 				s.changed()
 			}
@@ -226,14 +226,15 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				s.changed()
 			}
 		}
-		for {
+		for attempt := 1; ; attempt++ {
 			if !platform.wait(ctx, delay, publishWaitingState) {
 				s.mu.Lock()
 				err = nil
 				break
 			}
 			var interrupted bool
-			err, interrupted = platform.run(ctx, s.session, config, update)
+			s.logProfile("info", fmt.Sprintf("VPN connection attempt started · attempt=%d · state=%s", attempt, attemptState), id, sessionID)
+			err, interrupted = platform.run(ctx, attempt, s.session, config, update)
 			if stopAvailability != nil {
 				stopAvailability()
 				stopAvailability = nil
@@ -241,7 +242,8 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 			availabilityTasks.Wait()
 			s.mu.Lock()
 			s.refreshAvailability = nil
-			if err != nil && !retryable(err) {
+			failure, known := errors.AsType[*models.AppError](err)
+			if err != nil && (!known || (failure.Code != "connection" && failure.Code != "connection_timeout")) {
 				break
 			}
 			if ctx.Err() != nil {
@@ -258,13 +260,13 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 			}
 			if interrupted {
 				delay = 0
+				s.logProfile("info", fmt.Sprintf("VPN attempt stopped by platform event · attempt=%d · next_state=%s", attempt, platform.waitingState(models.Restarting)), id, sessionID)
 			} else {
 				delay = min(30*time.Second, max(500*time.Millisecond, delay*2))
-				var failure *models.AppError
-				if errors.As(err, &failure) && failure.Code == "connection_timeout" {
+				if failure.Code == "connection_timeout" {
 					delay = 0 // The attempt already waited 45 seconds.
 				}
-				s.logProfile("warn", "VPN transport interrupted; retry scheduled", id, sessionID)
+				s.logProfile("warn", fmt.Sprintf("VPN transport interrupted; retry scheduled · attempt=%d · delay_ms=%d · reason=%s", attempt, delay.Milliseconds(), failure.Code), id, sessionID)
 			}
 			totals = s.snapshot.Stats
 			if s.snapshot.State == models.Connected {
@@ -372,8 +374,8 @@ func (s *VPNConnectionManager) setSnapshot(snapshot models.VPNConnectionSnapshot
 		if platform, ok := s.session.(sessionStateObserver); ok {
 			platform.SetState(string(snapshot.State))
 		}
-		entry := journal.NewEntry("debug", fmt.Sprintf("VPN state: %s → %s", previous.State, snapshot.State))
-		entry.Component, entry.SessionID = "STATUS", snapshot.SessionID
+		entry := journal.PlatformEntry("debug", "STATUS", fmt.Sprintf("VPN state: %s → %s", previous.State, snapshot.State))
+		entry.SessionID = snapshot.SessionID
 		profileID := snapshot.ProfileID
 		if profileID == "" {
 			profileID = previous.ProfileID
@@ -420,8 +422,7 @@ func (s *VPNConnectionManager) profileName(id string) string {
 }
 
 func (s *VPNConnectionManager) logProfile(level, message, id, session string) {
-	entry := journal.NewEntry(level, message)
-	entry.Component = "VPN"
+	entry := journal.PlatformEntry(level, "VPN", message)
 	entry.ProfileName, entry.SessionID = s.profileName(id), session
 	s.journal.Append(entry)
 }

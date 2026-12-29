@@ -2,11 +2,13 @@ package io.tungo.vpn
 
 import android.app.ApplicationExitInfo
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.IpPrefix
 import android.net.ConnectivityManager
-import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.VpnService
@@ -18,6 +20,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONException
@@ -63,42 +66,56 @@ class TunGoVpnService : VpnService() {
     }
     private external fun nativeStart(root: String): Boolean
     private external fun nativeStop()
-    private external fun nativeNetwork(handle: Long)
-    private var networkMonitor: ConnectivityManager.NetworkCallback? = null
+    private external fun nativeNetwork(handle: Long): Int
+    private var networkMonitor: ExternalNetworks? = null
+    private var watchingAirplaneMode = false
+    private val airplaneModeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!destroyed && intent.action == Intent.ACTION_AIRPLANE_MODE_CHANGED) {
+                nativeEvent("Android airplane mode changed · enabled=${airplaneMode()} · ${networkMonitor?.summary() ?: "monitor unavailable"}")
+            }
+        }
+    }
+
+    private fun airplaneMode(): String = try {
+        when (Settings.Global.getInt(contentResolver, Settings.Global.AIRPLANE_MODE_ON, -1)) {
+            1 -> "true"
+            0 -> "false"
+            else -> "unknown"
+        }
+    } catch (_: SecurityException) { "unknown" }
+
+    private fun observeNetwork(handle: Long) = when (nativeNetwork(handle)) {
+        -1 -> "cached_without_watcher"
+        0 -> "unchanged"
+        else -> "queued"
+    }
 
     private fun watchNetwork() {
-        val manager = getSystemService(ConnectivityManager::class.java) ?: return
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            private fun refresh() {
-                if (destroyed) return
-                val paths = manager.allNetworks.mapNotNull { network ->
-                    val caps = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
-                    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) ||
-                        !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
-                    var priority = if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) 4 else 0
-                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) priority += 2
-                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) priority += 3
-                    network to priority
-                }
-                val active = manager.activeNetwork
-                val path = paths.firstOrNull { it.first == active } ?: paths.maxByOrNull { it.second }
-                nativeNetwork(path?.first?.networkHandle ?: 0L)
-            }
-            override fun onAvailable(network: Network) = refresh()
-            override fun onLost(network: Network) = refresh()
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = refresh()
-            fun initial() = refresh()
-        }
         try {
+            val filter = IntentFilter(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(airplaneModeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(airplaneModeReceiver, filter)
+            watchingAirplaneMode = true
+        } catch (e: RuntimeException) {
+            nativeEvent("Android airplane mode receiver unavailable · reason=${e.javaClass.simpleName}", true)
+        }
+        nativeEvent("Android network monitor starting · airplane_mode=${airplaneMode()} · sdk=${Build.VERSION.SDK_INT}")
+        try {
+            val manager = checkNotNull(getSystemService(ConnectivityManager::class.java))
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+            val callback = ExternalNetworks(report = { if (!destroyed) nativeEvent(it) }) { handle ->
+                if (!destroyed) observeNetwork(handle) else "stopped"
+            }
             manager.registerNetworkCallback(request, callback, handler)
             networkMonitor = callback
-            callback.initial()
-        } catch (_: RuntimeException) {
-            nativeNetwork(-1)
-            nativeEvent("Network monitor unavailable", true)
+            // Matching networks are delivered on this looper after registration.
+            // No callback is sent if the device starts offline.
+            nativeEvent("Android network monitor registered · awaiting capabilities · backend=${observeNetwork(0L)}")
+        } catch (e: RuntimeException) {
+            nativeEvent("Android network monitor unavailable · reason=${e.javaClass.simpleName} · backend=${observeNetwork(-1)}", true)
         }
     }
     private external fun nativeDisconnect()
@@ -232,9 +249,9 @@ class TunGoVpnService : VpnService() {
             }
         }
         val prepared = SystemClock.elapsedRealtime()
-        Log.i("TunGoVPN", "Routes ready in ${prepared - started} ms; establishing VPN")
+        reportTun("Android VpnService.establish requested · routes_ms=${prepared - started}")
         val descriptor = builder.establish()
-        Log.i("TunGoVPN", "VPN establish returned in ${SystemClock.elapsedRealtime() - prepared} ms, success=${descriptor != null}")
+        reportTun("Android VpnService.establish returned · elapsed_ms=${SystemClock.elapsedRealtime() - prepared} · success=${descriptor != null}")
         descriptor?.detachFd() ?: TUN_PERMISSION
     } catch (_: SecurityException) {
         TUN_PERMISSION
@@ -243,8 +260,17 @@ class TunGoVpnService : VpnService() {
     } catch (_: JSONException) {
         TUN_CONFIGURATION
     } catch (error: Exception) {
-        Log.e("TunGoVPN", "VPN setup failed: ${error.javaClass.simpleName}, cause=${error.cause?.javaClass?.simpleName}")
+        reportTun("Android VPN setup failed · reason=${error.javaClass.simpleName} · cause=${error.cause?.javaClass?.simpleName}", true)
         TUN_SYSTEM
+    }
+
+    // Shutdown may be waiting for openTun while holding the native service lock.
+    private fun reportTun(message: String, warning: Boolean = false) {
+        if (warning) Log.e("TunGoVPN", message) else Log.i("TunGoVPN", message)
+        val timestamp = SystemClock.elapsedRealtime()
+        handler.post {
+            if (!destroyed) nativeEvent("$message · dispatch_ms=${SystemClock.elapsedRealtime() - timestamp}", warning)
+        }
     }
 
     fun protectSocket(fd: Int): Boolean = protect(fd)
@@ -271,6 +297,9 @@ class TunGoVpnService : VpnService() {
         handler.post {
             if (destroyed || this.state == state) return@post
             this.state = state
+            if (state == "connecting" || state == "restarting" || state == "waiting_for_network") {
+                nativeEvent("Android network snapshot · state=$state · airplane_mode=${airplaneMode()} · ${networkMonitor?.summary() ?: "monitor unavailable"}")
+            }
             if (foreground) showNotification()
         }
     }
@@ -300,8 +329,9 @@ class TunGoVpnService : VpnService() {
 
     override fun onDestroy() {
         destroyed = true
+        if (watchingAirplaneMode) unregisterReceiver(airplaneModeReceiver)
         networkMonitor?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
-        nativeNetwork(-1)
+        nativeEvent("Android network monitor stopped · backend=${observeNetwork(-1)}")
         handler.removeCallbacksAndMessages(null)
         nativeEvent("Android VPN service destroyed · foreground=$foreground · active=$active")
         nativeStop()

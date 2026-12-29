@@ -75,16 +75,22 @@ func androidNetworkEvent() vpnconnection.PlatformEvent {
 }
 
 //export TungoAndroidNetwork
-func TungoAndroidNetwork(handle C.longlong) {
+func TungoAndroidNetwork(handle C.longlong) C.int {
 	network.Lock()
 	defer network.Unlock()
 	network.handle = int64(handle)
-	if event := androidNetworkEvent(); event != 0 && network.notify != nil {
-		// Coalesce wake-ups, never overwrite a loss with a rapid recovery.
-		network.pending = append(network.pending, event)
-		select {
-		case network.notify <- struct{}{}:
-		default:
-		}
+	event := androidNetworkEvent()
+	if network.notify == nil {
+		return -1 // Cached for the next watcher.
 	}
+	if event == 0 {
+		return 0 // No transition.
+	}
+	// Coalesce wake-ups, never overwrite a loss with a rapid recovery.
+	network.pending = append(network.pending, event)
+	select {
+	case network.notify <- struct{}{}:
+	default:
+	}
+	return 1 // Queued, not necessarily processed yet.
 }

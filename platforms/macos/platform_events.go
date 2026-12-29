@@ -17,6 +17,7 @@ import (
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 	"tungo-app/platforms/internal/monitor"
+	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/vpnconnection"
 )
 
@@ -29,9 +30,11 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 		if err == nil {
 			defer stop()
 		} else {
+			monitor.Log(ctx, "warn", "IOKit power registration failed · reason="+journal.ErrorKind(err))
 			power = nil
 		}
 		changes := watchRoutes(ctx)
+		monitor.Log(ctx, "info", fmt.Sprintf("macOS notifications · IOKit=%t · AF_ROUTE=%t", power != nil, changes != nil))
 		if changes == nil && power == nil {
 			return
 		}
@@ -45,14 +48,15 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 			}
 		}
 		var detector monitor.NetworkDetector
-		refresh := func() {
+		refresh := func(source string) {
 			if changes == nil {
-				send(detector.Observe("", false))
+				send(detector.Report(ctx, source, "", false, "AF_ROUTE unavailable"))
 				return
 			}
-			send(detector.Observe(currentNetwork()))
+			id, offline, detail := currentNetwork()
+			send(detector.Report(ctx, source, id, offline, detail))
 		}
-		refresh()
+		refresh("Initial route snapshot")
 		if power == nil {
 			send(vpnconnection.PowerMonitorUnavailable)
 		}
@@ -62,18 +66,22 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 				return
 			case event := <-power:
 				if event == vpnconnection.DeviceWokeUp {
+					monitor.Log(ctx, "info", "IOKit systemHasPoweredOn")
 					// Never resume based on the network seen before suspend.
-					refresh()
+					refresh("Wake route snapshot")
+				} else {
+					monitor.Log(ctx, "info", "IOKit systemWillSleep")
 				}
 				send(event)
-			case _, open := <-changes:
+			case source, open := <-changes:
 				if !open {
 					changes = nil
+					source = "Routing socket closed"
 					if power == nil {
 						return
 					}
 				}
-				refresh()
+				refresh(source)
 			}
 		}
 	}()
@@ -82,18 +90,20 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 
 // Subscribe before reading the initial routes. Closing the nonblocking file
 // interrupts the Go poller even when no further routing messages arrive.
-func watchRoutes(ctx context.Context) <-chan struct{} {
+func watchRoutes(ctx context.Context) <-chan string {
 	fd, err := unix.Socket(unix.AF_ROUTE, unix.SOCK_RAW, unix.AF_UNSPEC)
 	if err != nil {
+		monitor.Log(ctx, "warn", "AF_ROUTE socket creation failed · reason="+journal.ErrorKind(err))
 		return nil
 	}
 	unix.CloseOnExec(fd)
-	if unix.SetNonblock(fd, true) != nil {
+	if err := unix.SetNonblock(fd, true); err != nil {
 		_ = unix.Close(fd)
+		monitor.Log(ctx, "warn", "AF_ROUTE nonblocking setup failed · reason="+journal.ErrorKind(err))
 		return nil
 	}
 	socket := os.NewFile(uintptr(fd), "routing socket")
-	changes := make(chan struct{}, 1)
+	changes := make(chan string, 1)
 	go func() {
 		defer close(changes)
 		defer socket.Close()
@@ -103,39 +113,54 @@ func watchRoutes(ctx context.Context) <-chan struct{} {
 		for ctx.Err() == nil {
 			n, err := socket.Read(buf)
 			if err != nil && !errors.Is(err, unix.ENOBUFS) {
+				monitor.Log(ctx, "warn", "AF_ROUTE read failed · reason="+journal.ErrorKind(err))
 				return
 			}
-			if err == nil && !networkChanged(buf[:n]) {
-				continue
+			source := "AF_ROUTE buffer overflow"
+			if err == nil {
+				source = networkChange(buf[:n])
+				if source == "" {
+					continue
+				}
 			}
 			select {
-			case changes <- struct{}{}:
-			default:
+			case changes <- source:
+			case <-ctx.Done():
+				return
 			}
 		}
 	}()
 	return changes
 }
 
-func networkChanged(data []byte) bool {
+func networkChange(data []byte) string {
 	messages, err := route.ParseRIB(route.RIBTypeRoute, data)
 	if err != nil {
-		return false
+		return "AF_ROUTE parse failed; refreshing routes"
 	}
 	for _, msg := range messages {
 		switch m := msg.(type) {
-		case *route.InterfaceMessage, *route.InterfaceAddrMessage:
-			return true
+		case *route.InterfaceMessage:
+			return "AF_ROUTE interface changed"
+		case *route.InterfaceAddrMessage:
+			return "AF_ROUTE interface address changed"
 		case *route.RouteMessage:
 			switch m.Type {
 			case unix.RTM_ADD, unix.RTM_DELETE, unix.RTM_CHANGE:
 				if isDefaultRoute(m) {
-					return true
+					switch m.Type {
+					case unix.RTM_ADD:
+						return "AF_ROUTE default route added"
+					case unix.RTM_DELETE:
+						return "AF_ROUTE default route removed"
+					default:
+						return "AF_ROUTE default route changed"
+					}
 				}
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 func isDefaultRoute(m *route.RouteMessage) bool {
@@ -154,16 +179,17 @@ func isDefaultRoute(m *route.RouteMessage) bool {
 	return false
 }
 
-func currentNetwork() (string, bool) {
+func currentNetwork() (string, bool, string) {
 	data, err := route.FetchRIB(unix.AF_UNSPEC, route.RIBTypeRoute, 0)
 	if err != nil {
-		return "", false
+		return "", false, "FetchRIB failed · reason=" + journal.ErrorKind(err)
 	}
 	messages, err := route.ParseRIB(route.RIBTypeRoute, data)
 	if err != nil {
-		return "", false
+		return "", false, "ParseRIB failed · reason=" + journal.ErrorKind(err)
 	}
 	var routes []string
+	var down, failed int
 	for _, msg := range messages {
 		m, ok := msg.(*route.RouteMessage)
 		if !ok || !isDefaultRoute(m) || m.Flags&unix.RTF_UP == 0 || m.Flags&unix.RTF_IFSCOPE != 0 {
@@ -171,15 +197,21 @@ func currentNetwork() (string, bool) {
 		}
 		iface, err := net.InterfaceByIndex(m.Index)
 		if err != nil {
-			return "", false
+			failed++
+			continue
 		}
 		if strings.HasPrefix(iface.Name, "utun") || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagRunning == 0 {
+			down++
 			continue
 		}
 		routes = append(routes, fmt.Sprintf("%d:%d:%v", m.Index, m.Addrs[unix.RTAX_DST].Family(), m.Addrs[unix.RTAX_GATEWAY]))
 	}
 	slices.Sort(routes)
-	return strings.Join(routes, ","), len(routes) == 0
+	return strings.Join(routes, ","), len(routes) == 0 && failed == 0,
+		fmt.Sprintf("active_routes=%d · down=%d · interface_errors=%d", len(routes), down, failed)
 }
 
 // IOKit/IOMessage.h. Only the two sleep requests require acknowledgement.

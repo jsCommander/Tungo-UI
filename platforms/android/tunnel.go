@@ -14,13 +14,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/netip"
 	"os"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/routing"
 	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo/vpn"
@@ -32,10 +35,16 @@ type Runner struct{}
 // The factory creates an unopened adapter. Only Open asks VpnService for a TUN.
 // The adapter owns the transferred descriptor until Close.
 type tunnel struct {
+	ctx           context.Context
 	config        vpn.Configuration
 	excluded      []string
 	useExclusions bool
 	file          *os.File
+}
+
+func (t *tunnel) log(level, message string) {
+	entry := journal.PlatformEntry(level, "ANDROID", message)
+	journal.ForwardSessionLog(t.ctx, entry)
 }
 
 func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
@@ -78,8 +87,12 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 	}
 	text := C.CString(string(raw))
 	defer C.free(unsafe.Pointer(text))
+	t.log("info", "Android TUN setup requested from VpnService")
+	started := time.Now()
 	fd := int(C.platform_open_tun(text))
+	elapsed := time.Since(started).Milliseconds()
 	if fd < 0 {
+		t.log("warn", fmt.Sprintf("Android TUN setup failed · result=%d · elapsed_ms=%d", fd, elapsed))
 		// Codes are shared with TunGoVpnService.openTun. JNI failure (-1)
 		// is not the same as a denied Android VPN permission (-2).
 		reason := models.NewError("tun_setup", "Android VPN interface setup failed")
@@ -93,14 +106,17 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 	}
 	if err := unix.SetNonblock(fd, true); err != nil {
 		unix.Close(fd)
+		t.log("warn", "Android TUN returned by VpnService but nonblocking setup failed")
 		return nil, err
 	}
 	file := os.NewFile(uintptr(fd), "vpn-tun")
 	if file == nil {
 		unix.Close(fd)
+		t.log("warn", "Android TUN returned by VpnService but descriptor adoption failed")
 		return nil, errors.New("invalid Android TUN descriptor")
 	}
 	t.file = file
+	t.log("info", fmt.Sprintf("Android TUN opened · setup_ms=%d", elapsed))
 	return file, nil
 }
 
@@ -110,6 +126,11 @@ func (t *tunnel) Close() error {
 	}
 	err := t.file.Close()
 	t.file = nil
+	if err != nil {
+		t.log("warn", "Android TUN close failed")
+	} else {
+		t.log("info", "Android TUN closed")
+	}
 	return err
 }
 
@@ -124,6 +145,7 @@ func (Runner) Run(ctx context.Context, config vpn.Configuration, update func(mod
 		ProtectSocket: func(fd int) bool { return C.platform_protect(C.int(fd)) != 0 },
 		TunFactory: func(config *vpn.Configuration) (vpn.TunManager, error) {
 			return &tunnel{
+				ctx:           ctx,
 				config:        *config,
 				excluded:      routing.ExcludedPackages(settings),
 				useExclusions: useExclusions,

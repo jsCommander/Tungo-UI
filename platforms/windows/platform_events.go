@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 	"tungo-app/platforms/internal/monitor"
+	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/vpnconnection"
 )
 
@@ -50,17 +51,32 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 	out := make(chan vpnconnection.PlatformEvent)
 	go func() {
 		defer close(out)
-		changed := make(chan struct{}, 1)
-		routes, err := winipcfg.RegisterRouteChangeCallback(func(_ winipcfg.MibNotificationType, row *winipcfg.MibIPforwardRow2) {
+		changed := make(chan string, 1)
+		var merged atomic.Uint64
+		notify := func(source string) {
+			select {
+			case changed <- source:
+			default:
+				merged.Add(1)
+			}
+		}
+		routes, routeErr := winipcfg.RegisterRouteChangeCallback(func(kind winipcfg.MibNotificationType, row *winipcfg.MibIPforwardRow2) {
 			if row == nil || row.DestinationPrefix.PrefixLength == 0 {
-				select {
-				case changed <- struct{}{}:
-				default:
-				}
+				notify("Default route " + changeName(kind))
 			}
 		})
-		if err == nil {
+		if routeErr == nil {
 			defer routes.Unregister()
+		} else {
+			monitor.Log(ctx, "warn", "Route notification registration failed · reason="+journal.ErrorKind(routeErr))
+		}
+		interfaces, interfaceErr := winipcfg.RegisterInterfaceChangeCallback(func(kind winipcfg.MibNotificationType, _ *winipcfg.MibIPInterfaceRow) {
+			notify("IP interface " + changeName(kind))
+		})
+		if interfaceErr == nil {
+			defer interfaces.Unregister()
+		} else {
+			monitor.Log(ctx, "warn", "Interface notification registration failed · reason="+journal.ErrorKind(interfaceErr))
 		}
 		power := make(chan vpnconnection.PlatformEvent, 4)
 		id := listenerID.Add(1)
@@ -69,12 +85,19 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 		dll := windows.NewLazySystemDLL("powrprof.dll")
 		register := dll.NewProc("PowerRegisterSuspendResumeNotification")
 		var handle uintptr
-		if register.Find() == nil {
+		if err := register.Find(); err == nil {
 			params := [2]uintptr{powerCallback, id}
 			if code, _, _ := register.Call(2, uintptr(unsafe.Pointer(&params)), uintptr(unsafe.Pointer(&handle))); code == 0 {
 				defer dll.NewProc("PowerUnregisterSuspendResumeNotification").Call(handle)
+			} else {
+				monitor.Log(ctx, "warn", fmt.Sprintf("PowerRegisterSuspendResumeNotification failed · code=%d", code))
+				power = nil
 			}
+		} else {
+			monitor.Log(ctx, "warn", "PowerRegisterSuspendResumeNotification unavailable · reason="+journal.ErrorKind(err))
+			power = nil
 		}
+		monitor.Log(ctx, "info", fmt.Sprintf("Windows notifications · routes=%t · interfaces=%t · power=%t", routeErr == nil, interfaceErr == nil, power != nil))
 		var detector monitor.NetworkDetector
 		send := func(event vpnconnection.PlatformEvent) {
 			if event == 0 {
@@ -85,25 +108,32 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 			case <-ctx.Done():
 			}
 		}
-		refreshNetwork := func() {
-			if err == nil {
-				send(detector.Observe(defaultRoutes()))
+		refreshNetwork := func(source string) {
+			if routeErr == nil || interfaceErr == nil {
+				id, offline, detail := defaultRoutes()
+				send(detector.Report(ctx, source, id, offline, detail))
 			}
 		}
-		if err == nil {
-			refreshNetwork()
+		if routeErr == nil || interfaceErr == nil {
+			refreshNetwork("Initial route snapshot")
 		} else {
 			send(vpnconnection.NetworkStatusUnknown)
+		}
+		if power == nil {
+			send(vpnconnection.PowerMonitorUnavailable)
 		}
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-changed:
-				refreshNetwork()
+			case source := <-changed:
+				refreshNetwork(fmt.Sprintf("%s · coalesced=%d", source, merged.Swap(0)))
 			case event := <-power:
 				if event == vpnconnection.DeviceWokeUp {
-					refreshNetwork()
+					monitor.Log(ctx, "info", "Windows power notification: resume")
+					refreshNetwork("Wake route snapshot")
+				} else {
+					monitor.Log(ctx, "info", "Windows power notification: suspend")
 				}
 				send(event)
 			}
@@ -112,20 +142,37 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 	return out
 }
 
-func defaultRoutes() (string, bool) {
+func changeName(kind winipcfg.MibNotificationType) string {
+	switch kind {
+	case winipcfg.MibAddInstance:
+		return "added"
+	case winipcfg.MibDeleteInstance:
+		return "removed"
+	default:
+		return "changed"
+	}
+}
+
+func defaultRoutes() (string, bool, string) {
 	rows, err := winipcfg.GetIPForwardTable2(windows.AF_UNSPEC)
 	if err != nil {
-		return "", false
+		return "", false, "GetIPForwardTable2 failed · reason=" + journal.ErrorKind(err)
 	}
 	var paths []string
+	var down, failed int
 	for _, row := range rows {
 		if row.DestinationPrefix.PrefixLength != 0 || row.NextHop.Addr().IsUnspecified() {
 			continue
 		}
-		if adapter, err := row.InterfaceLUID.Interface(); err == nil && adapter.OperStatus == winipcfg.IfOperStatusUp {
+		if adapter, err := row.InterfaceLUID.Interface(); err != nil {
+			failed++
+		} else if adapter.OperStatus == winipcfg.IfOperStatusUp {
 			paths = append(paths, fmt.Sprintf("%d:%s:%d", row.InterfaceIndex, row.NextHop.Addr(), row.Metric))
+		} else {
+			down++
 		}
 	}
 	slices.Sort(paths)
-	return strings.Join(paths, ","), len(paths) == 0
+	return strings.Join(paths, ","), len(paths) == 0 && failed == 0,
+		fmt.Sprintf("active_routes=%d · down=%d · adapter_errors=%d", len(paths), down, failed)
 }

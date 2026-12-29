@@ -3,6 +3,7 @@ package vpnconnection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"tungo-app/vpn-backend/models"
@@ -14,13 +15,19 @@ import (
 func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models.VPNConnectionSnapshot), options vpn.Options) error {
 	stopLogs := journal.CaptureCoreLogs(ctx)
 	defer stopLogs()
+	logTunnel := func(level, message string) {
+		journal.ForwardSessionLog(ctx, journal.PlatformEntry(level, "TUN", message))
+	}
+	logTunnel("info", "VPN engine initialization started")
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c, err := vpn.New(config, options)
 	if err != nil {
+		logTunnel("warn", "VPN engine initialization failed · reason="+journal.ErrorKind(err))
 		return tunnelFailure(err)
 	}
 	if err := c.Start(ctx); err != nil {
+		logTunnel("warn", "VPN engine start failed · reason="+journal.ErrorKind(err))
 		return tunnelFailure(err)
 	}
 	done := make(chan error, 1)
@@ -33,6 +40,16 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 	for {
 		select {
 		case err := <-done:
+			switch {
+			case errors.Is(err, vpn.ErrCleanupFailed):
+				logTunnel("warn", "VPN engine cleanup failed")
+			case errors.Is(err, vpn.ErrTunSetupFailed):
+				logTunnel("warn", "TUN setup failed")
+			case err != nil && ctx.Err() == nil:
+				logTunnel("warn", fmt.Sprintf("VPN engine stopped · readiness_observed=%t · reason=%s", wasReady, journal.ErrorKind(err)))
+			default:
+				logTunnel("info", fmt.Sprintf("VPN engine finished · readiness_observed=%t · cancelled=%t", wasReady, ctx.Err() != nil))
+			}
 			if pendingError != nil && !errors.Is(err, vpn.ErrCleanupFailed) {
 				return pendingError
 			}
@@ -40,10 +57,14 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 		case <-t.C:
 			current := c.Snapshot()
 			ready := current.State == "connected"
-			wasReady = wasReady || ready
+			if ready && !wasReady {
+				wasReady = true
+				logTunnel("info", fmt.Sprintf("VPN engine confirmed tunnel ready · elapsed_ms=%d", time.Since(waiting).Milliseconds()))
+			}
 			if !wasReady && ctx.Err() == nil && time.Since(waiting) > 45*time.Second {
 				pendingError = models.NewError("connection_timeout", "VPN did not become ready within 45 seconds")
 				cancel()
+				logTunnel("warn", "VPN readiness deadline expired · timeout_ms=45000")
 			}
 			switch current.State {
 			case "connecting", "connected":

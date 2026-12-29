@@ -3,9 +3,11 @@ package vpnconnection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
 	"tungo/vpn"
 )
 
@@ -128,7 +130,7 @@ func (p *platformEvents) wait(ctx context.Context, delay time.Duration, publish 
 	}
 }
 
-func (p *platformEvents) run(ctx context.Context, runner TunnelRunner, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) (error, bool) {
+func (p *platformEvents) run(ctx context.Context, number int, runner TunnelRunner, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) (error, bool) {
 	attempt, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan error, 1)
@@ -139,24 +141,44 @@ func (p *platformEvents) run(ctx context.Context, runner TunnelRunner, config vp
 			}
 		})
 	}()
-	interrupted := false
+	var stopping time.Time
+	log := func(level, message string) {
+		journal.ForwardSessionLog(ctx, journal.PlatformEntry(level, "TUN", message))
+	}
+	finish := func(err error) (error, bool) {
+		if stopping.IsZero() {
+			return err, false
+		}
+		level, result := "info", "VPN tunnel stop completed; cleanup confirmed"
+		if err != nil {
+			level, result = "warn", "VPN tunnel stop returned an error; cleanup unconfirmed"
+			if failure, ok := errors.AsType[*models.AppError](err); ok {
+				result += fmt.Sprintf(" · code=%s", models.PublicErrorCode(failure.Code))
+			}
+		}
+		log(level, fmt.Sprintf("%s · attempt=%d · elapsed_ms=%d", result, number, time.Since(stopping).Milliseconds()))
+		return err, true
+	}
 	for {
 		select {
 		case err := <-done:
-			return err, interrupted
+			return finish(err)
 		case next, ok := <-p.events:
-			if p.receive(next, ok) {
-				interrupted = true
+			if p.receive(next, ok) && stopping.IsZero() && ctx.Err() == nil {
+				reason := "active_network_changed"
+				switch next {
+				case NetworkBecameUnavailable:
+					reason = "network_unavailable"
+				case DeviceGoingToSleep:
+					reason = "device_sleep"
+				}
+				log("info", fmt.Sprintf("VPN tunnel stop requested; waiting for cleanup · attempt=%d · reason=%s", number, reason))
+				stopping = time.Now()
 				cancel()
 				// Keep recording platform events until cleanup finishes.
 			}
 		case <-ctx.Done():
-			return <-done, false
+			return finish(<-done)
 		}
 	}
-}
-
-func retryable(err error) bool {
-	var failure *models.AppError
-	return errors.As(err, &failure) && (failure.Code == "connection" || failure.Code == "connection_timeout")
 }

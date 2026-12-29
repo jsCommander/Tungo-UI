@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +20,26 @@ import (
 
 func NewEntry(level, message string) models.JournalEntry {
 	return models.JournalEntry{Time: utils.UTCTimestamp(time.Now()), Level: level, Source: "SERVICE", Message: message}
+}
+
+func PlatformName() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "macOS"
+	case "windows":
+		return "Windows"
+	case "linux":
+		return "Linux"
+	case "android":
+		return "Android"
+	}
+	return runtime.GOOS
+}
+
+func PlatformEntry(level, component, message string) models.JournalEntry {
+	entry := NewEntry(level, message+" · platform="+PlatformName())
+	entry.Component = component
+	return entry
 }
 
 type Journal struct {

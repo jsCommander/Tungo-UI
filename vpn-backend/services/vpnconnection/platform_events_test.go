@@ -3,10 +3,12 @@ package vpnconnection
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
 	"tungo/vpn"
 )
 
@@ -57,6 +59,14 @@ func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
 	events <- DeviceGoingToSleep
 	events <- DeviceGoingToSleep
 	idle()
+	var before strings.Builder
+	if err := f.logs.ExportPeriod(t.Context(), "run", &before); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(before.String(), "waiting for cleanup · attempt=1 · reason=active_network_changed") ||
+		strings.Contains(before.String(), "cleanup confirmed") {
+		t.Fatal("journal must show pending cleanup until the runner returns")
+	}
 	release()
 	expectPlatformEvent(t, starts, "cleaned")
 	waitState(t, f.manager, models.WaitingForDeviceWakeUp)
@@ -75,6 +85,19 @@ func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
 	events <- NetworkBecameAvailable
 	idle()
 	waitState(t, f.manager, models.Disconnected)
+	var after strings.Builder
+	if err := f.logs.ExportPeriod(t.Context(), "run", &after); err != nil {
+		t.Fatal(err)
+	}
+	remaining := after.String()
+	for _, step := range []string{"Active network changed", "waiting for cleanup · attempt=1", "cleanup confirmed · attempt=1",
+		"VPN connection attempt started · attempt=2", "waiting for cleanup · attempt=2 · reason=network_unavailable", "cleanup confirmed · attempt=2"} {
+		var found bool
+		_, remaining, found = strings.Cut(remaining, step)
+		if !found {
+			t.Fatalf("missing or out-of-order cleanup step: %s", step)
+		}
+	}
 	entries, _, failure := f.logs.Snapshot()
 	var got []string
 	for _, entry := range entries {
@@ -84,7 +107,11 @@ func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
 		if entry.SessionID == "" || entry.Source != "SERVICE" || entry.ProfileName != "Platform" {
 			t.Fatalf("missing platform journal context: %+v", entry)
 		}
-		got = append(got, entry.Message)
+		message, labeled := strings.CutSuffix(entry.Message, " · platform="+journal.PlatformName())
+		if !labeled {
+			t.Fatalf("missing platform name: %s", entry.Message)
+		}
+		got = append(got, message)
 	}
 	want := []string{"Initial network status: unavailable", "Network became available",
 		"Active network changed", "Device going to sleep", "Network became unavailable",
@@ -116,4 +143,20 @@ func TestBackendRetriesLostTransportWithoutPlatformChange(t *testing.T) {
 	}
 	expectPlatformEvent(t, starts, "restored")
 	f.manager.Close()
+	var export strings.Builder
+	if err := f.logs.ExportPeriod(t.Context(), "run", &export); err != nil {
+		t.Fatal(err)
+	}
+	remaining := export.String()
+	for _, message := range []string{
+		"VPN connection attempt started · attempt=1",
+		"retry scheduled · attempt=1 · delay_ms=500 · reason=connection",
+		"VPN connection attempt started · attempt=2",
+	} {
+		var found bool
+		_, remaining, found = strings.Cut(remaining, message)
+		if !found {
+			t.Fatalf("journal export missing or out of order: %s", message)
+		}
+	}
 }

@@ -129,7 +129,7 @@ func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 		t.Fatal("history did not confirm cleanup", err)
 	}
 	entries, _, failure := f.logs.Snapshot()
-	if failure != "" || len(entries) != 10 {
+	if failure != "" || len(entries) != 11 || entries[3].Message != "VPN connection attempt started · attempt=1 · state=connecting · platform="+journal.PlatformName() {
 		t.Fatal("unexpected session journal entries", entries)
 	}
 	for _, entry := range entries[1:] {
@@ -138,7 +138,7 @@ func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 		}
 	}
 	status, err := f.logs.Query(models.JournalQuery{Component: "STATUS", Level: "debug"})
-	if err != nil || len(status.Entries) != 4 || status.Entries[0].Message != "VPN state: disconnecting → disconnected" {
+	if err != nil || len(status.Entries) != 4 || status.Entries[0].Message != "VPN state: disconnecting → disconnected · platform="+journal.PlatformName() {
 		t.Fatal("VPN transitions were not recorded", status, err)
 	}
 	stats, err := f.logs.Query(models.JournalQuery{Component: "STATS", Level: "debug"})
