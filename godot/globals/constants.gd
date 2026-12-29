@@ -3,7 +3,7 @@ class_name Constants extends RefCounted
 # --- Enums ---
 
 enum ThemeMode { SYSTEM, LIGHT, DARK }
-enum ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCONNECTING, ERROR, RESTARTING }
+enum ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCONNECTING, ERROR, RESTARTING, WAITING_FOR_NETWORK, WAITING_FOR_DEVICE_WAKE_UP }
 enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING, SOUND, UPDATE, ERROR_REPORTS }
 enum ErrorCode {
 	NONE = 0,
@@ -61,12 +61,12 @@ enum Sfx { MASCOT = 0, BUTTON = 1, POWER_BUTTON = 2, SWITCH_ON = 3, SWITCH_OFF =
 
 # --- Constants ---
 
-const VERSION: String = "0.4.17"
+const VERSION: String = "0.4.18"
 const UI_SCALES: Array[float] = [1.0, 1.25, 1.5]
 const PHONE_WIDTH: float = 600.0
 const MASCOT_MAX_HEIGHT: float = 260.0
 const THEME_MODES: Array[String] = ["system", "light", "dark"]
-const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error", "restarting"]
+const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error", "restarting", "waiting_for_network", "waiting_for_device_wake_up"]
 const JOURNAL_SOURCES: Array[String] = ["UI", "CORE", "SERVICE", "IPC"]
 const JOURNAL_EXPORT_PERIODS: Array[String] = ["run", "today", "week", "all", "hour", "six_hours", "three_days"]
 const JOURNAL_EXPORT_LABELS: Dictionary[JournalExportPeriod, String] = {

@@ -552,6 +552,12 @@ msgstr "Reconnecting…"
 msgid "Перезапускаем туннель…"
 msgstr "Restarting the tunnel…"
 
+msgid "Ожидание сети"
+msgstr "Waiting for network"
+
+msgid "Ожидание пробуждения"
+msgstr "Waiting for device to wake up"
+
 msgid "Проверяем статус VPN…"
 msgstr "Checking VPN status…"
 

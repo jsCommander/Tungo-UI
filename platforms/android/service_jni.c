@@ -5,6 +5,9 @@
 #include "_cgo_export.h"
 
 static JavaVM *vm;
+JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeNetwork(JNIEnv *env,jobject self,jlong handle){
+    TungoAndroidNetwork(handle);
+}
 static jobject service;
 static pthread_mutex_t service_lock = PTHREAD_MUTEX_INITIALIZER;
 static jmethodID open_tun,protect_socket,foreground,state_changed;

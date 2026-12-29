@@ -115,7 +115,10 @@ def main(options: argparse.Namespace) -> None:
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE")
     notices = resources / "ThirdPartyNotices.txt"
     run([godot, "--headless", "--path", str(UI), "--script", "res://scripts/build/write_notices.gd", "--", "--test-profile", str(notices)], check_engine_logs=True)
-    module_output = subprocess.check_output([go, "list", "-deps", "-json", "./vpn-backend", "./vpn-backend/tunnel-process"], cwd=ROOT, text=True)
+    # Resolve notices for the shipped binaries, even when building on Linux.
+    module_output = subprocess.check_output(
+        [go, "list", "-deps", "-json", "./vpn-backend", "./vpn-backend/tunnel-process"],
+        cwd=ROOT, text=True, env=dict(os.environ, GOOS="darwin", CGO_ENABLED="0"))
     decoder = json.JSONDecoder()
     modules: dict[str, Path] = {}
     while module_output.strip():

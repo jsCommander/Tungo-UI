@@ -156,15 +156,6 @@ func ErrorKind(err error) string {
 	if errors.As(err, &connection) {
 		return connection.Stage.String() + ": " + ErrorKind(connection.Err)
 	}
-	var resume *client.ResumeDetectedError
-	if errors.As(err, &resume) {
-		if resume.ExpectedTick > 0 {
-			return fmt.Sprintf("system resume inferred from a timer delay · monotonic_elapsed_ms=%d · expected_tick_ms=%d · resume_gap_ms=%d",
-				resume.MonotonicElapsed.Milliseconds(), resume.ExpectedTick.Milliseconds(), resume.Gap.Milliseconds())
-		}
-		return fmt.Sprintf("system resume inferred from a clock gap · wall_elapsed_ms=%d · monotonic_elapsed_ms=%d · resume_gap_ms=%d",
-			resume.WallElapsed.Milliseconds(), resume.MonotonicElapsed.Milliseconds(), resume.Gap.Milliseconds())
-	}
 	var platform *models.AppError
 	if errors.As(err, &platform) {
 		// Do not serialize arbitrary error codes or messages, even from this type.
@@ -187,7 +178,6 @@ func ErrorKind(err error) string {
 		{syscall.ENETUNREACH, "network unreachable"}, {syscall.EHOSTUNREACH, "host unreachable"},
 		{syscall.EACCES, "permission denied"}, {syscall.EPERM, "operation not permitted"},
 		{io.EOF, "EOF"}, {io.ErrUnexpectedEOF, "unexpected EOF"}, {net.ErrClosed, "connection closed"},
-		{client.ErrNoFailoverCandidates, "no failover candidate"},
 	} {
 		if errors.Is(err, known.err) {
 			return known.name
@@ -216,8 +206,6 @@ func ErrorKind(err error) string {
 	}
 	// Keep recognizing legacy session errors using complete literals.
 	switch err.Error() {
-	case "resume detected":
-		return "system resume inferred from a clock gap"
 	case "server unreachable (no data for 15s)":
 		return "UDP liveness timeout: no authenticated packets from the server for 15s"
 	}
@@ -227,17 +215,12 @@ func ErrorKind(err error) string {
 
 var coreMessages = map[string]string{
 	"starting client":                                           "CLIENT",
-	"session error, reconnecting":                               "CLIENT",
-	"failover failed":                                           "CLIENT",
-	"failover activated":                                        "CLIENT",
+	"VPN session failed":                                        "CLIENT",
 	"failed to clean stale tunnel state":                        "TUN",
 	"tunneling traffic via TUN device":                          "TUN",
 	"domain lookup":                                             "DNS",
 	"stale dns cleanup failed":                                  "DNS",
-	"failed to configure default route watcher":                 "ROUTES",
 	"failed to configure DNS":                                   "DNS",
-	"default route watcher failed":                              "ROUTES",
-	"default route change detected":                             "ROUTES",
 	"discarding invalid DNS backup":                             "DNS",
 	"failed to remove restored DNS backup":                      "DNS",
 	"client DNSv4 defaults applied":                             "CONFIG",

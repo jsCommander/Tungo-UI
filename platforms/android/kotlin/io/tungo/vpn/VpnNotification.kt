@@ -34,6 +34,8 @@ internal class VpnNotification(private val context: Context) {
             "connected" -> R.string.vpn_connected
             "reconnecting" -> R.string.vpn_reconnecting
             "restarting" -> R.string.vpn_restarting
+            "waiting_for_network" -> R.string.vpn_waiting_for_network
+            "waiting_for_device_wake_up" -> R.string.vpn_waiting_for_device_wake_up
             "disconnecting" -> R.string.vpn_disconnecting
             "disconnected" -> R.string.vpn_disconnected
             "error" -> R.string.vpn_error
@@ -58,7 +60,8 @@ internal class VpnNotification(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setContentIntent(open)
-        if (state == "connecting" || state == "connected" || state == "reconnecting" || state == "restarting") {
+        if (state in listOf("connecting", "connected", "reconnecting", "restarting",
+                "waiting_for_network", "waiting_for_device_wake_up")) {
             builder.addAction(Notification.Action.Builder(
                 Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel),
                 context.getString(R.string.vpn_disconnect), disconnect).build())

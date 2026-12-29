@@ -40,16 +40,13 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 		case <-t.C:
 			current := c.Snapshot()
 			ready := current.State == "connected"
-			if wasReady && !ready {
-				waiting = time.Now()
-			}
-			wasReady = ready
-			if !ready && ctx.Err() == nil && time.Since(waiting) > 45*time.Second {
+			wasReady = wasReady || ready
+			if !wasReady && ctx.Err() == nil && time.Since(waiting) > 45*time.Second {
 				pendingError = models.NewError("connection_timeout", "VPN did not become ready within 45 seconds")
 				cancel()
 			}
 			switch current.State {
-			case "connecting", "connected", "reconnecting":
+			case "connecting", "connected":
 				stats := current.Stats
 				update(models.VPNConnectionSnapshot{
 					State:     models.VPNConnectionState(current.State),

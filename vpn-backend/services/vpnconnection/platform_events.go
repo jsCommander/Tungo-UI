@@ -1,0 +1,162 @@
+package vpnconnection
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"tungo-app/vpn-backend/models"
+	"tungo/vpn"
+)
+
+type PlatformEvent uint8
+
+const (
+	DeviceGoingToSleep PlatformEvent = iota + 1
+	DeviceWokeUp
+	NetworkBecameUnavailable
+	NetworkBecameAvailable
+	ActiveNetworkChanged
+
+	// The initial observation is not a transition.
+	NetworkInitiallyAvailable
+	NetworkInitiallyUnavailable
+	NetworkStatusUnknown
+	PowerMonitorUnavailable
+)
+
+type platformMonitor interface {
+	WatchPlatformEvents(context.Context) <-chan PlatformEvent
+}
+
+type platformEvents struct {
+	events            <-chan PlatformEvent
+	log               func(string, string)
+	waitingForWakeUp  bool
+	waitingForNetwork bool
+}
+
+// Return true only when the running tunnel needs to stop.
+func (p *platformEvents) receive(event PlatformEvent, ok bool) bool {
+	if !ok {
+		p.events = nil
+		p.waitingForWakeUp, p.waitingForNetwork = false, false
+		p.log("warn", "Platform event monitor unavailable")
+		return false
+	}
+	switch event {
+	case DeviceGoingToSleep:
+		if p.waitingForWakeUp {
+			return false
+		}
+		p.waitingForWakeUp = true
+		p.log("info", "Device going to sleep")
+		return true
+	case DeviceWokeUp:
+		if !p.waitingForWakeUp {
+			return false
+		}
+		p.waitingForWakeUp = false
+		p.log("info", "Device woke up")
+	case NetworkBecameUnavailable:
+		if p.waitingForNetwork {
+			return false
+		}
+		p.waitingForNetwork = true
+		p.log("info", "Network became unavailable")
+		return true
+	case NetworkBecameAvailable:
+		p.waitingForNetwork = false
+		p.log("info", "Network became available")
+	case ActiveNetworkChanged:
+		p.waitingForNetwork = false
+		p.log("info", "Active network changed")
+		return true
+	case NetworkInitiallyUnavailable:
+		p.waitingForNetwork = true
+		p.log("info", "Initial network status: unavailable")
+	case NetworkInitiallyAvailable:
+		p.log("info", "Initial network status: available")
+	case NetworkStatusUnknown:
+		p.waitingForNetwork = false
+		p.log("info", "Network status unknown")
+	case PowerMonitorUnavailable:
+		p.log("warn", "System sleep and wake notifications unavailable")
+	}
+	return false
+}
+
+func (p *platformEvents) waitingState(resume models.VPNConnectionState) models.VPNConnectionState {
+	if p.waitingForWakeUp {
+		return models.WaitingForDeviceWakeUp
+	}
+	if p.waitingForNetwork {
+		return models.WaitingForNetwork
+	}
+	return resume
+}
+
+// Wait outside RunTunnel: time offline never consumes the readiness deadline.
+func (p *platformEvents) wait(ctx context.Context, delay time.Duration, publish func()) bool {
+	var retry <-chan time.Time
+	if delay > 0 {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		retry = timer.C
+	}
+	for {
+		publish()
+		if !p.waitingForWakeUp && !p.waitingForNetwork && retry == nil {
+			select {
+			case next, ok := <-p.events:
+				p.receive(next, ok)
+				continue
+			default:
+				return ctx.Err() == nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-retry:
+			retry = nil
+		case next, ok := <-p.events:
+			if p.receive(next, ok) {
+				retry = nil
+			}
+		}
+	}
+}
+
+func (p *platformEvents) run(ctx context.Context, runner TunnelRunner, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) (error, bool) {
+	attempt, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- runner.Run(attempt, config, func(snapshot models.VPNConnectionSnapshot) {
+			if attempt.Err() == nil {
+				update(snapshot)
+			}
+		})
+	}()
+	interrupted := false
+	for {
+		select {
+		case err := <-done:
+			return err, interrupted
+		case next, ok := <-p.events:
+			if p.receive(next, ok) {
+				interrupted = true
+				cancel()
+				// Keep recording platform events until cleanup finishes.
+			}
+		case <-ctx.Done():
+			return <-done, false
+		}
+	}
+}
+
+func retryable(err error) bool {
+	var failure *models.AppError
+	return errors.As(err, &failure) && (failure.Code == "connection" || failure.Code == "connection_timeout")
+}

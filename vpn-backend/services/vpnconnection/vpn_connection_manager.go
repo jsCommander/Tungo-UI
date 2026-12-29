@@ -194,10 +194,46 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 			s.mu.Unlock()
 			s.changed()
 		}
+		defer cancel()
+		var platform platformEvents
+		if monitor, ok := s.session.(platformMonitor); ok {
+			platform.log = func(level, message string) {
+				entry := journal.NewEntry(level, message)
+				entry.Component, entry.SessionID, entry.ProfileName = "PLATFORM", sessionID, record.ProfileName
+				s.journal.Append(entry)
+				s.changed()
+			}
+			platform.events = monitor.WatchPlatformEvents(ctx)
+			select {
+			case next, open := <-platform.events:
+				platform.receive(next, open)
+			case <-ctx.Done():
+			}
+		}
 		var err error
+		var delay time.Duration
+		established := false
+		attemptState := initialState
+		publishWaitingState := func() {
+			state := platform.waitingState(attemptState)
+			s.mu.Lock()
+			changed := ctx.Err() == nil && s.snapshot.State != state
+			if changed {
+				s.setState(state)
+			}
+			s.mu.Unlock()
+			if changed {
+				s.changed()
+			}
+		}
 		for {
-			// Run waits for cleanup. Only a full readiness timeout can retry immediately.
-			err = s.session.Run(ctx, config, update)
+			if !platform.wait(ctx, delay, publishWaitingState) {
+				s.mu.Lock()
+				err = nil
+				break
+			}
+			var interrupted bool
+			err, interrupted = platform.run(ctx, s.session, config, update)
 			if stopAvailability != nil {
 				stopAvailability()
 				stopAvailability = nil
@@ -205,25 +241,39 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 			availabilityTasks.Wait()
 			s.mu.Lock()
 			s.refreshAvailability = nil
-			var failure *models.AppError
-			if !s.recoveryEnabled || !errors.As(err, &failure) || failure.Code != "connection_timeout" {
+			if err != nil && !retryable(err) {
 				break
 			}
 			if ctx.Err() != nil {
 				err = nil // Disconnect or routing replacement won during cleanup.
 				break
 			}
-			if s.requestedProfile != id {
+			if s.snapshot.State == models.Connected || s.snapshot.State == models.Reconnecting {
+				established = true
+				delay = 0
+			}
+			established = established || s.requestedProfile == id
+			if !interrupted && (err == nil || !established) {
 				break
 			}
-			s.logProfile("error", fmt.Sprintf("%s · code: %s · restarting tunnel", failure.Message, models.PublicErrorCode(failure.Code)), id, sessionID)
+			if interrupted {
+				delay = 0
+			} else {
+				delay = min(30*time.Second, max(500*time.Millisecond, delay*2))
+				var failure *models.AppError
+				if errors.As(err, &failure) && failure.Code == "connection_timeout" {
+					delay = 0 // The attempt already waited 45 seconds.
+				}
+				s.logProfile("warn", "VPN transport interrupted; retry scheduled", id, sessionID)
+			}
 			totals = s.snapshot.Stats
 			if s.snapshot.State == models.Connected {
 				totals.Interruptions++
 			}
 			totals.RXRate, totals.TXRate = 0, 0
+			attemptState = models.Restarting
 			s.setSnapshot(models.VPNConnectionSnapshot{
-				State: models.Restarting, ProfileID: id, SessionID: sessionID,
+				State: platform.waitingState(attemptState), ProfileID: id, SessionID: sessionID,
 				Addresses: []string{}, Stats: totals,
 			})
 			s.mu.Unlock()

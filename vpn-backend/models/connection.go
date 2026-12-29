@@ -3,13 +3,15 @@ package models
 type VPNConnectionState string
 
 const (
-	Disconnected    VPNConnectionState = "disconnected"
-	Connecting      VPNConnectionState = "connecting"
-	Connected       VPNConnectionState = "connected"
-	Reconnecting    VPNConnectionState = "reconnecting"
-	Restarting      VPNConnectionState = "restarting"
-	Disconnecting   VPNConnectionState = "disconnecting"
-	ConnectionError VPNConnectionState = "error"
+	Disconnected           VPNConnectionState = "disconnected"
+	Connecting             VPNConnectionState = "connecting"
+	Connected              VPNConnectionState = "connected"
+	Reconnecting           VPNConnectionState = "reconnecting"
+	Restarting             VPNConnectionState = "restarting"
+	WaitingForNetwork      VPNConnectionState = "waiting_for_network"
+	WaitingForDeviceWakeUp VPNConnectionState = "waiting_for_device_wake_up"
+	Disconnecting          VPNConnectionState = "disconnecting"
+	ConnectionError        VPNConnectionState = "error"
 )
 
 type VPNConnectionStats struct {

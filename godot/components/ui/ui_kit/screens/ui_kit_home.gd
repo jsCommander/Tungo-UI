@@ -162,7 +162,8 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 	rx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.rx_bytes_per_second) if connected else "—"
 	tx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.tx_bytes_per_second) if connected else "—"
 	# Keep the last session totals during a status check and in-session recovery.
-	var has_session_stats: bool = view.received and state in [Constants.ConnectionState.CONNECTED, Constants.ConnectionState.RECONNECTING]
+	var waiting: bool = state in [Constants.ConnectionState.WAITING_FOR_NETWORK, Constants.ConnectionState.WAITING_FOR_DEVICE_WAKE_UP]
+	var has_session_stats: bool = view.received and (state in [Constants.ConnectionState.CONNECTED, Constants.ConnectionState.RECONNECTING] or (waiting and snapshot.stats.interruptions > 0))
 	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if has_session_stats else "—"
 	session_rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes) if has_session_stats else "—"
 	session_tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes) if has_session_stats else "—"
@@ -258,7 +259,7 @@ func _present_hero_status(state: Constants.ConnectionState, status_text: String,
 	hero_status.set_selectable(failed)
 	hero_status.tooltip_text = connection_status.text if failed and hero_status.text != connection_status.text else ""
 	hero_status.size_flags_horizontal = Control.SIZE_FILL if status_spinner.visible else Control.SIZE_EXPAND_FILL
-	var wrap: bool = pending or failed
+	var wrap: bool = pending or failed or state in [Constants.ConnectionState.WAITING_FOR_NETWORK, Constants.ConnectionState.WAITING_FOR_DEVICE_WAKE_UP]
 	hero_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
 	_size_status_label()
 	if failed:

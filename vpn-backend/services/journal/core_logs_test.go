@@ -20,7 +20,7 @@ func TestCoreJournalPreservesActualRecordsWithoutSensitiveAttributes(t *testing.
 	var entries []models.JournalEntry
 	logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { entries = append(entries, entry) }))
 	logger.Info("starting client", "configuration", "private-config-do-not-copy", "key", "secret-key")
-	logger.Warn("session error, reconnecting", "err", fmt.Errorf("private URL wss://user:password@example.invalid: %w", syscall.ECONNREFUSED))
+	logger.Warn("VPN session failed", "err", fmt.Errorf("private URL wss://user:password@example.invalid: %w", syscall.ECONNREFUSED))
 	logger.Error("write to TCP failed", "err", errors.New("private-key-do-not-copy"))
 	logger.Warn("domain lookup", "err", &net.DNSError{Name: "private-host", Err: "secret-reason", IsNotFound: true})
 	logger.Info("unknown message with private-key-do-not-copy")
@@ -67,13 +67,12 @@ func TestCoreJournalShowsConnectionStageWithoutSensitiveErrorPayloads(t *testing
 		{"configuration", &models.AppError{Code: "tun_configuration", Message: "private error"}, "Android TUN configuration rejected"},
 		{"system", &models.AppError{Code: "tun_setup", Message: "private error"}, "Android TUN creation failed"},
 		{"unknown platform error", &models.AppError{Code: "private-code", Message: "private error"}, "*fmt.wrapError (details redacted)"},
-		{"no fallback", client.ErrNoFailoverCandidates, "no failover candidate"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var entries []models.JournalEntry
 			logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { entries = append(entries, entry) }))
-			logger.Warn("session error, reconnecting", "err", fmt.Errorf("private endpoint and keys: %w", tc.err))
-			want := "session error, reconnecting · error=" + tc.want
+			logger.Warn("VPN session failed", "err", fmt.Errorf("private endpoint and keys: %w", tc.err))
+			want := "VPN session failed · error=" + tc.want
 			if len(entries) != 1 || entries[0].Message != want {
 				t.Fatalf("journal = %+v, want %q", entries, want)
 			}
@@ -81,36 +80,19 @@ func TestCoreJournalShowsConnectionStageWithoutSensitiveErrorPayloads(t *testing
 	}
 }
 
-func TestCoreJournalDistinguishesResumeFromUDPLivenessTimeout(t *testing.T) {
+func TestCoreJournalRecognizesUDPLivenessTimeout(t *testing.T) {
 	for _, tc := range []struct {
 		err  error
 		want string
 	}{
-		{
-			fmt.Errorf("private payload: %w", &client.ResumeDetectedError{
-				WallElapsed:      3700 * time.Millisecond,
-				MonotonicElapsed: 1350 * time.Millisecond,
-				Gap:              2350 * time.Millisecond,
-			}),
-			"system resume inferred from a clock gap · wall_elapsed_ms=3700 · monotonic_elapsed_ms=1350 · resume_gap_ms=2350",
-		},
-		{
-			&client.ResumeDetectedError{
-				MonotonicElapsed: 3400 * time.Millisecond,
-				ExpectedTick:     time.Second,
-				Gap:              2400 * time.Millisecond,
-			},
-			"system resume inferred from a timer delay · monotonic_elapsed_ms=3400 · expected_tick_ms=1000 · resume_gap_ms=2400",
-		},
-		{errors.New("resume detected"), "system resume inferred from a clock gap"},
 		{errors.New("server unreachable (no data for 15s)"), "UDP liveness timeout: no authenticated packets from the server for 15s"},
 		{errors.New("resume detected: private payload"), "*errors.errorString (details redacted)"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			var entries []models.JournalEntry
 			logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { entries = append(entries, entry) }))
-			logger.Warn("session error, reconnecting", "err", tc.err)
-			want := "session error, reconnecting · error=" + tc.want
+			logger.Warn("VPN session failed", "err", tc.err)
+			want := "VPN session failed · error=" + tc.want
 			if len(entries) != 1 || entries[0].Message != want {
 				t.Fatalf("journal = %+v, want %q", entries, want)
 			}

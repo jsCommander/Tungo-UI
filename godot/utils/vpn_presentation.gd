@@ -5,6 +5,7 @@ class_name VpnPresentation
 const STATUS: Array[String] = [
 	"Не подключено", "Подключение…", "Подключено", "Восстанавливаем связь…",
 	"Отключение…", "Не удалось подключиться", "Перезапускаем туннель…",
+	"Ожидание сети", "Ожидание пробуждения",
 ]
 const TRANSPORT_BADGES: Dictionary[Constants.Transport, Texture2D] = {
 	Constants.Transport.WSS: preload("res://assets/ui/icons/transport/wss.svg"),

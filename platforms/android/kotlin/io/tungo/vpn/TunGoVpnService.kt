@@ -5,6 +5,10 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.IpPrefix
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -59,6 +63,44 @@ class TunGoVpnService : VpnService() {
     }
     private external fun nativeStart(root: String): Boolean
     private external fun nativeStop()
+    private external fun nativeNetwork(handle: Long)
+    private var networkMonitor: ConnectivityManager.NetworkCallback? = null
+
+    private fun watchNetwork() {
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private fun refresh() {
+                if (destroyed) return
+                val paths = manager.allNetworks.mapNotNull { network ->
+                    val caps = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
+                    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) ||
+                        !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
+                    var priority = if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) 4 else 0
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) priority += 2
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) priority += 3
+                    network to priority
+                }
+                val active = manager.activeNetwork
+                val path = paths.firstOrNull { it.first == active } ?: paths.maxByOrNull { it.second }
+                nativeNetwork(path?.first?.networkHandle ?: 0L)
+            }
+            override fun onAvailable(network: Network) = refresh()
+            override fun onLost(network: Network) = refresh()
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = refresh()
+            fun initial() = refresh()
+        }
+        try {
+            manager.registerNetworkCallback(request, callback, handler)
+            networkMonitor = callback
+            callback.initial()
+        } catch (_: RuntimeException) {
+            nativeNetwork(-1)
+            nativeEvent("Network monitor unavailable", true)
+        }
+    }
     private external fun nativeDisconnect()
     private external fun nativeRestore(): Boolean
     private external fun nativeEvent(message: String, warning: Boolean = false)
@@ -102,6 +144,7 @@ class TunGoVpnService : VpnService() {
         root.mkdirs()
         ready = nativeStart(root.path)
         if (ready) {
+            watchNetwork()
             previousExit = VpnProcessDiagnostics.record(this, ::nativeEvent)
             VpnProcessDiagnostics.reportCrashes(this, ::nativeEvent)
             nativeEvent("Android VPN service created")
@@ -257,6 +300,8 @@ class TunGoVpnService : VpnService() {
 
     override fun onDestroy() {
         destroyed = true
+        networkMonitor?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
+        nativeNetwork(-1)
         handler.removeCallbacksAndMessages(null)
         nativeEvent("Android VPN service destroyed · foreground=$foreground · active=$active")
         nativeStop()

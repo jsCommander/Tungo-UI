@@ -179,7 +179,7 @@ func _check_vpn() -> void:
 
 func _show_vpn_state(state: String) -> void:
 	match state:
-		"connected", "connecting", "reconnecting", "restarting":
+		"connected", "connecting", "reconnecting", "restarting", "waiting_for_network", "waiting_for_device_wake_up":
 			_heading.text = _text("Сначала отключите VPN", "Disconnect the VPN first")
 			_message.text = _text("Откройте TunGo и нажмите «Отключить».", "Open TunGo and disconnect the VPN.")
 		"disconnecting":

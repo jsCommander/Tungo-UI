@@ -33,6 +33,8 @@ class VpnNotificationTest {
             "connected" to "VPN подключён",
             "reconnecting" to "Связь потеряна. Переподключение…",
             "restarting" to "Перезапускаем туннель…",
+            "waiting_for_network" to "Ожидание сети",
+            "waiting_for_device_wake_up" to "Ожидание пробуждения",
             "disconnecting" to "Отключение VPN…",
             "disconnected" to "VPN отключён",
             "error" to "VPN остановлен с ошибкой. Подробнее — в приложении."
@@ -49,7 +51,8 @@ class VpnNotificationTest {
     }
 
     @Test fun activeNotificationHasExplicitImmutableServiceDisconnectAction() {
-        for (state in listOf("connecting", "connected", "reconnecting", "restarting")) {
+        for (state in listOf("connecting", "connected", "reconnecting", "restarting",
+                "waiting_for_network", "waiting_for_device_wake_up")) {
             val action = notifications.build(state).actions.single()
             assertEquals("Отключить", action.title)
             val pending = shadowOf(action.actionIntent)
@@ -70,6 +73,8 @@ class VpnNotificationTest {
             "connected" to R.drawable.frog_chill,
             "reconnecting" to R.drawable.frog_grumpy,
             "restarting" to R.drawable.frog_chill,
+            "waiting_for_network" to R.drawable.frog_sleep,
+            "waiting_for_device_wake_up" to R.drawable.frog_sleep,
             "disconnecting" to R.drawable.frog_chill,
             "disconnected" to R.drawable.frog_sleep,
             "error" to R.drawable.frog_grumpy

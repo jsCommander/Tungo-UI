@@ -174,6 +174,32 @@ func _run() -> void:
 			tests.check(story.disconnections == 1 and story.connections == 0, "Disconnect cancels the restart without requesting a new tunnel")
 		)
 
+		await tests.it("shows why VPN is waiting and lets the user disconnect", func() -> void:
+			await story.open(Vector2i(320, 480))
+			var home: HomePage = story.shell.home
+			var captions: Dictionary[String, String] = {
+				"waiting_for_device_wake_up": "Ожидание пробуждения",
+				"waiting_for_network": "Ожидание сети",
+			}
+			for state: String in captions:
+				story.view.snapshot = ConnectionSnapshot.from_wire({
+					"state": state, "active_profile_id": story.view.profiles[0].id,
+					"session_id": "waiting", "tunnel_addresses": [], "last_error": null,
+					"stats": {
+						"rx_bytes": 1048576, "tx_bytes": 0, "rx_bytes_per_second": 0, "tx_bytes_per_second": 0,
+						"elapsed_seconds": 30.0, "interruptions": 1,
+					},
+				})
+				story.shell.present(story.view)
+				await story.frames()
+				tests.check(home.hero_status.text == captions[state] and not home.status_spinner.is_visible_in_tree(), "Show the reason for waiting without connection progress")
+				tests.check(home.power.text == "Отключить" and not home.power.disabled and home.profile.disabled and home.check_connection.disabled, "Only Disconnect is available during the wait")
+				tests.check(home.session_rx.text == "1.0 МиБ" and home.rx.text == "—", "Keep session totals without live rates")
+				await story.capture(state)
+			await story.click(home.power)
+			tests.check(story.disconnections == 1 and story.connections == 0, "Disconnect cancels network waiting")
+		)
+
 		await tests.it("returns to an existing session without discarding it when the service link is being restored", func() -> void:
 			await story.open()
 			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
