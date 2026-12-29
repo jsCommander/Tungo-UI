@@ -3,17 +3,20 @@ extends Node
 class EngineErrors extends Logger:
 	signal recorded(detail: String)
 
-	func _log_error(function: String, file: String, line: int, _code: String,
-			_rationale: String, _editor_notify: bool, error_type: int,
-			_script_backtraces: Array[ScriptBacktrace]) -> void:
+	func _log_error(function: String, file: String, line: int, code: String,
+			rationale: String, _editor_notify: bool, error_type: int,
+			script_backtraces: Array[ScriptBacktrace]) -> void:
 		if error_type == Logger.ERROR_TYPE_WARNING:
 			return
-		var location: String = ""
-		if file.begins_with("res://") and file.ends_with(".gd") and file.get_file().get_basename().is_valid_ascii_identifier() and function.is_valid_ascii_identifier():
-			location = "type=%d file=%s line=%d function=%s" % [error_type, file.get_file(), maxi(0, line), function]
-			if file.get_file().length() > 83 or function.length() > 80:
-				location = ""
-		recorded.emit.call_deferred(location)
+		var detail: String = "type=%d file=%s line=%d function=%s" % [error_type, file, line, function]
+		if not code.is_empty():
+			detail += " · " + code
+		if not rationale.is_empty() and rationale != code:
+			detail += " · " + rationale
+		for trace: ScriptBacktrace in script_backtraces:
+			for index: int in range(trace.get_frame_count()):
+				detail += "\n  at %s (%s:%d)" % [trace.get_frame_function(index), trace.get_frame_file(index), trace.get_frame_line(index)]
+		recorded.emit.call_deferred(detail)
 
 # --- Constants ---
 
@@ -326,7 +329,7 @@ func _on_journal_save_requested(content: String, filename: String) -> void:
 
 
 func _on_journal_save_finished(message: String, kind: Constants.AlertKind, diagnostic: String, detail: String) -> void:
-	record_journal_save_error(diagnostic, detail)
+	record_journal_save(diagnostic, detail)
 	SB.journal_save_finished.emit(message, kind)
 
 
@@ -411,8 +414,10 @@ func display_scale() -> float:
 	return _host.display_scale()
 
 
-func record_journal_save_error(code: String, detail: String) -> void:
-	if JOURNAL_SAVE_DIAGNOSTICS.has(code):
+func record_journal_save(code: String, detail: String) -> void:
+	if code == "journal_export_saved":
+		_record_diagnostic(code, "INFO", "JOURNAL", "Journal export saved", detail)
+	elif JOURNAL_SAVE_DIAGNOSTICS.has(code):
 		_record_diagnostic(code, "WARN", "JOURNAL", JOURNAL_SAVE_DIAGNOSTICS[code], detail)
 
 
@@ -475,12 +480,10 @@ func _stop_on_recovered_service() -> void:
 
 
 func _record_diagnostic(code: String, level: String, component: String, message: String, detail: String = "") -> void:
-	# Keep one line per entry, with space for UTF-8 multibyte characters.
-	var line: String = detail.replace("\r", " ").replace("\n", " ").left(1024)
-	var text: String = message if line.is_empty() else "%s: %s" % [message, line]
+	var text: String = message if detail.is_empty() else "%s: %s" % [message, detail]
 	var entry: JournalEntry = JournalEntry.local(Constants.JournalSource.UI, level, component, text)
 	entry.event_code = code
-	entry.event_detail = line
+	entry.event_detail = detail
 	_append_local(entry)
 
 

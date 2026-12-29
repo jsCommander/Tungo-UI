@@ -24,8 +24,8 @@ func TestJournalReadReason(t *testing.T) {
 	if err == nil {
 		t.Fatal("missing table unexpectedly found")
 	}
-	if reason := journalReadReason(err); !strings.Contains(reason, "SQLite code 1 ") || strings.Contains(reason, "private_fixture") {
-		t.Fatal("expected SQLite code without raw SQL error")
+	if reason := journalReadReason(err); !strings.Contains(reason, "SQLite code 1 ") || !strings.Contains(reason, err.Error()) {
+		t.Fatal("expected SQLite code and original error")
 	}
 }
 

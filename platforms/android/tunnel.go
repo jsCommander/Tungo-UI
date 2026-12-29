@@ -40,6 +40,7 @@ type tunnel struct {
 	excluded      []string
 	useExclusions bool
 	file          *os.File
+	opened        time.Time
 }
 
 func (t *tunnel) log(level, message string) {
@@ -106,7 +107,7 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 	}
 	if err := unix.SetNonblock(fd, true); err != nil {
 		unix.Close(fd)
-		t.log("warn", "Android TUN returned by VpnService but nonblocking setup failed")
+		t.log("warn", "Android TUN returned by VpnService but nonblocking setup failed · error="+journal.ErrorMessage(err))
 		return nil, err
 	}
 	file := os.NewFile(uintptr(fd), "vpn-tun")
@@ -116,6 +117,7 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 		return nil, errors.New("invalid Android TUN descriptor")
 	}
 	t.file = file
+	t.opened = time.Now()
 	t.log("info", fmt.Sprintf("Android TUN opened · setup_ms=%d", elapsed))
 	return file, nil
 }
@@ -124,10 +126,16 @@ func (t *tunnel) Close() error {
 	if t.file == nil {
 		return nil
 	}
+	now := time.Now()
+	// Record the request before Close can unblock a pending TUN read.
+	request := journal.PlatformEntry("info", "ANDROID", fmt.Sprintf(
+		"Android TUN close requested · wall_elapsed_ms=%d · monotonic_elapsed_ms=%d",
+		now.Round(0).Sub(t.opened.Round(0)).Milliseconds(), now.Sub(t.opened).Milliseconds()))
 	err := t.file.Close()
 	t.file = nil
+	journal.ForwardSessionLog(t.ctx, request)
 	if err != nil {
-		t.log("warn", "Android TUN close failed")
+		t.log("warn", "Android TUN close failed · error="+journal.ErrorMessage(err))
 	} else {
 		t.log("info", "Android TUN closed")
 	}

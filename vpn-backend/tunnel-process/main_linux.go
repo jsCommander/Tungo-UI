@@ -30,7 +30,7 @@ func main() {
 		os.Exit(1)
 	}
 	if err := linux.RunActivatedTunnel(*uid); err != nil {
-		fmt.Fprintf(os.Stderr, "Tunnel service exited with an error: %s\n", journal.ErrorKind(err))
+		fmt.Fprintf(os.Stderr, "Tunnel service exited with an error: %s\n", journal.ErrorMessage(err))
 		os.Exit(1)
 	}
 }

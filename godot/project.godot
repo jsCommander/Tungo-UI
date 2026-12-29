@@ -32,6 +32,7 @@ VpnControl="*res://autoloads/vpn_control.gd"
 
 [debug]
 
+gdscript/always_track_call_stacks=true
 logs/enabled=false
 
 [display]

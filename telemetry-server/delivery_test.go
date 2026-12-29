@@ -63,7 +63,8 @@ func TestApplicationToCollector(t *testing.T) {
 		{ID: "start", Code: "app_opened", Detail: "version=0.4.11"},
 		{ID: "test", Code: "engine_error", Detail: "type=2 file=ui_test.gd line=24 function=_ready"},
 	}})
-	app.RecordPlatformEvent(journal.NewEntry("warn", "new warning · password=private text"))
+	trace := "VpnService.establish: net.OpError 11:26:58.460\n" + strings.Repeat("  at example.run (/data/source/module.go:42)\n", 50)
+	app.RecordPlatformEvent(journal.NewEntry("warn", trace))
 	app.RecordPlatformEvent(journal.NewEntry("error", "while disabled"))
 	deadline := time.After(16 * time.Second)
 	restarted := false
@@ -106,7 +107,11 @@ func TestApplicationToCollector(t *testing.T) {
 			if err := json.Unmarshal([]byte(data), &report); err != nil {
 				t.Fatal(err)
 			}
-			if !report.Valid() || report.AppVersion != "0.4.11" || !strings.Contains(data, "ui_test.gd") || !strings.Contains(data, "new warning · [redacted]") || strings.Contains(data, "private text") {
+			hasTrace := false
+			for _, entry := range report.Logs {
+				hasTrace = hasTrace || entry.Message == trace
+			}
+			if !report.Valid() || report.AppVersion != "0.4.11" || !strings.Contains(data, "ui_test.gd") || !hasTrace {
 				t.Fatal("Incorrect report")
 			}
 			foundPlatformError := false

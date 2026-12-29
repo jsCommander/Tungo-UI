@@ -64,6 +64,12 @@ var localReportsSchema string
 //go:embed migrations/20261228000000_local_reports.down.sql
 var localReportsRollback string
 
+//go:embed migrations/20261229000000_report_message.up.sql
+var reportMessageSchema string
+
+//go:embed migrations/20261229000000_report_message.down.sql
+var reportMessageRollback string
+
 const schemaMigrationsTable = "schema_migrations"
 const previewFrontendPreferencesID = "20261210000002"
 
@@ -119,6 +125,10 @@ func schemaMigrations(includePreview bool) []*gormigrate.Migration {
 		ID:       "20261228000000",
 		Migrate:  func(tx *gorm.DB) error { return tx.Exec(localReportsSchema).Error },
 		Rollback: func(tx *gorm.DB) error { return tx.Exec(localReportsRollback).Error },
+	}, &gormigrate.Migration{
+		ID:       "20261229000000",
+		Migrate:  func(tx *gorm.DB) error { return tx.Exec(reportMessageSchema).Error },
+		Rollback: func(tx *gorm.DB) error { return tx.Exec(reportMessageRollback).Error },
 	})
 }
 

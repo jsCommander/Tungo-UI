@@ -172,7 +172,7 @@ func serveConnection(c *net.UnixConn, uid uint32) error {
 	go func() {
 		var stop string
 		if err := dec.Decode(&stop); err != nil && ctx.Err() == nil {
-			fmt.Fprintf(os.Stderr, "Tunnel control read failed: reason=%s\n", journal.ErrorKind(err))
+			fmt.Fprintf(os.Stderr, "Tunnel control read failed: reason=%s\n", journal.ErrorMessage(err))
 		}
 		cancel()
 	}()

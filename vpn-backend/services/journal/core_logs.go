@@ -2,12 +2,11 @@ package journal
 
 import (
 	"context"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,7 +14,6 @@ import (
 	"time"
 
 	"tungo-app/vpn-backend/models"
-	client "tungo/vpn"
 )
 
 type sessionLogKey struct{}
@@ -96,8 +94,7 @@ func CaptureCoreLogs(ctx context.Context) func() {
 }
 
 // NewCoreLogHandler forwards real core records, not reconstructed state messages.
-// Only audited literal messages cross the GUI boundary. Arbitrary attributes,
-// error strings, URLs, configuration names and LogValuers are never serialized.
+// Unknown failures retain their message, but not unrelated configuration attributes.
 func NewCoreLogHandler(emit func(models.JournalEntry)) slog.Handler {
 	return &coreLogHandler{emit: emit}
 }
@@ -113,7 +110,10 @@ func (h *coreLogHandler) Enabled(context.Context, slog.Level) bool { return true
 func (h *coreLogHandler) Handle(_ context.Context, record slog.Record) error {
 	component, ok := coreMessages[record.Message]
 	if !ok {
-		return nil
+		if record.Level < slog.LevelWarn {
+			return nil
+		}
+		component = "CLIENT"
 	}
 	entry := NewEntry(strings.ToLower(record.Level.String()), record.Message)
 	entry.Source, entry.Component = "CORE", component
@@ -124,9 +124,9 @@ func (h *coreLogHandler) Handle(_ context.Context, record slog.Record) error {
 		if h.group != "" {
 			return
 		}
-		if attr.Key == "err" && attr.Value.Kind() == slog.KindAny {
+		if (attr.Key == "err" || attr.Key == "error") && attr.Value.Kind() == slog.KindAny {
 			if err, ok := attr.Value.Any().(error); ok && err != nil {
-				entry.Message += " · error=" + ErrorKind(err)
+				entry.Message += " · error=" + errorText(err)
 			}
 		}
 	}
@@ -134,6 +134,9 @@ func (h *coreLogHandler) Handle(_ context.Context, record slog.Record) error {
 		add(attr)
 	}
 	record.Attrs(func(attr slog.Attr) bool { add(attr); return true })
+	if record.Level >= slog.LevelWarn {
+		entry.Message += callTrace()
+	}
 	h.emit(entry)
 	return nil
 }
@@ -150,67 +153,44 @@ func (h *coreLogHandler) WithGroup(name string) slog.Handler {
 	return &copy
 }
 
-// ErrorKind describes a failure without including arbitrary error text.
-func ErrorKind(err error) string {
-	var connection *client.ConnectionError
-	if errors.As(err, &connection) {
-		return connection.Stage.String() + ": " + ErrorKind(connection.Err)
+// ErrorMessage keeps the original diagnostic and the logging call stack.
+func ErrorMessage(err error) string {
+	if err == nil {
+		return ""
 	}
-	var platform *models.AppError
-	if errors.As(err, &platform) {
-		// Do not serialize arbitrary error codes or messages, even from this type.
-		switch platform.Code {
-		case "permission":
-			return "Android VPN permission denied or revoked"
-		case "tun_configuration":
-			return "Android TUN configuration rejected"
-		case "tun_setup":
-			return "Android TUN creation failed"
+	return errorText(err) + callTrace()
+}
+
+func errorText(err error) string {
+	message := maskReleaseCredentials(err.Error())
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		message += fmt.Sprintf(" (errno=%d)", errno)
+	}
+	return message
+}
+
+// Capture the logging goroutine before handing the entry to the async writer.
+// CallersFrames includes inlined calls without dumping argument values.
+func callTrace() string {
+	pcs := make([]uintptr, 32)
+	for {
+		n := runtime.Callers(3, pcs)
+		if n < len(pcs) {
+			pcs = pcs[:n]
+			break
+		}
+		pcs = make([]uintptr, len(pcs)*2)
+	}
+	var trace strings.Builder
+	frames := runtime.CallersFrames(pcs)
+	for {
+		frame, more := frames.Next()
+		fmt.Fprintf(&trace, "\n  at %s (%s:%d)", frame.Function, frame.File, frame.Line)
+		if !more {
+			return trace.String()
 		}
 	}
-	for _, known := range []struct {
-		err  error
-		name string
-	}{
-		{context.Canceled, "cancelled"}, {context.DeadlineExceeded, "timeout"},
-		{syscall.ECONNREFUSED, "connection refused"}, {syscall.ECONNRESET, "connection reset"},
-		{syscall.EPIPE, "broken pipe"},
-		{syscall.ENETUNREACH, "network unreachable"}, {syscall.EHOSTUNREACH, "host unreachable"},
-		{syscall.EACCES, "permission denied"}, {syscall.EPERM, "operation not permitted"},
-		{io.EOF, "EOF"}, {io.ErrUnexpectedEOF, "unexpected EOF"}, {net.ErrClosed, "connection closed"},
-	} {
-		if errors.Is(err, known.err) {
-			return known.name
-		}
-	}
-	var dns *net.DNSError
-	if errors.As(err, &dns) {
-		switch {
-		case dns.IsTimeout:
-			return "DNS timeout"
-		case dns.IsNotFound:
-			return "DNS name not found"
-		default:
-			return "DNS lookup failed"
-		}
-	}
-	var certificate x509.CertificateInvalidError
-	var authority x509.UnknownAuthorityError
-	var hostname x509.HostnameError
-	if errors.As(err, &certificate) || errors.As(err, &authority) || errors.As(err, &hostname) {
-		return "TLS certificate verification failed"
-	}
-	var network net.Error
-	if errors.As(err, &network) && network.Timeout() {
-		return "network timeout"
-	}
-	// Keep recognizing legacy session errors using complete literals.
-	switch err.Error() {
-	case "server unreachable (no data for 15s)":
-		return "UDP liveness timeout: no authenticated packets from the server for 15s"
-	}
-	// The concrete error type is useful for diagnosis but contains no payload.
-	return fmt.Sprintf("%T (details redacted)", err)
 }
 
 var coreMessages = map[string]string{
@@ -232,6 +212,8 @@ var coreMessages = map[string]string{
 	"client dial timeout was changed to a positive default":     "CONFIG",
 	"failed to read from TUN":                                   "TUN",
 	"write to TCP failed":                                       "TRANSPORT",
+	"write to TCP failed, packet dropped":                       "TRANSPORT",
+	"keepalive: send ping":                                      "TRANSPORT",
 	"failed to prepare rekey init":                              "CRYPTO",
 	"failed to send rekey init":                                 "CRYPTO",
 	"transient write error, packet dropped":                     "TRANSPORT",

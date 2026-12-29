@@ -59,11 +59,13 @@ func TestWindowSurvivesRestartAndLostResponse(t *testing.T) {
 	}
 	add(-61*time.Minute, "info", "Profile deleted")
 	add(-time.Hour, "info", "Profile added")
-	add(-time.Second, "warn", "PrivateKey = private-key-do-not-copy")
+	logs.SetVPNServer("sensitive.invalid", "203.0.113.42", "2001:db8::42")
+	add(-time.Second, "warn", "udp://private.invalid:443 · 203.0.113.42 · 2001:db8::42")
 	if first, err := db.NextIncident(ctx); err != nil || first.ID != 0 {
 		t.Fatal("Warnings or old errors started delivery", err)
 	}
 	add(0, "error", "dial sensitive.invalid failed · code: 501_connection_timeout · restarting tunnel")
+	logs.SetVPNServer()
 	second := journal.NewEntry("error", "Request completed: GET /state · HTTP 500 · 2 ms")
 	second.Time = utils.UTCTimestamp(incident.Add(10 * time.Second))
 	second.Component = "HTTP"
@@ -122,13 +124,13 @@ func TestWindowSurvivesRestartAndLostResponse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"private", "sensitive", "Profile deleted", "Could not save VPN session result"} {
+	for _, secret := range []string{"private", "sensitive", "203.0.113.42", "2001:db8::42", "Profile deleted", "Could not save VPN session result"} {
 		if strings.Contains(string(raw), secret) {
 			t.Fatal("Excluded data in report", secret)
 		}
 	}
 	var report errorreport.Report
-	if err = json.Unmarshal(raw, &report); err != nil || len(report.Logs) != 4 || report.Logs[0].Message != "Profile added" || report.Logs[2].Message != "dial [redacted] failed · code: 501_connection_timeout · restarting tunnel" || report.Logs[2].Run == "" || report.Logs[0].Profile != 1 {
+	if err = json.Unmarshal(raw, &report); err != nil || len(report.Logs) != 4 || report.Logs[0].Message != "Profile added" || report.Logs[2].Message != "dial [vpn-server] failed · code: 501_connection_timeout · restarting tunnel" || report.Logs[2].Run == "" || report.Logs[0].Profile != 1 {
 		t.Fatal("Wrong journal window", string(raw), err)
 	}
 	delivered, err := db.NextDelivery(ctx)
@@ -503,7 +505,7 @@ func TestCompactHourLeavesManualExportIntact(t *testing.T) {
 	if len(report.Logs) != 6 || report.Truncated {
 		t.Fatal("Unexpected context", len(report.Logs))
 	}
-	for i, want := range []string{"VPN state:", "HTTP 409", "Result: ok", "Previous VPN", "new failure on [redacted]", "HTTP 500"} {
+	for i, want := range []string{"VPN state:", "HTTP 409", "Result: ok", "Previous VPN", "new failure on 192.0.2.1", "HTTP 500"} {
 		if !strings.Contains(report.Logs[i].Message, want) {
 			t.Fatalf("Missing %s", want)
 		}

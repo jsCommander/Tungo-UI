@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"strings"
@@ -20,9 +21,9 @@ func TestCoreJournalPreservesActualRecordsWithoutSensitiveAttributes(t *testing.
 	var entries []models.JournalEntry
 	logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { entries = append(entries, entry) }))
 	logger.Info("starting client", "configuration", "private-config-do-not-copy", "key", "secret-key")
-	logger.Warn("VPN session failed", "err", fmt.Errorf("private URL wss://user:password@example.invalid: %w", syscall.ECONNREFUSED))
-	logger.Error("write to TCP failed", "err", errors.New("private-key-do-not-copy"))
-	logger.Warn("domain lookup", "err", &net.DNSError{Name: "private-host", Err: "secret-reason", IsNotFound: true})
+	logger.Warn("VPN session failed", "err", fmt.Errorf("dial wss://example.invalid:443/ws: %w", syscall.ECONNREFUSED))
+	logger.Error("keepalive: send ping", "err", errors.New("write tcp: broken pipe"))
+	logger.Warn("domain lookup", "err", &net.DNSError{Name: "vpn.example.org", Server: "192.0.2.1:53", Err: "no such host", IsNotFound: true})
 	logger.Info("unknown message with private-key-do-not-copy")
 	if len(entries) != 4 {
 		t.Fatalf("expected the four audited core records, got %d", len(entries))
@@ -30,8 +31,13 @@ func TestCoreJournalPreservesActualRecordsWithoutSensitiveAttributes(t *testing.
 	if entries[0].Message != "starting client" || entries[0].Level != "info" || entries[1].Level != "warn" || entries[2].Level != "error" {
 		t.Fatal("original message or severity lost")
 	}
-	if !strings.Contains(entries[1].Message, "connection refused") || !strings.Contains(entries[3].Message, "DNS name not found") {
-		t.Fatal("safe network failure reasons lost")
+	if !strings.Contains(entries[1].Message, "example.invalid:443/ws: "+syscall.ECONNREFUSED.Error()) ||
+		!strings.HasPrefix(entries[2].Message, "keepalive: send ping · error=write tcp: broken pipe\n") ||
+		!strings.Contains(entries[3].Message, "lookup vpn.example.org on 192.0.2.1:53: no such host") {
+		t.Fatal("network failure details lost")
+	}
+	if journal.ReportMessage(entries[3]) != entries[3].Message {
+		t.Fatal("unrelated DNS resolver or trace was masked")
 	}
 	for _, entry := range entries {
 		if entry.Source != "CORE" || entry.Component == "" {
@@ -40,7 +46,7 @@ func TestCoreJournalPreservesActualRecordsWithoutSensitiveAttributes(t *testing.
 		if _, err := time.Parse(time.RFC3339Nano, entry.Time); err != nil {
 			t.Fatal("core event has no parseable UTC timestamp")
 		}
-		if strings.Contains(entry.Message, "private") || strings.Contains(entry.Message, "secret") || strings.Contains(entry.Message, "password") {
+		if strings.Contains(entry.Message, "private-config-do-not-copy") || strings.Contains(entry.Message, "secret-key") {
 			t.Fatal("sensitive attribute crossed the journal boundary")
 		}
 	}
@@ -52,50 +58,30 @@ type panicLogValue struct{}
 
 func (panicLogValue) LogValue() slog.Value { panic("sensitive LogValuer was evaluated") }
 
-func TestCoreJournalShowsConnectionStageWithoutSensitiveErrorPayloads(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		err  error
-		want string
-	}{
-		{"dial", &client.ConnectionError{Stage: client.StageDial, Err: context.DeadlineExceeded}, "transport dial: timeout"},
-		{"TLS", &client.ConnectionError{Stage: client.StageTLS, Err: context.DeadlineExceeded}, "TLS handshake: timeout"},
-		{"upgrade", &client.ConnectionError{Stage: client.StageWebSocket, Err: errors.New("private response")}, "WebSocket upgrade: *errors.errorString (details redacted)"},
-		{"VPN", &client.ConnectionError{Stage: client.StageVPNHandshake, Err: context.DeadlineExceeded}, "VPN handshake: timeout"},
-		{"unknown stage", &client.ConnectionError{Stage: 255, Err: context.DeadlineExceeded}, "connection: timeout"},
-		{"permission", &models.AppError{Code: "permission", Message: "private error"}, "Android VPN permission denied or revoked"},
-		{"configuration", &models.AppError{Code: "tun_configuration", Message: "private error"}, "Android TUN configuration rejected"},
-		{"system", &models.AppError{Code: "tun_setup", Message: "private error"}, "Android TUN creation failed"},
-		{"unknown platform error", &models.AppError{Code: "private-code", Message: "private error"}, "*fmt.wrapError (details redacted)"},
+func TestCoreJournalPreservesOriginalErrors(t *testing.T) {
+	for _, err := range []error{
+		&fs.PathError{Op: "read", Path: "vpn-tun", Err: fs.ErrClosed},
+		&client.ConnectionError{Stage: client.StageWebSocket, Err: errors.New("unexpected HTTP status 502")},
+		fmt.Errorf("read tcp 192.0.2.1:1234->192.0.2.2:443: %w", errors.New("peer ended stream")),
+		errors.New("server unreachable (no data for 15s)"),
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var entries []models.JournalEntry
-			logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { entries = append(entries, entry) }))
-			logger.Warn("VPN session failed", "err", fmt.Errorf("private endpoint and keys: %w", tc.err))
-			want := "VPN session failed · error=" + tc.want
-			if len(entries) != 1 || entries[0].Message != want {
-				t.Fatalf("journal = %+v, want %q", entries, want)
-			}
-		})
+		var got models.JournalEntry
+		logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { got = entry }))
+		logger.Error("VPN session failed", "err", err)
+		if !strings.HasPrefix(got.Message, "VPN session failed · error="+err.Error()+"\n") || !strings.Contains(got.Message, "core_logs_test.go:") {
+			t.Errorf("lost original error: %q", got.Message)
+		}
 	}
 }
 
-func TestCoreJournalRecognizesUDPLivenessTimeout(t *testing.T) {
-	for _, tc := range []struct {
-		err  error
-		want string
-	}{
-		{errors.New("server unreachable (no data for 15s)"), "UDP liveness timeout: no authenticated packets from the server for 15s"},
-		{errors.New("resume detected: private payload"), "*errors.errorString (details redacted)"},
-	} {
-		t.Run(tc.want, func(t *testing.T) {
-			var entries []models.JournalEntry
-			logger := slog.New(journal.NewCoreLogHandler(func(entry models.JournalEntry) { entries = append(entries, entry) }))
-			logger.Warn("VPN session failed", "err", tc.err)
-			want := "VPN session failed · error=" + tc.want
-			if len(entries) != 1 || entries[0].Message != want {
-				t.Fatalf("journal = %+v, want %q", entries, want)
-			}
-		})
+func TestNewCoreFailureCapturesCallerBeforeAsyncDelivery(t *testing.T) {
+	var got models.JournalEntry
+	ctx := journal.WithSessionLogs(context.Background(), func(entry models.JournalEntry) { got = entry })
+	stop := journal.CaptureCoreLogs(ctx)
+	slog.Warn("new transport failure", "error", fmt.Errorf("read vpn-tun: %w", syscall.EBADF))
+	stop()
+	if !strings.Contains(got.Message, "new transport failure · error=read vpn-tun: "+syscall.EBADF.Error()) ||
+		!strings.Contains(got.Message, "TestNewCoreFailureCapturesCallerBeforeAsyncDelivery") {
+		t.Fatalf("missing source trace: %q", got.Message)
 	}
 }

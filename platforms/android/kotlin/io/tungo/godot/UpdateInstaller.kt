@@ -78,15 +78,13 @@ internal fun openUpdateInstaller(activity: Activity, path: String, version: Stri
         activity.startActivityForResult(intent, UPDATE_INSTALLER_REQUEST)
         return UpdateInstallOutcome(UpdateInstallResult.STARTED)
     } catch (error: Exception) {
-        // Android exceptions can contain private paths and document URIs.
         val result = when {
             failure == UpdateInstallResult.LAUNCH_FAILED && error is ActivityNotFoundException ->
                 UpdateInstallResult.INSTALLER_MISSING
             error is SecurityException -> UpdateInstallResult.ACCESS_DENIED
             else -> failure
         }
-        val exception = error.javaClass.simpleName.take(64).ifEmpty { "Exception" }
-        val detail = "Android exception at ${failure.name.lowercase()}: $exception"
+        val detail = "Android exception at ${failure.name.lowercase()}: ${error.stackTraceToString()}"
         Log.w("TunGoPlatform", "Android update ${result.code}: $detail")
         return UpdateInstallOutcome(result, detail)
     }

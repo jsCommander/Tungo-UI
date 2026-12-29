@@ -1,11 +1,14 @@
 package journal
 
 import (
+	"net/netip"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
-	"tungo-app/internal/errorreport"
 	"tungo-app/vpn-backend/models"
 )
 
@@ -23,63 +26,116 @@ func IncludeInReport(e models.JournalEntry) bool {
 	case "warn":
 		return true
 	case "debug":
-		return e.Component == "STATUS" || (e.Component == "HTTP" && rejectedHTTP.MatchString(e.Message))
+		return e.Component == "STATUS" || (e.Component == "HTTP" && rejectedHTTP.MatchString(e.Message)) ||
+			(e.Source == "CORE" && strings.Contains(e.Message, " · error=")) ||
+			(e.Component == "DIAGNOSTICS" && strings.Contains(e.Message, "\n  at "))
 	case "info":
 		switch e.Source {
 		case "UI":
-			return e.Component == "CONNECTION" || (e.Component == "APP" && strings.HasPrefix(e.Message, "Interface opened"))
+			return e.Component == "CONNECTION" || e.Component == "JOURNAL" || (e.Component == "APP" && strings.HasPrefix(e.Message, "Interface opened"))
 		case "CORE":
 			return !strings.HasPrefix(e.Message, "domain lookup")
 		}
 		switch e.Component {
 		case "DIAGNOSTICS":
 			return strings.Contains(e.Message, ": Result: ") || strings.Contains(e.Message, ": Blocklist result: ")
-		case "VPN", "BACKEND", "ANDROID", "ROUTING", "PROFILES", "":
+		case "VPN", "TUN", "PLATFORM", "BACKEND", "ANDROID", "MACOS", "WINDOWS", "LINUX", "ROUTING", "PROFILES", "":
 			return true
 		}
 	}
 	return false
 }
 
-// Remove sensitive values, regardless of the diagnostic's wording or code.
-var sensitive = regexp.MustCompile(strings.Join([]string{
-	`(?i)-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*`,
-	`(?i)\b(?:authorization|cookie|bearer|(?:access[_-]?|refresh[_-]?)?token|password|passwd|secret|(?:api|private|preshared)[_ -]?key)\b["']?\s*[:= ]\s*[^·\r\n]*`,
-	`(?i)[a-z][a-z0-9+.-]*://[^\s·]+`,
-	`[^\s@]+@[^\s@]+`,
-	`(?:\d{1,3}\.){3}\d{1,3}(?:/\d+|:\d+)?`,
-	`(?i)\[?(?:[a-f0-9]{0,4}:){2,}[a-f0-9:.]*(?:%[\w.-]+)?\]?(?:/\d+|:\d+)?`,
-	`(?i)\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b(?::\d+)?`,
-	`(?:[a-zA-Z]:[\\/]|\\\\|/[^/\s]+/)[^·\r\n]*`,
-	`[a-zA-Z0-9+/]{40,}={0,2}`,
-}, "|"))
+// The session can end and the profile can disappear before an incident is
+// collected. Capture only the changed report text while the server is known.
+func (j *Journal) SetVPNServer(hosts ...string) {
+	var values []string
+	for _, host := range hosts {
+		host = strings.TrimSuffix(host, ".")
+		if host == "" {
+			continue
+		}
+		values = append(values, host, url.QueryEscape(host))
+		if addr, err := netip.ParseAddr(host); err == nil {
+			values = append(values, addr.String(), url.QueryEscape(addr.String()))
+		}
+	}
+	slices.Sort(values)
+	values = slices.Compact(values)
+	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
+	for i := range values {
+		values[i] = regexp.QuoteMeta(values[i])
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.server = nil
+	if len(values) != 0 {
+		j.server = regexp.MustCompile("(?i)" + strings.Join(values, "|"))
+	}
+}
+
+// Match complete names, not a short profile name inside a function or an
+// address prefix inside a different IP.
+func replaceName(text string, names *regexp.Regexp, replacement string) string {
+	var out strings.Builder
+	last := 0
+	for _, span := range names.FindAllStringIndex(text, -1) {
+		before, _ := utf8.DecodeLastRuneInString(text[:span[0]])
+		after, _ := utf8.DecodeRuneInString(text[span[1]:])
+		if unicode.IsLetter(before) || unicode.IsDigit(before) || unicode.IsLetter(after) || unicode.IsDigit(after) {
+			continue
+		}
+		out.WriteString(text[last:span[0]])
+		out.WriteString(replacement)
+		last = span[1]
+	}
+	if last == 0 {
+		return text
+	}
+	out.WriteString(text[last:])
+	return out.String()
+}
+
+func (j *Journal) prepareReport(entry *models.JournalEntry) {
+	if j.server != nil && IncludeInReport(*entry) {
+		if masked := replaceName(entry.Message, j.server, "[vpn-server]"); masked != entry.Message {
+			entry.ReportMessage = masked
+		}
+	}
+}
+
+// Go's network errors identify the actual peer even when DNS rotated between
+// attempts. Only match the remote side of VPN sockets, never a local address.
+var remotePeer = regexp.MustCompile(`(\bdial (?:tcp|udp)[46]? |\b(?:read|write) (?:tcp|udp)[46]? \S+?->)(\[[0-9a-fA-F:%.]+\]|[0-9.]+)(:[0-9]+)`)
+var checkTarget = regexp.MustCompile(`(https://cheburcheck\.ru/api/v1/check\?target=)[^&\s"'·]+`)
+
+// Only GitHub release redirects carry these download credentials. Preserve
+// the filename, expiration and other query parameters, including their order.
+var releaseURL = regexp.MustCompile(`(?i)https://release-assets\.githubusercontent\.com(?::443)?/[^\s"'?#]*\?[^\s"'#]+`)
+var releaseCredential = regexp.MustCompile(`([?&](?:sig|jwt)=)[^&]*`)
+
+func maskReleaseCredentials(message string) string {
+	if !strings.Contains(message, "://") {
+		return message
+	}
+	return releaseURL.ReplaceAllStringFunc(message, func(address string) string {
+		return releaseCredential.ReplaceAllString(address, "${1}[redacted]")
+	})
+}
 
 func ReportMessage(e models.JournalEntry) string {
 	m := e.Message
-	if e.Source == "UI" && e.Component == "JOURNAL" {
-		// The document picker can supply an arbitrary exception or destination.
-		m, _, _ = strings.Cut(m, ": ")
+	if e.ReportMessage != "" {
+		m = e.ReportMessage
 	}
-	// Godot source locations are validated at ingestion. A script name can
-	// look like a hostname (e.g. main.gd).
-	var location string
-	if e.Source == "UI" && e.Component == "GODOT" {
-		prefix, detail, ok := strings.Cut(m, ": ")
-		if ok && engineLocation.MatchString(detail) {
-			m, location = prefix, ": "+detail
-		}
+	if e.ProfileName != "" && strings.Contains(m, e.ProfileName) {
+		m = replaceName(m, regexp.MustCompile(regexp.QuoteMeta(e.ProfileName)), "[profile]")
 	}
-	m = sensitive.ReplaceAllString(m, "[redacted]")
-	if e.ProfileName != "" {
-		m = strings.ReplaceAll(m, e.ProfileName, "[profile]")
+	if (e.Source == "CORE" && e.Component != "DNS") || e.Component == "TUN" || e.Component == "VPN" {
+		m = remotePeer.ReplaceAllString(m, "${1}[vpn-server]${3}")
 	}
-	m += location
-	if len(m) > errorreport.MaxMessageBytes {
-		n := errorreport.MaxMessageBytes - len("…")
-		for !utf8.RuneStart(m[n]) {
-			n--
-		}
-		m = m[:n] + "…"
+	if e.Component == "DIAGNOSTICS" {
+		m = checkTarget.ReplaceAllString(m, "${1}[vpn-server]")
 	}
-	return m
+	return maskReleaseCredentials(m)
 }

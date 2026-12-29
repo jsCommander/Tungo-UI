@@ -7,10 +7,13 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"tungo-app/vpn-backend/models"
 )
 
 type releaseTransport map[string]string
@@ -104,7 +107,7 @@ func TestModifiedCachedInstallerIsNotOffered(t *testing.T) {
 	if state := s.VerifyDownload("0.3.35"); state.Phase != "download_failed" || state.Path != "" || state.Error == nil || state.Error.Code != 603 {
 		t.Fatalf("modified cached installer was offered: %+v", state)
 	}
-	if diagnostic != "603_update_verify_failed: cached update failed SHA-256 verification" {
+	if !strings.HasPrefix(diagnostic, "603_update_verify_failed: cached update failed SHA-256 verification\n") {
 		t.Fatalf("verification failure was not explained safely: %q", diagnostic)
 	}
 }
@@ -132,8 +135,19 @@ func TestFailedUpdateCheckReportsHTTPStatus(t *testing.T) {
 	if state := s.Check(t.Context(), "0.3.32"); state.Phase != "check_failed" || state.Error == nil || state.Error.Code != 601 {
 		t.Fatalf("failed check state: %+v", state)
 	}
-	if diagnostic != "601_update_check_failed: update server returned HTTP 404" {
+	if !strings.HasPrefix(diagnostic, "601_update_check_failed: update server returned HTTP 404\n") {
 		t.Fatalf("HTTP status was lost: %q", diagnostic)
+	}
+}
+
+func TestReleaseRedirectDiagnosticKeepsDownloadContext(t *testing.T) {
+	var diagnostic string
+	s := Service{report: func(message string) { diagnostic = message }}
+	const address = "https://release-assets.githubusercontent.com/file.apk?sig=example-signature&se=2026-12-29&jwt=example-token&name=test.apk"
+	s.reportFailure(models.PublicErrorCode("update_download_failed"), &url.Error{Op: "Get", URL: address, Err: io.ErrUnexpectedEOF})
+	if !strings.Contains(diagnostic, "file.apk?sig=[redacted]&se=2026-12-29&jwt=[redacted]&name=test.apk") ||
+		!strings.Contains(diagnostic, "unexpected EOF") || strings.Contains(diagnostic, "example-") {
+		t.Fatal(diagnostic)
 	}
 }
 

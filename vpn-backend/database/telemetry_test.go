@@ -45,7 +45,8 @@ func TestOutboxMigrationPreservesOnlyUndeliveredReports(t *testing.T) {
 	}
 	db := &Database{db: orm}
 	for range 4 {
-		if _, err := db.AppendJournalEntry(models.JournalEntry{Time: utils.UTCTimestamp(time.Now().Add(time.Second)), Source: "SERVICE", Level: "error"}); err != nil {
+		if err := orm.Exec(`INSERT INTO journal_entries (time,level,source,component,message,search_text,profile_name,session_id)
+			VALUES (?, 'error', 'SERVICE', '', '', '', '', '')`, utils.UTCTimestamp(time.Now().Add(time.Second))).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -64,6 +65,9 @@ func TestOutboxMigrationPreservesOnlyUndeliveredReports(t *testing.T) {
 	next, err := db.NextIncident(ctx)
 	if err != nil || next.ID != 4 {
 		t.Fatal("Wrong jobs after migration", next.ID, err)
+	}
+	if err := m.RollbackLast(); err != nil {
+		t.Fatal(err)
 	}
 	if err := m.RollbackLast(); err != nil {
 		t.Fatal(err)

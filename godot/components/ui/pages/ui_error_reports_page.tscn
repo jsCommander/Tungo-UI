@@ -37,7 +37,7 @@ autowrap_mode = 3
 [node name="Hint" type="Label" parent="Content/ReportsRow/Labels"]
 layout_mode = 2
 theme_type_variation = &"KitMuted"
-text = "При включении отправятся накопленные и новые отчёты."
+text = "При включении отправятся накопленные и новые отчёты. В них могут быть пути к файлам и сетевые адреса. Имя профиля и адрес VPN-сервера скрыты."
 autowrap_mode = 3
 
 [node name="Statistics" type="PanelContainer" parent="Content"]

@@ -52,6 +52,7 @@ type Journal struct {
 	lastReadFailure string
 	runID           string
 	errorsReady     chan struct{}
+	server          *regexp.Regexp
 }
 
 func New(db *database.Database, version string) (*Journal, error) {
@@ -85,6 +86,7 @@ func (j *Journal) Append(entry models.JournalEntry) {
 
 func (j *Journal) appendLocked(entry models.JournalEntry) {
 	entry.BackendRunID = j.runID
+	j.prepareReport(&entry)
 	saved, err := j.db.AppendJournalEntry(entry)
 	if err != nil {
 		j.recordStorageFailure(err)
@@ -104,6 +106,7 @@ func (j *Journal) RecordDiagnostics(entries ...models.JournalEntry) {
 	defer j.mu.Unlock()
 	for i := range entries {
 		entries[i].BackendRunID = j.runID
+		j.prepareReport(&entries[i])
 	}
 	if err := j.db.AppendJournalDiagnostics(entries); err != nil {
 		j.recordStorageFailure(err)
@@ -148,7 +151,7 @@ func (j *Journal) recordStorageFailure(err error) {
 	firstFailure := j.failure == nil
 	j.failure = err
 	if firstFailure {
-		fmt.Fprintf(os.Stderr, "[%s] [WARN] [JOURNAL] %s\n", utils.UTCTimestamp(time.Now()), j.failureMessage())
+		fmt.Fprintf(os.Stderr, "[%s] [WARN] [JOURNAL] %s: %s\n", utils.UTCTimestamp(time.Now()), j.failureMessage(), ErrorMessage(err))
 	}
 }
 
@@ -185,6 +188,7 @@ func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
 			j.lastReadFailure = failure.Message
 			message := fmt.Sprintf("253_journal_read: %s; elapsed=%d ms, period=%s, limit=%d, search=%t",
 				failure.Message, time.Since(start).Milliseconds(), query.Period, query.Limit, query.Search != "")
+			message += callTrace()
 			entry := NewEntry("error", message)
 			entry.Component = "JOURNAL"
 			fmt.Fprintf(os.Stderr, "[%s] [ERROR] [JOURNAL] %s\n", entry.Time, message)
@@ -204,9 +208,7 @@ func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
 }
 
 var clientID = regexp.MustCompile(`^[a-zA-Z0-9._:-]{1,128}$`)
-var engineLocation = regexp.MustCompile(`^type=[0-9] file=[a-zA-Z0-9_]{1,80}\.(gd|cpp|h) line=[0-9]{1,9} function=[a-zA-Z0-9_]{1,80}$`)
 var appVersion = regexp.MustCompile(`^version=[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$`)
-var updateInstallDetail = regexp.MustCompile(`^Android (exception at (apk_check_failed|settings_failed|uri_failed|launch_failed): [a-zA-Z0-9_$]{1,64}|activity result -?[0-9]{1,10}(, package installer status -?[0-9]{1,10})?)$`)
 
 func (j *Journal) RecordClientEvents(events []models.ClientEvent) error {
 	if len(events) > 32 {
@@ -239,13 +241,11 @@ func (j *Journal) RecordClientEvent(event models.ClientEvent) error {
 		entry.Message = models.PublicErrorCode(event.Code).String() + ": " + entry.Message
 	}
 	if event.Detail != "" {
-		exportDetail := strings.HasPrefix(event.Code, "journal_export_") && len(event.Detail) <= 4096 &&
-			!strings.ContainsAny(event.Detail, "\r\n\x00")
-		installDetail := strings.HasPrefix(event.Code, "update_install_") && item.level == "warn" &&
-			updateInstallDetail.MatchString(event.Detail)
+		exportDetail := strings.HasPrefix(event.Code, "journal_export_")
+		installDetail := strings.HasPrefix(event.Code, "update_install_") && item.level == "warn"
 		versionDetail := event.Code == "app_opened" && appVersion.MatchString(event.Detail)
-		engineDetail := event.Code == "engine_error" && engineLocation.MatchString(event.Detail)
-		if !exportDetail && !installDetail && !versionDetail && !engineDetail {
+		engineDetail := event.Code == "engine_error"
+		if strings.ContainsRune(event.Detail, 0) || (!exportDetail && !installDetail && !versionDetail && !engineDetail) {
 			return models.NewError("journal_event", "invalid UI diagnostic detail")
 		}
 		entry.Message += ": " + event.Detail
@@ -315,6 +315,7 @@ var clientEvents = map[string]clientEventText{
 	"update_install_shutdown_failed":      {"UI", "warn", "UPDATE", "Could not stop the VPN service before launching the installer"},
 	"update_install_rejected":             {"UI", "warn", "UPDATE", "Android rejected the update installation"},
 
+	"journal_export_saved":              {"UI", "info", "JOURNAL", "Journal export saved"},
 	"journal_export_unavailable":        {"UI", "warn", "JOURNAL", "VPN service unavailable for journal export"},
 	"journal_export_read_failed":        {"UI", "warn", "JOURNAL", "Could not read the journal export from the VPN service"},
 	"journal_export_rejected":           {"UI", "warn", "JOURNAL", "The VPN service rejected the journal export"},

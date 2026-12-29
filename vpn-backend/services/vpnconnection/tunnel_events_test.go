@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
@@ -21,12 +22,13 @@ func TestLostHelperDiagnostic(t *testing.T) {
 		{io.EOF, "EOF"},
 		{io.ErrUnexpectedEOF, "unexpected EOF"},
 		{&net.OpError{Op: "read", Err: os.ErrDeadlineExceeded}, "timeout"},
-		{syscall.ECONNRESET, "connection reset"},
+		{syscall.ECONNRESET, syscall.ECONNRESET.Error()},
 		{&json.SyntaxError{Offset: 12}, "invalid JSON at byte 12"},
-		{&json.UnmarshalTypeError{Value: "private", Offset: 9}, "invalid event type at byte 9"},
+		{&json.UnmarshalTypeError{Value: "number", Type: reflect.TypeOf(""), Offset: 9}, "invalid event type at byte 9"},
 	} {
-		e := LostHelper(fmt.Errorf("private: %w", tc.err))
-		if e.Code != "helper_lost" || !strings.Contains(e.Message, tc.want) || strings.Contains(e.Message, "private") {
+		err := fmt.Errorf("decode event: %w", tc.err)
+		e := LostHelper(err)
+		if e.Code != "helper_lost" || !strings.Contains(e.Message, tc.want) || !strings.Contains(e.Message, err.Error()) || !strings.Contains(e.Message, "tunnel_events.go:") {
 			t.Fatalf("unexpected diagnostic: %v", e)
 		}
 	}

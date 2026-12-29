@@ -71,6 +71,45 @@ func waitState(t *testing.T, s *VPNConnectionManager, state models.VPNConnection
 	t.Fatalf("connection never reached %s", state)
 }
 
+func TestReportAfterProfileDeletionAndRestart(t *testing.T) {
+	dir := t.TempDir()
+	const detail = "Work VPN: lookup EXAMPLE.invalid on 192.0.2.1:53; read tcp 192.0.2.2:5012->203.0.113.12:443: EOF"
+	f := newConnectionFixture(t, dir, sessionFunc(func(ctx context.Context, _ vpn.Configuration, _ func(models.VPNConnectionSnapshot)) error {
+		entry := journal.NewEntry("warn", detail)
+		entry.Source, entry.Component = "CORE", "TRANSPORT"
+		journal.ForwardSessionLog(ctx, entry)
+		return models.NewError("connection", "VPN session failed")
+	}))
+	p, err := f.profiles.Import("Work VPN", fixtureJSON(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.Connect(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, f.manager, models.ConnectionError)
+	f.manager.Close()
+	if err := f.profiles.Delete(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := database.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	page, err := db.QueryJournal(models.JournalQuery{Component: "TRANSPORT"})
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].Message != detail {
+		t.Fatalf("local diagnostic lost: %v, %v", page, err)
+	}
+	want := "[profile]: lookup [vpn-server] on 192.0.2.1:53; read tcp 192.0.2.2:5012->[vpn-server]:443: EOF"
+	if got := journal.ReportMessage(page.Entries[0]); got != want {
+		t.Fatalf("report: %q, want %q", got, want)
+	}
+}
+
 func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 	started, cleanup := make(chan struct{}), make(chan struct{})
 	runner := sessionFunc(func(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {

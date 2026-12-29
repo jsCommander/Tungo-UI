@@ -121,9 +121,9 @@ func journalReadReason(err error) string {
 	case errors.Is(err, context.Canceled):
 		return "database operation cancelled"
 	case errors.As(err, &failure):
-		return fmt.Sprintf("SQLite code %d (%s)", failure.Code(), sqlite.ErrorCodeString[failure.Code()&255])
+		return fmt.Sprintf("SQLite code %d (%s): %v", failure.Code(), sqlite.ErrorCodeString[failure.Code()&255], err)
 	default:
-		return fmt.Sprintf("database read failed (%T)", err)
+		return fmt.Sprintf("database read failed: %v", err)
 	}
 }
 
@@ -188,7 +188,7 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 		}
 	}
 	selection := db.Model(&journalRow{}).
-		Select("id, COALESCE(client_id, '') AS client_id, time, level, source, component, message, profile_name, session_id, backend_run_id, request_id")
+		Select("id, COALESCE(client_id, '') AS client_id, time, level, source, component, message, report_message, profile_name, session_id, backend_run_id, request_id")
 	if (sources != nil && len(sources) == 0) || (levels != nil && len(levels) == 0) {
 		selection = selection.Where("1 = 0")
 	}

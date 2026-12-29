@@ -27,14 +27,14 @@ type TunnelEvent struct {
 // LostHelper reports only what the reader observed. EOF alone cannot tell
 // whether the peer crashed, timed out or was stopped by the OS.
 func LostHelper(err error) *models.AppError {
-	reason := journal.ErrorKind(err)
+	reason := journal.ErrorMessage(err)
 	var syntax *json.SyntaxError
 	var mismatch *json.UnmarshalTypeError
 	switch {
 	case errors.As(err, &syntax):
-		reason = fmt.Sprintf("invalid JSON at byte %d", syntax.Offset)
+		reason = fmt.Sprintf("invalid JSON at byte %d: %s", syntax.Offset, reason)
 	case errors.As(err, &mismatch):
-		reason = fmt.Sprintf("invalid event type at byte %d", mismatch.Offset)
+		reason = fmt.Sprintf("invalid event type at byte %d: %s", mismatch.Offset, reason)
 	}
 	return models.NewError("helper_lost", "Tunnel event read failed before cleanup confirmation: "+reason)
 }
@@ -61,7 +61,7 @@ func NewTunnelSender(conn net.Conn) func(TunnelEvent) error {
 			} else if event.Log != nil {
 				kind = "log"
 			}
-			fmt.Fprintf(os.Stderr, "Tunnel IPC write failed: event=%s reason=%s\n", kind, journal.ErrorKind(failed))
+			fmt.Fprintf(os.Stderr, "Tunnel IPC write failed: event=%s reason=%s\n", kind, journal.ErrorMessage(failed))
 		}
 		return failed
 	}

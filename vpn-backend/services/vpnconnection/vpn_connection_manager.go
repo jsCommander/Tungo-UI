@@ -129,6 +129,10 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 	if err := s.db.SaveSession(record); err != nil {
 		return err
 	}
+	if settings, err := config.ActiveSettings(); err == nil {
+		server := settings.Server
+		s.journal.SetVPNServer(server.Domain, server.IPv4, server.IPv6)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ctx = context.WithValue(ctx, routingContextKey{}, selection)
 	s.routingSession, s.routingApplied = selection, 0
@@ -310,6 +314,7 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 		if saveErr := s.db.SaveSession(record); saveErr != nil {
 			s.journal.Append(journal.NewEntry("error", "Could not save VPN session result"))
 		}
+		s.journal.SetVPNServer()
 		s.cancel = nil
 		s.routingApplied, s.routingSession = 0, models.AppRoutingSettings{}
 		restart := s.routingRestart

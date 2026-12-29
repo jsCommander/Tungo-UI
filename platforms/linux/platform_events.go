@@ -24,7 +24,7 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 		defer close(out)
 		bus, err := dbus.ConnectSystemBus()
 		if err != nil {
-			monitor.Log(ctx, "warn", "System D-Bus connection failed · reason="+journal.ErrorKind(err))
+			monitor.Log(ctx, "warn", "System D-Bus connection failed · reason="+journal.ErrorMessage(err))
 			return
 		}
 		defer bus.Close()
@@ -36,10 +36,10 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 			dbus.WithMatchObjectPath("/org/freedesktop/NetworkManager"),
 			dbus.WithMatchMember("PropertiesChanged"), dbus.WithMatchArg(0, networkManager))
 		if powerErr != nil {
-			monitor.Log(ctx, "warn", "logind PrepareForSleep subscription failed · reason="+journal.ErrorKind(powerErr))
+			monitor.Log(ctx, "warn", "logind PrepareForSleep subscription failed · reason="+journal.ErrorMessage(powerErr))
 		}
 		if networkErr != nil {
-			monitor.Log(ctx, "warn", "NetworkManager subscription failed · reason="+journal.ErrorKind(networkErr))
+			monitor.Log(ctx, "warn", "NetworkManager subscription failed · reason="+journal.ErrorMessage(networkErr))
 		}
 		if networkErr != nil && powerErr != nil {
 			return
@@ -48,7 +48,7 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 		if err := bus.AddMatchSignalContext(ctx, dbus.WithMatchSender("org.freedesktop.DBus"),
 			dbus.WithMatchInterface("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged"),
 			dbus.WithMatchArg(0, networkManager)); err != nil {
-			monitor.Log(ctx, "warn", "NetworkManager service tracking unavailable · reason="+journal.ErrorKind(err))
+			monitor.Log(ctx, "warn", "NetworkManager service tracking unavailable · reason="+journal.ErrorMessage(err))
 		}
 		var detector monitor.NetworkDetector
 		send := func(event vpnconnection.PlatformEvent) {
@@ -127,7 +127,7 @@ func linuxNetwork(ctx context.Context, bus *dbus.Conn) (string, bool, string) {
 	obj := bus.Object(networkManager, "/org/freedesktop/NetworkManager")
 	var props map[string]dbus.Variant
 	if err := obj.CallWithContext(ctx, "org.freedesktop.DBus.Properties.GetAll", 0, networkManager).Store(&props); err != nil {
-		return "", false, "GetAll failed · reason=" + journal.ErrorKind(err)
+		return "", false, "GetAll failed · reason=" + journal.ErrorMessage(err)
 	}
 	return networkProperties(props)
 }

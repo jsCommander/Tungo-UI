@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
 )
 
 func TestAvailabilityValidatesEachResponseIndependently(t *testing.T) {
@@ -57,15 +58,12 @@ func TestAvailabilityValidatesEachResponseIndependently(t *testing.T) {
 		t.Fatalf("unexpected report: %+v", report)
 	}
 	logText := strings.Join(lines, "\n")
-	for _, entry := range []string{"debug Discord: HTTP 200", "debug Discord: Reading response: Response ended before the expected byte count",
+	for _, entry := range []string{"debug Discord: HTTP 200", "debug Discord: Reading response: unexpected EOF",
 		"warn Discord: Result: interrupted; received 16384 bytes, expected 65536 bytes",
 		"info YouTube: Result: ok", "warn Cheburcheck: Blocklist result: listed"} {
 		if !strings.Contains(logText, entry) {
 			t.Errorf("missing diagnostic %q in:\n%s", entry, logText)
 		}
-	}
-	if strings.Contains(logText, server.Listener.Addr().String()) {
-		t.Errorf("diagnostics include the remote address:\n%s", logText)
 	}
 }
 
@@ -87,7 +85,7 @@ func TestAvailabilityUsesSystemHTTPSWithoutTunnelAddresses(t *testing.T) {
 	}
 }
 
-func TestAvailabilityLogsErrnoWithoutEndpoint(t *testing.T) {
+func TestAvailabilityLogsErrnoWithEndpoint(t *testing.T) {
 	err := &url.Error{
 		Op: "Get", URL: "https://private.example/check?target=private",
 		Err: &net.OpError{
@@ -95,17 +93,16 @@ func TestAvailabilityLogsErrnoWithoutEndpoint(t *testing.T) {
 			Err: os.NewSyscallError("connect", syscall.ENETUNREACH),
 		},
 	}
-	message := availabilityError(err)
-	if !strings.Contains(message, syscall.ENETUNREACH.Error()) ||
-		!strings.Contains(message, fmt.Sprintf("errno %d", int(syscall.ENETUNREACH))) ||
-		strings.Contains(message, "private") || strings.Contains(message, "192.0.2.7") {
+	message := journal.ErrorMessage(err)
+	if !strings.Contains(message, err.Error()) ||
+		!strings.Contains(message, fmt.Sprintf("errno=%d", int(syscall.ENETUNREACH))) {
 		t.Fatalf("unexpected diagnostic: %q", message)
 	}
 }
 
-func TestAvailabilityLogsSafeDNSFailure(t *testing.T) {
+func TestAvailabilityLogsDNSFailure(t *testing.T) {
 	err := &net.DNSError{Name: "private.example", IsNotFound: true}
-	if got := availabilityError(err); got != "DNS returned no address" {
+	if got := journal.ErrorMessage(err); !strings.Contains(got, err.Error()) {
 		t.Errorf("unexpected DNS diagnostic: %q", got)
 	}
 }

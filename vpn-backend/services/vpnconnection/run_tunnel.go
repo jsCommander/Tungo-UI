@@ -23,11 +23,11 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 	defer cancel()
 	c, err := vpn.New(config, options)
 	if err != nil {
-		logTunnel("warn", "VPN engine initialization failed · reason="+journal.ErrorKind(err))
+		logTunnel("warn", "VPN engine initialization failed · reason="+journal.ErrorMessage(err))
 		return tunnelFailure(err)
 	}
 	if err := c.Start(ctx); err != nil {
-		logTunnel("warn", "VPN engine start failed · reason="+journal.ErrorKind(err))
+		logTunnel("warn", "VPN engine start failed · reason="+journal.ErrorMessage(err))
 		return tunnelFailure(err)
 	}
 	done := make(chan error, 1)
@@ -42,11 +42,11 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 		case err := <-done:
 			switch {
 			case errors.Is(err, vpn.ErrCleanupFailed):
-				logTunnel("warn", "VPN engine cleanup failed")
+				logTunnel("warn", "VPN engine cleanup failed · reason="+journal.ErrorMessage(err))
 			case errors.Is(err, vpn.ErrTunSetupFailed):
-				logTunnel("warn", "TUN setup failed")
+				logTunnel("warn", "TUN setup failed · reason="+journal.ErrorMessage(err))
 			case err != nil && ctx.Err() == nil:
-				logTunnel("warn", fmt.Sprintf("VPN engine stopped · readiness_observed=%t · reason=%s", wasReady, journal.ErrorKind(err)))
+				logTunnel("warn", fmt.Sprintf("VPN engine stopped · readiness_observed=%t · reason=%s", wasReady, journal.ErrorMessage(err)))
 			default:
 				logTunnel("info", fmt.Sprintf("VPN engine finished · readiness_observed=%t · cancelled=%t", wasReady, ctx.Err() != nil))
 			}

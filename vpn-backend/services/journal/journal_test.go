@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
@@ -18,25 +17,31 @@ import (
 
 func TestReportMessage(t *testing.T) {
 	for message, want := range map[string]string{
-		"VPN timeout · code: 501_connection_timeout · restarting tunnel": "VPN timeout · code: 501_connection_timeout · restarting tunnel",
-		"new failure · code: 999_new_code · retry in 5s":                 "new failure · code: 999_new_code · retry in 5s",
-		"dial 192.0.2.1:443 -> [2001:db8::1]:80 failed":                  "dial [redacted] -> [redacted] failed",
-		"lookup vpn.example.org via fe80::1%eth0":                        "lookup [redacted] via [redacted]",
-		"GET https://user:pass@example.org/path?key=abc failed":          "GET [redacted] failed",
-		"failed token=secret · retry":                                    "failed [redacted]· retry",
-		"Authorization: Bearer abc":                                      "[redacted]",
-		"open /home/user/config.json":                                    "open [redacted]",
-		"PrivateKey = abc":                                               "[redacted]",
-		"resume · resume_gap_ms=12345":                                   "resume · resume_gap_ms=12345",
+		"VPN timeout · code: 501_connection_timeout · restarting tunnel":  "VPN timeout · code: 501_connection_timeout · restarting tunnel",
+		"new failure · code: 999_new_code · retry in 5s":                  "new failure · code: 999_new_code · retry in 5s",
+		"read tcp 192.0.2.1:443->[2001:db8::1]:80 failed":                 "read tcp 192.0.2.1:443->[vpn-server]:80 failed",
+		"lookup cdn.example.org via fe80::1%eth0":                         "lookup cdn.example.org via fe80::1%eth0",
+		"open /home/user/config.json":                                     "open /home/user/config.json",
+		"GET https://example.org/a?sig=ok&jwt=ok":                         "GET https://example.org/a?sig=ok&jwt=ok",
+		"https://release-assets.githubusercontent.com/a?jwt=a&se=b&sig=c": "https://release-assets.githubusercontent.com/a?jwt=[redacted]&se=b&sig=[redacted]",
+		"resume · resume_gap_ms=12345":                                    "resume · resume_gap_ms=12345",
 	} {
 		entry := models.JournalEntry{Source: "SERVICE", Component: "VPN", Level: "error", Message: message}
 		if got := journal.ReportMessage(entry); got != want {
 			t.Errorf("ReportMessage(%q) = %q, want %q", message, got, want)
 		}
 	}
-	long := journal.ReportMessage(models.JournalEntry{Message: strings.Repeat("я", 300)})
-	if !utf8.ValidString(long) || len(long) > 512 || !strings.HasSuffix(long, "…") {
-		t.Fatal("Invalid truncated message")
+	long := "11:26:58.460 VpnService.establish fs.PathError net.OpError errors.errorString\n" + strings.Repeat("я", 300) + strings.Repeat("x", 80)
+	if journal.ReportMessage(models.JournalEntry{Message: long, ProfileName: "a"}) != long {
+		t.Fatal("unrelated diagnostic text changed")
+	}
+	check := models.JournalEntry{Component: "DIAGNOSTICS", Message: `Get "https://cheburcheck.ru/api/v1/check?target=2001%3Adb8%3A%3A1": dial tcp 192.0.2.1:443: timeout`}
+	if got := journal.ReportMessage(check); got != `Get "https://cheburcheck.ru/api/v1/check?target=[vpn-server]": dial tcp 192.0.2.1:443: timeout` {
+		t.Fatal(got)
+	}
+	export := models.JournalEntry{Source: "UI", Component: "JOURNAL", Message: "destination=content://documents/export.log · java.io.IOException"}
+	if journal.ReportMessage(export) != export.Message {
+		t.Fatal("journal destination missing")
 	}
 }
 
@@ -182,7 +187,7 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	}
 }
 
-func TestUpdateFailureExportsItsCodeAndAuditedReason(t *testing.T) {
+func TestUpdateFailureExportsItsCodeAndTrace(t *testing.T) {
 	db, err := database.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -202,9 +207,9 @@ func TestUpdateFailureExportsItsCodeAndAuditedReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	rejected.ID = "update-3"
-	rejected.Detail = "Private path: /private/update.apk"
-	if err := logs.RecordClientEvent(rejected); err == nil {
-		t.Fatal("an update event accepted arbitrary diagnostic text")
+	rejected.Detail = "Android exception at launch_failed: java.io.IOException: /data/update.apk\n  at Installer.launch(Installer.kt:17)"
+	if err := logs.RecordClientEvent(rejected); err != nil {
+		t.Fatal(err)
 	}
 	var report strings.Builder
 	if err := logs.ExportPeriod(t.Context(), "all", &report); err != nil {
@@ -212,6 +217,9 @@ func TestUpdateFailureExportsItsCodeAndAuditedReason(t *testing.T) {
 	}
 	if !strings.Contains(report.String(), "613_update_install_wrong_version: The APK version name does not match the selected release") {
 		t.Fatal("the exported journal omitted the update code or its cause")
+	}
+	if !strings.Contains(report.String(), "java.io.IOException: /data/update.apk   at Installer.launch(Installer.kt:17)") {
+		t.Fatal("the exported journal omitted the exception or its trace")
 	}
 	if !strings.Contains(report.String(), "624_update_install_rejected: Android rejected the update installation: Android activity result 1, package installer status -7") {
 		t.Fatal("the exported journal omitted the Android installer result")

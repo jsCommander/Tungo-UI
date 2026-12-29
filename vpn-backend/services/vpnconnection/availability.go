@@ -13,7 +13,6 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"sync"
-	"syscall"
 	"time"
 
 	"tungo-app/vpn-backend/models"
@@ -169,7 +168,7 @@ func probeBlocklists(ctx context.Context, client *http.Client, endpoint string, 
 	}
 	response, err := client.Do(traceAvailabilityRequest(request, log))
 	if err != nil {
-		log("error", availabilityError(err))
+		log("error", journal.ErrorMessage(err))
 		return "unavailable"
 	}
 	defer response.Body.Close()
@@ -202,7 +201,7 @@ func probeTransfer(ctx context.Context, client *http.Client, endpoint string, lo
 	request.Header.Set("Accept-Encoding", "identity")
 	response, err := client.Do(traceAvailabilityRequest(request, log))
 	if err != nil {
-		log("error", availabilityError(err))
+		log("error", journal.ErrorMessage(err))
 		probe.State = models.ProbeUnreachable
 		var networkError net.Error
 		if errors.As(err, &networkError) && networkError.Timeout() {
@@ -230,7 +229,7 @@ func probeTransfer(ctx context.Context, client *http.Client, endpoint string, lo
 		probe.State = models.ProbeUnexpected
 	default:
 		probe.State = models.ProbeInterrupted
-		log("debug", "Reading response: "+availabilityError(err))
+		log("debug", "Reading response: "+journal.ErrorMessage(err))
 	}
 	return probe
 }
@@ -238,7 +237,7 @@ func probeTransfer(ctx context.Context, client *http.Client, endpoint string, lo
 func traceAvailabilityRequest(request *http.Request, log availabilityLog) *http.Request {
 	stage := func(name string, err error) {
 		if err != nil {
-			log("debug", name+": "+availabilityError(err))
+			log("debug", name+": "+journal.ErrorMessage(err))
 		} else {
 			log("debug", name+": succeeded")
 		}
@@ -252,41 +251,4 @@ func traceAvailabilityRequest(request *http.Request, log availabilityLog) *http.
 		TLSHandshakeDone:  func(_ tls.ConnectionState, err error) { stage("TLS", err) },
 	}
 	return request.WithContext(httptrace.WithClientTrace(request.Context(), trace))
-}
-
-func availabilityError(err error) string {
-	// Transport errors often contain the full URL, IP addresses, or DNS server.
-	var urlError *url.Error
-	if errors.As(err, &urlError) {
-		err = urlError.Err
-	}
-	var dnsError *net.DNSError
-	var opError *net.OpError
-	var networkError net.Error
-	var errno syscall.Errno
-	switch {
-	case errors.Is(err, context.Canceled):
-		return "Request cancelled"
-	case errors.As(err, &dnsError):
-		switch {
-		case dnsError.IsTimeout:
-			return "DNS timed out"
-		case dnsError.IsNotFound:
-			return "DNS returned no address"
-		case dnsError.IsTemporary:
-			return "Temporary DNS failure"
-		default:
-			return "DNS lookup failed"
-		}
-	case errors.As(err, &networkError) && networkError.Timeout():
-		return "Request timed out"
-	case errors.As(err, &opError) && errors.As(err, &errno):
-		return fmt.Sprintf("Network operation %s failed: %s (errno %d)", opError.Op, errno.Error(), int(errno))
-	case errors.As(err, &opError):
-		return fmt.Sprintf("Network operation %s failed (%T)", opError.Op, opError.Err)
-	case errors.Is(err, io.ErrUnexpectedEOF):
-		return "Response ended before the expected byte count"
-	default:
-		return fmt.Sprintf("Request failed (%T)", err)
-	}
 }

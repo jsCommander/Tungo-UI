@@ -68,7 +68,7 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 		if routeErr == nil {
 			defer routes.Unregister()
 		} else {
-			monitor.Log(ctx, "warn", "Route notification registration failed · reason="+journal.ErrorKind(routeErr))
+			monitor.Log(ctx, "warn", "Route notification registration failed · reason="+journal.ErrorMessage(routeErr))
 		}
 		interfaces, interfaceErr := winipcfg.RegisterInterfaceChangeCallback(func(kind winipcfg.MibNotificationType, _ *winipcfg.MibIPInterfaceRow) {
 			notify("IP interface " + changeName(kind))
@@ -76,7 +76,7 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 		if interfaceErr == nil {
 			defer interfaces.Unregister()
 		} else {
-			monitor.Log(ctx, "warn", "Interface notification registration failed · reason="+journal.ErrorKind(interfaceErr))
+			monitor.Log(ctx, "warn", "Interface notification registration failed · reason="+journal.ErrorMessage(interfaceErr))
 		}
 		power := make(chan vpnconnection.PlatformEvent, 4)
 		id := listenerID.Add(1)
@@ -94,7 +94,7 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 				power = nil
 			}
 		} else {
-			monitor.Log(ctx, "warn", "PowerRegisterSuspendResumeNotification unavailable · reason="+journal.ErrorKind(err))
+			monitor.Log(ctx, "warn", "PowerRegisterSuspendResumeNotification unavailable · reason="+journal.ErrorMessage(err))
 			power = nil
 		}
 		monitor.Log(ctx, "info", fmt.Sprintf("Windows notifications · routes=%t · interfaces=%t · power=%t", routeErr == nil, interfaceErr == nil, power != nil))
@@ -156,7 +156,7 @@ func changeName(kind winipcfg.MibNotificationType) string {
 func defaultRoutes() (string, bool, string) {
 	rows, err := winipcfg.GetIPForwardTable2(windows.AF_UNSPEC)
 	if err != nil {
-		return "", false, "GetIPForwardTable2 failed · reason=" + journal.ErrorKind(err)
+		return "", false, "GetIPForwardTable2 failed · reason=" + journal.ErrorMessage(err)
 	}
 	var paths []string
 	var down, failed int

@@ -98,7 +98,7 @@ class TunGoVpnService : VpnService() {
             else registerReceiver(airplaneModeReceiver, filter)
             watchingAirplaneMode = true
         } catch (e: RuntimeException) {
-            nativeEvent("Android airplane mode receiver unavailable · reason=${e.javaClass.simpleName}", true)
+            nativeEvent("Android airplane mode receiver unavailable · reason=${e.stackTraceToString()}", true)
         }
         nativeEvent("Android network monitor starting · airplane_mode=${airplaneMode()} · sdk=${Build.VERSION.SDK_INT}")
         try {
@@ -115,7 +115,7 @@ class TunGoVpnService : VpnService() {
             // No callback is sent if the device starts offline.
             nativeEvent("Android network monitor registered · awaiting capabilities · backend=${observeNetwork(0L)}")
         } catch (e: RuntimeException) {
-            nativeEvent("Android network monitor unavailable · reason=${e.javaClass.simpleName} · backend=${observeNetwork(-1)}", true)
+            nativeEvent("Android network monitor unavailable · backend=${observeNetwork(-1)} · reason=${e.stackTraceToString()}", true)
         }
     }
     private external fun nativeDisconnect()
@@ -260,7 +260,7 @@ class TunGoVpnService : VpnService() {
     } catch (_: JSONException) {
         TUN_CONFIGURATION
     } catch (error: Exception) {
-        reportTun("Android VPN setup failed · reason=${error.javaClass.simpleName} · cause=${error.cause?.javaClass?.simpleName}", true)
+        reportTun("Android VPN setup failed · reason=${error.stackTraceToString()}", true)
         TUN_SYSTEM
     }
 

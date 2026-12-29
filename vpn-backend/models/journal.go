@@ -3,17 +3,19 @@ package models
 const MaxJournalQueryLimit = 5000
 
 type JournalEntry struct {
-	ID           int64  `json:"id,omitempty"`
-	ClientID     string `json:"client_id,omitempty"`
-	Time         string `json:"time"`
-	Level        string `json:"level"`
-	Source       string `json:"source"`
-	Component    string `json:"component,omitempty"`
-	Message      string `json:"message"`
-	ProfileName  string `json:"profile_name,omitempty"`
-	SessionID    string `json:"session_id,omitempty"`
-	BackendRunID string `json:"backend_run_id,omitempty"`
-	RequestID    string `json:"request_id,omitempty"`
+	ID        int64  `json:"id,omitempty"`
+	ClientID  string `json:"client_id,omitempty"`
+	Time      string `json:"time"`
+	Level     string `json:"level"`
+	Source    string `json:"source"`
+	Component string `json:"component,omitempty"`
+	Message   string `json:"message"`
+	// Only set when the incident collector needs a different copy after restart.
+	ReportMessage string `json:"-"`
+	ProfileName   string `json:"profile_name,omitempty"`
+	SessionID     string `json:"session_id,omitempty"`
+	BackendRunID  string `json:"backend_run_id,omitempty"`
+	RequestID     string `json:"request_id,omitempty"`
 }
 
 type JournalQuery struct {

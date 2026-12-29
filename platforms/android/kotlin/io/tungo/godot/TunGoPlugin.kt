@@ -97,8 +97,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     @UsedByGodot fun export_logs(content: String, filename: String) {
-        // Snapshot before the document picker pauses the Activity. Never treat a
-        // content:// URI as a filesystem path or log its URI/payload.
+        // Snapshot before the document picker pauses the Activity.
         val bytes = content.toByteArray(Charsets.UTF_8)
         main.post {
             if (destroyed || exportingLogs) return@post
@@ -117,7 +116,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 }, 742)
             } catch (error: Exception) {
-                val detail = journalError(error)
+                val detail = error.stackTraceToString()
                 Log.w(getPluginName(), "Could not open the Android document picker: $detail")
                 finishLogExport(105, diagnostic = "journal_export_picker_failed", detail = detail)
             }
@@ -129,12 +128,6 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
         exportingLogs = false
         if (!destroyed) emitSignal("logs_exported", code, success, diagnostic, detail)
     }
-
-    private fun journalError(error: Throwable): String =
-        generateSequence(error) { it.cause }.take(8).joinToString(" caused by ") {
-            // A provider can include the granted document URI in its exception.
-            it.toString().replace(Regex("""content://[^\s"'<>]+"""), "[document URI]")
-        }
 
     private fun writeLogDocument(resultCode: Int, data: Intent?) {
         val bytes = pendingLogExport ?: return
@@ -155,16 +148,16 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
             return
         }
         documentWriter.execute {
-            var detail = ""
+            var detail = "destination=$uri"
             val diagnostic = try {
                 // ACTION_CREATE_DOCUMENT supplies a new file, so a provider
                 // need not support explicit truncation ("wt").
                 LogDocumentWriter.write(bytes,
                     { context.contentResolver.openOutputStream(uri, "w") },
                     { context.contentResolver.openInputStream(uri) })
-                ""
+                "journal_export_saved"
             } catch (error: LogDocumentWriter.Failure) {
-                detail = "${error.stage}: ${journalError(error.cause ?: error)}"
+                detail += " · ${error.stage}: ${error.stackTraceToString()}"
                 // ACTION_CREATE_DOCUMENT creates a new document, never replaces
                 // an existing one. Remove only this failed/incomplete export.
                 try {
@@ -172,12 +165,12 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                         detail += "; cleanup: deleteDocument returned false"
                     }
                 } catch (cleanupError: Exception) {
-                    detail += "; cleanup: ${journalError(cleanupError)}"
+                    detail += "; cleanup: ${cleanupError.stackTraceToString()}"
                 }
-                Log.w(getPluginName(), "Journal export failed at ${error.stage}: $detail")
+                Log.w(getPluginName(), "Journal export failed at ${error.stage}")
                 if (error.cause is SecurityException) "journal_export_access_denied" else error.stage.diagnostic
             }
-            val saved = diagnostic.isEmpty()
+            val saved = diagnostic == "journal_export_saved"
             main.post { finishLogExport(if (saved) 0 else 106, saved, diagnostic, detail) }
         }
     }

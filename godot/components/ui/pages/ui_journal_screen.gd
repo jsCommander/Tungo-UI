@@ -140,9 +140,10 @@ func _on_log_clear() -> void:
 
 
 func _on_logs_file_selected(path: String) -> void:
+	var destination: String = "destination=" + path
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
-		VpnControl.record_journal_save_error("journal_export_open_output_failed", error_string(FileAccess.get_open_error()))
+		VpnControl.record_journal_save("journal_export_open_output_failed", destination + " · " + error_string(FileAccess.get_open_error()))
 		_finish_journal_save("Не удалось сохранить логи в выбранный файл.")
 		return
 	file.store_string(_export_content)
@@ -154,18 +155,20 @@ func _on_logs_file_selected(path: String) -> void:
 	file.close()
 	var written: bool = write_error == OK and flush_error == OK and bytes_written == bytes_expected
 	if not written:
-		VpnControl.record_journal_save_error("journal_export_write_failed", "Write: %s; flush: %s; expected %d bytes, file contains %d bytes" % [
+		VpnControl.record_journal_save("journal_export_write_failed", destination + " · Write: %s; flush: %s; expected %d bytes, file contains %d bytes" % [
 			error_string(write_error), error_string(flush_error), bytes_expected, bytes_written,
 		])
 	if written:
 		var saved: FileAccess = FileAccess.open(path, FileAccess.READ)
 		if saved == null:
 			written = false
-			VpnControl.record_journal_save_error("journal_export_open_input_failed", error_string(FileAccess.get_open_error()))
+			VpnControl.record_journal_save("journal_export_open_input_failed", destination + " · " + error_string(FileAccess.get_open_error()))
 		else:
 			written = saved.get_as_text() == _export_content
 			if not written:
-				VpnControl.record_journal_save_error("journal_export_verify_failed", "The saved document differs from the exported text; read: %s" % error_string(saved.get_error()))
+				VpnControl.record_journal_save("journal_export_verify_failed", destination + " · The saved document differs from the exported text; read: %s" % error_string(saved.get_error()))
+	if written:
+		VpnControl.record_journal_save("journal_export_saved", destination)
 	_finish_journal_save("Логи сохранены." if written else "Не удалось записать логи полностью. Повторите сохранение.", Constants.AlertKind.SUCCESS if written else Constants.AlertKind.ERROR)
 
 

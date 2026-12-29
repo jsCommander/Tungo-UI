@@ -246,8 +246,8 @@ msgstr "Error reports"
 msgid "Отправлять отчёты автоматически"
 msgstr "Send reports automatically"
 
-msgid "Отчёты помогают нам исправлять ошибки, чтобы VPN работал стабильнее на вашем устройстве."
-msgstr "Reports help us fix bugs so the VPN runs more reliably on your device."
+msgid "При включении отправятся накопленные и новые отчёты. В них могут быть пути к файлам и сетевые адреса. Имя профиля и адрес VPN-сервера скрыты."
+msgstr "Turning this on sends queued and new reports. They can include file paths and network addresses. The profile name and VPN server address are hidden."
 
 msgid "Сохранить"
 msgstr "Save"

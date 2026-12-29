@@ -9,9 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,10 +17,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/journal"
 )
 
 const releaseRepository = "https://github.com/jsCommander/Tungo-UI/releases"
@@ -335,7 +333,10 @@ func (s *Service) read(ctx context.Context, address string, limit int64) ([]byte
 	}
 	defer response.Body.Close()
 	payload, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
-	if err != nil || int64(len(payload)) > limit {
+	if err != nil {
+		return nil, fmt.Errorf("read update response: %w", err)
+	}
+	if int64(len(payload)) > limit {
 		return nil, diagnosticError("invalid update response size")
 	}
 	return payload, nil
@@ -373,30 +374,7 @@ func (s *Service) reportFailure(code models.ErrorCode, err error) {
 	if s.report == nil || err == nil || errors.Is(err, context.Canceled) {
 		return
 	}
-	// Network and filesystem errors can contain signed download URLs or private paths.
-	var known diagnosticError
-	var network *url.Error
-	var timeout net.Error
-	var filesystem *os.PathError
-	var rename *os.LinkError
-	var reason string
-	switch {
-	case errors.As(err, &known):
-		reason = known.Error()
-	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
-		reason = "request timed out"
-	case errors.Is(err, syscall.ENOSPC):
-		reason = "not enough free storage"
-	case errors.Is(err, os.ErrPermission):
-		reason = "access denied"
-	case errors.As(err, &filesystem), errors.As(err, &rename):
-		reason = "could not read or write the local update file"
-	case errors.As(err, &network):
-		reason = fmt.Sprintf("network request failed (%T)", network.Err)
-	default:
-		reason = fmt.Sprintf("unexpected failure (%T)", err)
-	}
-	s.report(code.String() + ": " + reason)
+	s.report(code.String() + ": " + journal.ErrorMessage(err))
 }
 
 func releaseURL(version string) string {

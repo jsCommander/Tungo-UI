@@ -30,7 +30,7 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 		if err == nil {
 			defer stop()
 		} else {
-			monitor.Log(ctx, "warn", "IOKit power registration failed · reason="+journal.ErrorKind(err))
+			monitor.Log(ctx, "warn", "IOKit power registration failed · reason="+journal.ErrorMessage(err))
 			power = nil
 		}
 		changes := watchRoutes(ctx)
@@ -93,13 +93,13 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 func watchRoutes(ctx context.Context) <-chan string {
 	fd, err := unix.Socket(unix.AF_ROUTE, unix.SOCK_RAW, unix.AF_UNSPEC)
 	if err != nil {
-		monitor.Log(ctx, "warn", "AF_ROUTE socket creation failed · reason="+journal.ErrorKind(err))
+		monitor.Log(ctx, "warn", "AF_ROUTE socket creation failed · reason="+journal.ErrorMessage(err))
 		return nil
 	}
 	unix.CloseOnExec(fd)
 	if err := unix.SetNonblock(fd, true); err != nil {
 		_ = unix.Close(fd)
-		monitor.Log(ctx, "warn", "AF_ROUTE nonblocking setup failed · reason="+journal.ErrorKind(err))
+		monitor.Log(ctx, "warn", "AF_ROUTE nonblocking setup failed · reason="+journal.ErrorMessage(err))
 		return nil
 	}
 	socket := os.NewFile(uintptr(fd), "routing socket")
@@ -113,7 +113,7 @@ func watchRoutes(ctx context.Context) <-chan string {
 		for ctx.Err() == nil {
 			n, err := socket.Read(buf)
 			if err != nil && !errors.Is(err, unix.ENOBUFS) {
-				monitor.Log(ctx, "warn", "AF_ROUTE read failed · reason="+journal.ErrorKind(err))
+				monitor.Log(ctx, "warn", "AF_ROUTE read failed · reason="+journal.ErrorMessage(err))
 				return
 			}
 			source := "AF_ROUTE buffer overflow"
@@ -182,11 +182,11 @@ func isDefaultRoute(m *route.RouteMessage) bool {
 func currentNetwork() (string, bool, string) {
 	data, err := route.FetchRIB(unix.AF_UNSPEC, route.RIBTypeRoute, 0)
 	if err != nil {
-		return "", false, "FetchRIB failed · reason=" + journal.ErrorKind(err)
+		return "", false, "FetchRIB failed · reason=" + journal.ErrorMessage(err)
 	}
 	messages, err := route.ParseRIB(route.RIBTypeRoute, data)
 	if err != nil {
-		return "", false, "ParseRIB failed · reason=" + journal.ErrorKind(err)
+		return "", false, "ParseRIB failed · reason=" + journal.ErrorMessage(err)
 	}
 	var routes []string
 	var down, failed int
