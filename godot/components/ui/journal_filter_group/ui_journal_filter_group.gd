@@ -4,6 +4,15 @@ class_name JournalFilterGroup extends VBoxContainer
 
 const LEVELS: PackedStringArray = ["DEBUG", "INFO", "WARN", "ERROR"]
 const RECENT_COUNTS: PackedInt32Array = [100, 500, 1000, 5000]
+const OPTION_HINTS: Dictionary[String, String] = {
+	"UI": "Действия в приложении, например открытие настроек.",
+	"CORE": "Передача данных между устройством и VPN-сервером.",
+	"SERVICE": "Подключение, отключение и восстановление VPN.",
+	"DEBUG": "Технические подробности для поиска причин сбоя.",
+	"INFO": "Обычные события, например успешное подключение.",
+	"WARN": "Возможная проблема. VPN может продолжать работать.",
+	"ERROR": "Что-то не получилось, например подключиться к серверу.",
+}
 
 # --- @onready ---
 
@@ -19,8 +28,8 @@ const RECENT_COUNTS: PackedInt32Array = [100, 500, 1000, 5000]
 
 func _ready() -> void:
 	var defaults: JournalQuery = JournalQuery.new()
-	source_field.configure("Источники", defaults.sources, defaults.sources, false)
-	level_field.configure("Уровни", LEVELS, defaults.levels, false)
+	source_field.configure("Источники", defaults.sources, defaults.sources, false, OPTION_HINTS)
+	level_field.configure("Уровни", LEVELS, defaults.levels, false, OPTION_HINTS)
 	for id: Constants.JournalExportPeriod in Constants.JOURNAL_EXPORT_LABELS:
 		period_field.select.add_item(Constants.JOURNAL_EXPORT_LABELS[id], id)
 	for count: int in RECENT_COUNTS:

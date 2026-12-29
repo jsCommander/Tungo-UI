@@ -53,7 +53,7 @@ unique_name_in_owner = true
 layout_mode = 2
 button_pressed = true
 text = "Автопрокрутка"
-tooltip_text = "Следовать за новыми записями. Ручная прокрутка отключает слежение."
+tooltip_text = "Новые записи сразу видны внизу журнала. Если прокрутить журнал вверх, автопрокрутка выключится."
 
 [node name="LogExport" parent="Scroll/Column/Toolbar/Actions" instance=ExtResource("icon_button")]
 unique_name_in_owner = true

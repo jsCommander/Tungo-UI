@@ -2,6 +2,10 @@ class_name KitCopyLabel extends RichTextLabel
 
 # --- Lifecycle ---
 
+func _make_custom_tooltip(for_text: String) -> Object:
+	return KitControlSize.make_hint(self, for_text)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if selection_enabled and event is InputEventScreenTouch and not event.pressed and not event.canceled:
 		_show_selection_menu.call_deferred(event.position)

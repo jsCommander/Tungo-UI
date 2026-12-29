@@ -7,6 +7,11 @@ const TRAFFIC_COLUMN_MIN_WIDTH: float = 200.0
 const CONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plug.svg")
 const DISCONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/unplug.svg")
 const ADD_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plus.svg")
+const TRANSPORT_HINTS: Dictionary[Constants.Transport, String] = {
+	Constants.Transport.UDP: "UDP: данные отправляются без ожидания\nподтверждения доставки.",
+	Constants.Transport.TCP: "TCP: потерянные данные отправляются\nповторно и приходят по порядку.",
+	Constants.Transport.WSS: "WSS: подключение через защищённый\nвеб-канал WebSocket.",
+}
 
 # --- Signals ---
 
@@ -60,6 +65,7 @@ signal mascot_petted
 @onready var session_rx: Label = %SessionRx
 @onready var session_tx: Label = %SessionTx
 @onready var session_interruptions: Label = %SessionInterruptions
+@onready var touch_hint: KitTouchHint = %TouchHint
 
 # --- State ---
 
@@ -85,8 +91,26 @@ func _ready() -> void:
 	add_profile.pressed.connect(import_requested.emit)
 	check_connection.pressed.connect(connection_check_requested.emit)
 	profile.item_selected.connect(profile_selected.emit)
+	for table: GridContainer in [status_values, session_values, session_summary]:
+		for index: int in range(0, table.get_child_count(), 2):
+			var caption: Label = table.get_child(index) as Label
+			if caption.tooltip_text.is_empty():
+				continue
+			var value: Label = table.get_child(index + 1) as Label
+			for cell: KitHintLabel in [caption, value]:
+				cell.mouse_filter = Control.MOUSE_FILTER_PASS
+				cell.mouse_default_cursor_shape = Control.CURSOR_HELP
+				cell.tooltip_text = caption.tooltip_text
+				cell.hint_title = caption.text
+				cell.gui_input.connect(_on_statistic_input.bind(cell))
 	power.pressed.connect(power_requested.emit)
 	scope.mascot.petted.connect(mascot_petted.emit)
+
+# --- Handlers ---
+
+func _on_statistic_input(event: InputEvent, cell: KitHintLabel) -> void:
+	if event is InputEventScreenTouch and event.pressed and event.index == 0:
+		touch_hint.begin(cell, cell.get_global_transform_with_canvas() * event.position)
 
 # --- Public ---
 
@@ -114,9 +138,8 @@ func present_profiles(profiles: Array[ProfileInfo], selected: int) -> void:
 		return
 	for index: int in profiles.size():
 		var item: ProfileInfo = profiles[index]
-		profile.add_item(item.name)
+		profile.add_item(item.name, -1, TRANSPORT_HINTS.get(item.transport, ""))
 		profile.set_item_icon(index, VpnPresentation.TRANSPORT_BADGES.get(item.transport))
-		profile.choices.set_item_tooltip(index, VpnPresentation.transport_name(item.transport))
 	profile.select(selected)
 	if selected >= 0:
 		profile.accessibility_description = VpnPresentation.transport_name(profiles[selected].transport)
@@ -257,7 +280,7 @@ func _present_hero_status(state: Constants.ConnectionState, status_text: String,
 	if hero_status.text != caption:
 		hero_status.text = caption
 	hero_status.set_selectable(failed)
-	hero_status.tooltip_text = connection_status.text if failed and hero_status.text != connection_status.text else ""
+	hero_status.tooltip_text = VpnPresentation.error_message(error_code) if failed else ""
 	hero_status.size_flags_horizontal = Control.SIZE_FILL if status_spinner.visible else Control.SIZE_EXPAND_FILL
 	var wrap: bool = pending or failed or state in [Constants.ConnectionState.WAITING_FOR_NETWORK, Constants.ConnectionState.WAITING_FOR_DEVICE_WAKE_UP]
 	hero_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF

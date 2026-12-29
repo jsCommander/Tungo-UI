@@ -48,6 +48,16 @@ func _configure() -> void:
 	set_color("slot", "Industrial", Color("64717b") if light else Color("0d1318"))
 	set_color("selection", "Industrial", Color("725514") if light else Color("f1cb50"))
 	set_color("font_color", "Label", text)
+	var hint: StyleBox = _metal(Color("fff9e6") if light else Color("1b232a"),
+		high, steel.darkened(0.35), shadow, 8, 2, Vector4(14, 10, 14, 12))
+	set_stylebox("panel", "TooltipPanel", hint)
+	set_type_variation(&"KitTouchHint", &"PanelContainer")
+	set_stylebox("panel", "KitTouchHint", hint)
+	set_type_variation(&"KitHintTitle", &"Label")
+	set_font("font", "KitHintTitle", BOLD)
+	set_color("font_color", "KitHintTitle", Color("774600") if light else Color("ffdb68"))
+	set_color("font_color", "TooltipLabel", text)
+	set_constant("line_spacing", "TooltipLabel", 3)
 	set_type_variation("Muted", "Label")
 	set_color("font_color", "Muted", muted)
 	for heading: String in ["Heading", "SectionHeading"]:

@@ -32,7 +32,7 @@ func add_to_grid(grid: GridContainer) -> void:
 func present(text: String, pending: bool, detail: String = "", tone: Constants.AlertKind = Constants.AlertKind.INFO) -> void:
 	result.text = text
 	result.visible = not pending
-	outcome.tooltip_text = detail
+	result.tooltip_text = detail
 	var row_tone: Constants.AlertKind = Constants.AlertKind.WARNING if pending else tone
 	var color_name: StringName = ROW_COLORS[row_tone]
 	for label: Label in [caption, result]:

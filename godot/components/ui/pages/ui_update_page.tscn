@@ -39,10 +39,11 @@ autowrap_mode = 3
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Row" type="HBoxContainer" parent="Column/Actions"]
+[node name="Row" type="HFlowContainer" parent="Column/Actions"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
 
 [node name="Check" parent="Column/Actions/Row" instance=ExtResource("button")]
 unique_name_in_owner = true
@@ -55,10 +56,9 @@ text = "Проверить"
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-size_flags_horizontal = 3
+size_flags_horizontal = 0
 theme_type_variation = &"KitLabeledIconButton"
 text = "Установить"
-text_overrun_behavior = 3
 
 [node name="Progress" parent="Column/Actions/Row" instance=ExtResource("progress")]
 unique_name_in_owner = true

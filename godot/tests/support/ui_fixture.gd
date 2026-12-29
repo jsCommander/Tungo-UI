@@ -340,6 +340,15 @@ func tap(control: Control) -> void:
 	await frames()
 
 
+func hold(control: Control, duration: float) -> void:
+	if not tests.check(can_press_center(control), "The hold target is reachable"):
+		return
+	var point: Vector2 = control.get_global_rect().get_center()
+	await _touch(point, true)
+	await get_tree().create_timer(duration, true, false, true).timeout
+	await _touch(point, false)
+
+
 func swipe(point: Vector2, distance: float = -96.0, release_in_motion: bool = false, direction: Vector2 = Vector2.DOWN) -> void:
 	await _touch(point, true)
 	for step: int in 8:

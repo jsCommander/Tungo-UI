@@ -1,4 +1,6 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_hint_label.gd" id="hint"]
 
 [ext_resource type="Script" path="res://components/ui/profile_row/ui_profile_row.gd" id="script"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/pencil.svg" id="pencil"]
@@ -29,6 +31,9 @@ autowrap_mode = 3
 max_lines_visible = 2
 
 [node name="Endpoint" type="Label" parent="Row/Labels"]
+script = ExtResource("hint")
+show_clipped_text = true
+auto_translate_mode = 2
 unique_name_in_owner = true
 mouse_filter = 1
 layout_mode = 2
@@ -49,6 +54,7 @@ size_flags_vertical = 4
 mouse_filter = 2
 
 [node name="Status" type="Label" parent="Row/Labels/Badges"]
+script = ExtResource("hint")
 unique_name_in_owner = true
 visible = false
 layout_mode = 2

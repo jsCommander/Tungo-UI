@@ -1,4 +1,8 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_touch_hint.gd" id="touch_hint"]
+
+[ext_resource type="Script" path="res://components/ui/ui_kit/controls/ui_kit_hint_label.gd" id="hint"]
 
 [ext_resource type="Script" path="res://components/ui/ui_kit/screens/ui_kit_home.gd" id="1"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_copy_label.tscn" id="copy_label"]
@@ -188,6 +192,8 @@ theme_type_variation = &"KitStripValue"
 text = "Соединение"
 
 [node name="ConnectionStatus" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/TrafficReadouts/StatusValues"]
+script = ExtResource("hint")
+mouse_filter = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"KitStripValue"
@@ -200,8 +206,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"KitStripValue"
 text = "RX"
+script = ExtResource("hint")
+tooltip_text = "С какой скоростью устройство сейчас получает данные через VPN. Например, когда вы смотрите видео."
 
 [node name="Download" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/TrafficReadouts/StatusValues"]
+script = ExtResource("hint")
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"KitStripValue"
@@ -213,8 +222,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"KitStripValue"
 text = "TX"
+script = ExtResource("hint")
+tooltip_text = "С какой скоростью устройство сейчас отправляет данные через VPN. Например, когда вы отправляете фото."
 
 [node name="Upload" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/TrafficReadouts/StatusValues"]
+script = ExtResource("hint")
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"KitStripValue"
@@ -233,9 +245,11 @@ columns = 2
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Обрывы за сеанс"
-tooltip_text = "Сколько раз прерывалось установленное VPN-соединение"
+script = ExtResource("hint")
+tooltip_text = "Сколько раз VPN терял связь. Если при смене сети связь пропала один раз, даже пять попыток её вернуть считаются одним обрывом."
 
 [node name="SessionInterruptions" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/StatusPlate/TrafficReadouts/SessionSummary"]
+script = ExtResource("hint")
 unique_name_in_owner = true
 layout_mode = 2
 text = "—"
@@ -259,9 +273,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"KitStripValue"
 text = "Время сеанса"
-tooltip_text = "Время сессии"
+script = ExtResource("hint")
+tooltip_text = "Сколько времени VPN был подключён за этот сеанс. После автоматического переподключения отсчёт продолжается."
 
 [node name="SessionTime" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+script = ExtResource("hint")
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"KitStripValue"
@@ -272,8 +288,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"KitStripValue"
 text = "Всего RX"
+script = ExtResource("hint")
+tooltip_text = "Сколько данных устройство получило через VPN за этот сеанс, включая загруженные файлы и видео."
 
 [node name="SessionRx" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+script = ExtResource("hint")
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"KitStripValue"
@@ -284,9 +303,21 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"KitStripValue"
 text = "Всего TX"
+script = ExtResource("hint")
+tooltip_text = "Сколько данных устройство отправило через VPN за этот сеанс, включая сообщения и фото."
 
 [node name="SessionTx" type="Label" parent="Grid/Upper/StatusCell/StatusBlock/Readout/Readouts/SessionPlate/SessionValues"]
+script = ExtResource("hint")
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"KitStripValue"
 horizontal_alignment = 2
+
+[node name="TouchHint" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 32
+top_level = true
+mouse_filter = 2
+theme_type_variation = &"KitTouchHint"
+script = ExtResource("touch_hint")

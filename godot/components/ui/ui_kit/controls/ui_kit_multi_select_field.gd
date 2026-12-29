@@ -27,7 +27,7 @@ func _on_option_pressed(index: int) -> void:
 
 # --- Public ---
 
-func configure(label: String, options: PackedStringArray, selected: PackedStringArray, toolbar: bool) -> void:
+func configure(label: String, options: PackedStringArray, selected: PackedStringArray, toolbar: bool, hints: Dictionary[String, String] = {}) -> void:
 	caption.text = label
 	caption.visible = not toolbar
 	menu.accessibility_name = label
@@ -35,6 +35,8 @@ func configure(label: String, options: PackedStringArray, selected: PackedString
 	popup.clear()
 	for option: String in options:
 		popup.add_check_item(option)
+		if hints.has(option):
+			popup.set_item_tooltip(popup.item_count - 1, hints[option])
 	present(selected)
 
 

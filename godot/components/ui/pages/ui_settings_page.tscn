@@ -26,23 +26,11 @@ layout_mode = 2
 mouse_filter = 1
 text = "Профили"
 
-[node name="SectionLogs" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 1
-text = "Логи"
-
 [node name="SectionAppearance" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 1
 text = "Внешний вид"
-
-[node name="SectionRouting" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 1
-text = "Маршрутизация"
 
 [node name="SectionSound" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
 unique_name_in_owner = true
@@ -50,17 +38,29 @@ layout_mode = 2
 mouse_filter = 1
 text = "Звук"
 
-[node name="SectionReports" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+[node name="SectionRouting" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 1
-text = "Отчёты об ошибках"
+text = "Маршрутизация"
+
+[node name="SectionLogs" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Логи"
 
 [node name="SectionUpdate" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 1
 text = "Обновление"
+
+[node name="SectionReports" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Отчёты об ошибках"
 
 [node name="SectionAbout" parent="Column/SettingsSections/Column" instance=ExtResource("button")]
 unique_name_in_owner = true

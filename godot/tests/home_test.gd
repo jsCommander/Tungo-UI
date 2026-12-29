@@ -15,6 +15,27 @@ func _ready() -> void:
 
 func _run() -> void:
 	await tests.describe("Home", func() -> void:
+		await tests.it("explains interruptions on hold without blocking the phone", func() -> void:
+			await story.open(Vector2i(320, 480))
+			story.view.snapshot.state = Constants.ConnectionState.CONNECTED
+			story.view.snapshot.active_profile_id = story.view.profiles[0].id
+			story.view.snapshot.stats.interruptions = 1
+			story.shell.present(story.view)
+			await story.frames()
+			story.touch_mode()
+			var home: HomePage = story.shell.home
+			await story.tap(home.session_interruptions)
+			tests.check(not home.touch_hint.visible and not story.shell.dialog_manager.is_open, "A tap leaves the screen clear")
+			await story.swipe(home.session_interruptions.get_global_rect().get_center(), -34.0)
+			await story.hold(home.session_interruptions, 0.65)
+			tests.check(home.touch_hint.is_visible_in_tree() and not story.shell.dialog_manager.is_open, "Holding shows help without a dialog")
+			await story.capture("interruptions-touch")
+			await story.until(func() -> bool: return not home.touch_hint.visible, "Help disappears automatically")
+			await story.hold(home.rx, 0.65)
+			await story.tap(story.shell.nav_settings)
+			tests.check(story.shell.settings_page.is_visible_in_tree() and story.disconnections == 0, "The next tap navigates immediately")
+		)
+
 		await tests.it("keeps connection controls reachable when the window grows and shrinks", func() -> void:
 			SD.set_theme_mode(Constants.ThemeMode.LIGHT)
 			await story.open()

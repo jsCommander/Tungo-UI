@@ -165,8 +165,12 @@ func show_inline_choices(host: PanelContainer, available_height: float) -> void:
 	choices.ensure_current_is_visible()
 
 
-func add_item(label: String, id: int = -1) -> void:
+func add_item(label: String, id: int = -1, hint: String = "") -> void:
 	var index: int = choices.add_item(label)
+	# ItemList otherwise falls back to repeating the option text on hover.
+	choices.set_item_tooltip_enabled(index, not hint.is_empty())
+	if not hint.is_empty():
+		choices.set_item_tooltip(index, hint)
 	_ids.append(index if id == -1 else id)
 	if selected == -1:
 		select(index)

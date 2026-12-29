@@ -54,8 +54,8 @@ msgstr "Filters"
 msgid "Автопрокрутка"
 msgstr "Auto-scroll"
 
-msgid "Следовать за новыми записями. Ручная прокрутка отключает слежение."
-msgstr "Follow new entries. Scrolling manually pauses following."
+msgid "Новые записи сразу видны внизу журнала. Если прокрутить журнал вверх, автопрокрутка выключится."
+msgstr "New entries appear at the bottom of the log. Scrolling up turns off auto-scroll."
 
 msgid "Экспорт логов"
 msgstr "Export logs"
@@ -87,8 +87,35 @@ msgstr "Developers"
 msgid "Масштаб интерфейса"
 msgstr "Interface scale"
 
-msgid "Размер текста и элементов"
-msgstr "Size of text and controls"
+msgid "UDP: данные отправляются без ожидания\nподтверждения доставки."
+msgstr "UDP: sends data without waiting for\nconfirmation that it arrived."
+
+msgid "TCP: потерянные данные отправляются\nповторно и приходят по порядку."
+msgstr "TCP: resends missing data and delivers\nit in the original order."
+
+msgid "WSS: подключение через защищённый\nвеб-канал WebSocket."
+msgstr "WSS: connects over a secure web\nconnection using WebSocket."
+
+msgid "Действия в приложении, например открытие настроек."
+msgstr "Actions in the app, such as opening Settings."
+
+msgid "Передача данных между устройством и VPN-сервером."
+msgstr "Data transfers between your device and the VPN server."
+
+msgid "Подключение, отключение и восстановление VPN."
+msgstr "Connecting, disconnecting and reconnecting the VPN."
+
+msgid "Технические подробности для поиска причин сбоя."
+msgstr "Technical details for investigating a problem."
+
+msgid "Обычные события, например успешное подключение."
+msgstr "Routine events, such as a successful connection."
+
+msgid "Возможная проблема. VPN может продолжать работать."
+msgstr "A possible problem. The VPN may still be working."
+
+msgid "Что-то не получилось, например подключиться к серверу."
+msgstr "Something failed, such as connecting to the server."
 
 msgid "Тема оформления"
 msgstr "Theme"
@@ -369,14 +396,32 @@ msgstr "Connection"
 msgid "Обрывы за сеанс"
 msgstr "Interruptions this session"
 
-msgid "Сколько раз прерывалось установленное VPN-соединение"
-msgstr "How many times the VPN connection was interrupted"
+msgid "Сколько раз VPN терял связь. Если при смене сети связь пропала один раз, даже пять попыток её вернуть считаются одним обрывом."
+msgstr "How often the VPN lost its connection. If it dropped once while switching networks, even five attempts to reconnect count as one interruption."
+
+msgid "С какой скоростью устройство сейчас получает данные через VPN. Например, когда вы смотрите видео."
+msgstr "How fast your device is receiving data through the VPN, for example when you watch a video."
+
+msgid "С какой скоростью устройство сейчас отправляет данные через VPN. Например, когда вы отправляете фото."
+msgstr "How fast your device is sending data through the VPN, for example when you share a photo."
+
+msgid "Сколько данных устройство получило через VPN за этот сеанс, включая загруженные файлы и видео."
+msgstr "How much data your device has received through the VPN this session, including downloads and videos."
+
+msgid "Сколько данных устройство отправило через VPN за этот сеанс, включая сообщения и фото."
+msgstr "How much data your device has sent through the VPN this session, including messages and photos."
+
+msgid "Чтобы подключиться, нажмите на карандаш и вставьте новые настройки VPN."
+msgstr "To connect, select the pencil icon and paste your new VPN settings."
+
+msgid "VPN использует этот профиль. Чтобы изменить или удалить его, сначала отключите VPN."
+msgstr "The VPN is using this profile. Disconnect the VPN before editing or deleting it."
 
 msgid "Время сеанса"
 msgstr "Session time"
 
-msgid "Время сессии"
-msgstr "Session time"
+msgid "Сколько времени VPN был подключён за этот сеанс. После автоматического переподключения отсчёт продолжается."
+msgstr "How long the VPN has been connected this session. The timer resumes when the VPN reconnects automatically."
 
 msgid "Всего RX"
 msgstr "Total RX"
