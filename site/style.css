@@ -92,16 +92,13 @@ h2 {
 .header-inner { min-height: 3.75rem; }
 .header-inner nav { flex-wrap: wrap; }
 
-.brand, nav {
+nav {
   display: flex;
   align-items: center;
   gap: clamp(.65rem, 3vw, 1.5rem);
 }
 
-.brand {
-  gap: .5rem;
-  font-weight: 750;
-}
+.brand { font-weight: 750; }
 
 .site-header a {
   color: var(--text);
@@ -114,14 +111,36 @@ h2 {
   padding-block: clamp(2.25rem, 6vw, 4.75rem);
 }
 
+.preview {
+  display: block;
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  overflow: hidden;
+}
+
+.preview canvas {
+  position: absolute;
+  pointer-events: none;
+}
+
+.preview-toggle:not([hidden]) {
+  display: block;
+  margin: .5rem auto 0;
+  padding: .5rem;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
 .screenshots {
   display: grid;
   grid-template-columns: minmax(0, 3.21fr) minmax(0, 1fr);
   gap: clamp(1rem, 3vw, 2rem);
   margin-top: clamp(1.25rem, 3vw, 2rem);
 }
-
-.screenshots a { display: block; }
 
 figcaption {
   margin-top: .5rem;
@@ -158,8 +177,6 @@ figcaption {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--border);
-  border-radius: .75rem;
 }
 
 .download-banner {
