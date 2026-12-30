@@ -66,10 +66,7 @@ func TestOutboxMigrationPreservesOnlyUndeliveredReports(t *testing.T) {
 	if err != nil || next.ID != 4 {
 		t.Fatal("Wrong jobs after migration", next.ID, err)
 	}
-	if err := m.RollbackLast(); err != nil {
-		t.Fatal(err)
-	}
-	if err := m.RollbackLast(); err != nil {
+	if err := m.RollbackTo("20261227000002"); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.RollbackLast(); err == nil {

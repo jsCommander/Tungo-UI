@@ -54,7 +54,7 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 		t.Fatal("migrate", err)
 	}
 	var count int64
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 9 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 10 {
 		t.Fatal("migration status was not recorded exactly once", err)
 	}
 	if db.Migrator().HasTable("log_entries") ||
@@ -74,8 +74,11 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 	if err := migrator.Migrate(); err != nil {
 		t.Fatal("applied schema ran again", err)
 	}
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 9 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 10 {
 		t.Fatal("reopening duplicated migration status", err)
+	}
+	if err := migrator.RollbackLast(); err != nil {
+		t.Fatal("rollback debug cleanup marker", err)
 	}
 	if err := migrator.RollbackLast(); err != nil || db.Migrator().HasColumn("journal_entries", "report_message") {
 		t.Fatal("rollback report message", err)
@@ -126,6 +129,44 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 	}
 	if err := migrator.Migrate(); err != nil {
 		t.Fatal("reapply", err)
+	}
+}
+
+func TestDebugCleanupOnlyDeletesPreUpgradeDebugEntries(t *testing.T) {
+	db := schemaTestDB(t)
+	m := schemaMigrator(db, schemaMigrations(false))
+	if err := m.MigrateTo("20261229000000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO journal_entries
+		(time, level, source, component, message, search_text, profile_name, session_id)
+		VALUES ('2026-12-29T10:00:00Z', 'debug', 'SERVICE', 'STATS', 'VPN stats: RX 42 B', '', '', ''),
+		       ('2026-12-29T10:00:01Z', 'info', 'SERVICE', 'VPN', 'Connected', '', '', ''),
+		       ('2026-12-29T10:00:02Z', 'warn', 'SERVICE', 'STATS', 'Warning', '', '', ''),
+		       ('2026-12-29T10:00:03Z', 'error', 'SERVICE', 'VPN', 'Failure', '', '', ''),
+		       ('2026-12-29T10:00:04Z', 'DEBUG', 'UI', 'HTTP', 'Request', '', '', '')`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	journal := &Database{db: db, read: db}
+	entry, err := journal.AppendJournalEntry(models.JournalEntry{
+		Time: utils.UTCTimestamp(time.Now()), Level: "debug", Source: "UI", Message: "New debug event",
+	})
+	if err != nil || entry.ID != 6 {
+		t.Fatal("journal sequence changed", entry.ID, err)
+	}
+	if err := m.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	var ids string
+	if err := db.Raw(`SELECT group_concat(id) FROM (SELECT id FROM journal_entries ORDER BY id)`).Row().Scan(&ids); err != nil || ids != "2,3,4,6" {
+		t.Fatal("unexpected journal after reopening", ids, err)
+	}
+	var queued int64
+	if err := db.Raw(`SELECT error_id FROM telemetry_outbox`).Row().Scan(&queued); err != nil || queued != 4 {
+		t.Fatal("pending error report lost", queued, err)
 	}
 }
 
@@ -339,7 +380,7 @@ func TestGORMAdoptsExistingSQLiteWithoutRewritingData(t *testing.T) {
 		t.Fatal("existing profile order changed", err)
 	}
 	var count int
-	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 9 {
+	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 10 {
 		t.Fatal("existing SQLite schema was not adopted and upgraded", err)
 	}
 }

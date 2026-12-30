@@ -15,18 +15,19 @@ import (
 )
 
 type Application struct {
-	db         *database.Database
-	profiles   *profiles.Profiles
-	journal    *journal.Journal
-	settings   *settings.Settings
-	sender     *telemetry.Sender
-	connection *vpnconnection.VPNConnectionManager
-	test       bool
-	shutdown   sync.Mutex // Only Close and explicit shutdown compete.
-	active     atomic.Int64
-	drained    chan struct{}
-	closed     bool
-	changed    chan struct{}
+	db            *database.Database
+	profiles      *profiles.Profiles
+	journal       *journal.Journal
+	stopRetention func()
+	settings      *settings.Settings
+	sender        *telemetry.Sender
+	connection    *vpnconnection.VPNConnectionManager
+	test          bool
+	shutdown      sync.Mutex // Only Close and explicit shutdown compete.
+	active        atomic.Int64
+	drained       chan struct{}
+	closed        bool
+	changed       chan struct{}
 }
 
 // NewApplication explicitly imports legacy data before constructing services.
@@ -69,6 +70,7 @@ func NewApplication(db *database.Database, runner vpnconnection.TunnelRunner, te
 		entry.Component = "VPN"
 		logs.Append(entry)
 	}
+	c.stopRetention = logs.StartRetention(c.notify)
 	return c, nil
 }
 
@@ -164,6 +166,7 @@ func (c *Application) Close() {
 		return
 	}
 	c.closed = true
+	c.stopRetention()
 	if c.active.Load() >= 0 {
 		c.drain()
 	}

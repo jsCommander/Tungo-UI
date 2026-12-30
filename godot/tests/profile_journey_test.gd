@@ -125,8 +125,9 @@ func _run() -> void:
 			var periods: Array[String] = []
 			for index: int in period.item_count:
 				periods.append(period.get_item_text(index))
-			tests.check(periods == ["За последний час", "С запуска службы", "За последние 6 часов", "За этот день", "За 3 дня", "За неделю", "Весь журнал"], "The export offers all seven periods in order")
+			tests.check(periods == ["За последний час", "Последний сеанс VPN", "С запуска приложения", "За последние 6 часов", "За этот день", "За 3 дня", "За неделю", "Весь журнал"], "File export offers all eight periods")
 			tests.check(period.text == "За 3 дня" and period.get_selected_id() == Constants.JournalExportPeriod.THREE_DAYS, "The export defaults to the last three days")
+			tests.check(not (dialog.get_node("%Copy") as Button).is_visible_in_tree(), "File export only offers downloading")
 			await story.click(dialog.get_node("%Close") as Button)
 			tests.check(not story.shell.dialog_manager.is_open and not story.shell.journal_screen.export_dialog.visible, "Closing the modal does not start an export")
 			await story.click(story.shell.journal_screen.log_export)
@@ -155,24 +156,44 @@ func _run() -> void:
 			await story.click(download)
 			if not await story.until(func() -> bool: return story.shell.journal_screen.export_dialog.visible, "The journal export is loaded from the backend"):
 				return
-			_export_filename = "tungo-%s-%s.txt" % [Constants.VERSION, Time.get_date_string_from_system()]
-			tests.check(story.shell.journal_screen.export_dialog.current_file == _export_filename, "The default export name includes the app version and local date")
+			_export_filename = story.shell.journal_screen.export_dialog.current_file
+			var prefix: String = "tungo-%s-%s_" % [Constants.VERSION, Time.get_date_string_from_system()]
+			var clock: RegEx = RegEx.create_from_string(r"^\d{2}-\d{2}-\d{2}\.\d{3}\.txt$")
+			tests.check(_export_filename.begins_with(prefix) and clock.search(_export_filename.trim_prefix(prefix)) != null, "The export name includes the version, local date, time and milliseconds")
 			var export_path: String = _directory.path_join(_export_filename)
 			await story.key(KEY_ENTER, story.shell.journal_screen.export_dialog)
 			var exported: String = FileAccess.get_file_as_string(export_path)
-			tests.check(exported.begins_with("Exported at: "), "The text file starts with the export timestamp")
+			tests.check(exported.begins_with("["), "The text file starts directly with a journal entry")
 			tests.check(exported.contains("Interface opened: version=" + Constants.VERSION) and exported.contains("TunGo backend started: version="), "Export preserves the interface and backend versions")
 			tests.check(exported.contains("[DEBUG] [HTTP ·") and exported.contains("Тестовый профиль") and story.shell.notice_overlay.alert.message_label.text == "Логи сохранены.", "Download saves logs for the chosen period independently of search")
 			await story.click(story.shell.notice_overlay.alert.dismiss)
+			await story.click(story.shell.journal_screen.log_export)
+			dialog = story.shell.dialog_manager.current_dialog
+			await story.click(dialog.get_node("%Download") as Button)
+			if not await story.until(func() -> bool: return story.shell.journal_screen.export_dialog.visible, "A second export opens the save dialog"):
+				return
+			tests.check(story.shell.journal_screen.export_dialog.current_file != _export_filename, "Consecutive exports have distinct names")
+			await story.key(KEY_ESCAPE, story.shell.journal_screen.export_dialog)
 			if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 				var clipboard: String = DisplayServer.clipboard_get()
-				await story.click(story.shell.journal_screen.log_export)
+				await story.click(story.shell.journal_screen.log_copy)
 				dialog = story.shell.dialog_manager.current_dialog
 				period_field = dialog.get_node("%Period") as KitSelectField
-				tests.check(period_field.select.text == "За 3 дня", "Reopening export defaults to the last three days again")
+				period = period_field.select
+				tests.check(period.item_count == 4 and period.get_selected_id() == Constants.JournalExportPeriod.HOUR, "Copy offers four periods and defaults to one hour")
+				for index: int in period.item_count:
+					tests.check(period.get_item_text(index) == periods[index], "Copy and download use the same period labels")
+				tests.check(not (dialog.get_node("%Download") as Button).is_visible_in_tree(), "Copy does not offer a file download")
+				await story.click(period)
+				await story.capture("logs-copy")
+				await story.key(KEY_DOWN)
+				await story.key(KEY_DOWN)
+				await story.key(KEY_ENTER)
+				tests.check(period.text == "С запуска приложения", "The application launch period is reachable")
 				await story.click(dialog.get_node("%Copy") as Button)
 				await story.until(func() -> bool: return story.shell.notice_overlay.alert.message_label.text == "Логи скопированы.", "Clipboard export confirms copying the selected period")
-				tests.check(DisplayServer.clipboard_get().contains("Тестовый профиль"), "Clipboard contains full diagnostics, even with no matches on screen")
+				var copied: String = DisplayServer.clipboard_get()
+				tests.check(copied.begins_with("[") and copied.contains("Тестовый профиль"), "Clipboard contains journal entries without an export header, even with no matches on screen")
 				DisplayServer.clipboard_set(clipboard)
 				await story.click(story.shell.notice_overlay.alert.dismiss)
 			await story.type_text(story.shell.journal_screen.log_search, "", true)

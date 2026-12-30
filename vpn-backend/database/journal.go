@@ -189,6 +189,13 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 	}
 	selection := db.Model(&journalRow{}).
 		Select("id, COALESCE(client_id, '') AS client_id, time, level, source, component, message, report_message, profile_name, session_id, backend_run_id, request_id")
+	if query.Period == "last_session" {
+		// UI and platform events can lack a session ID. Include the whole interval.
+		latest := db.Table("vpn_sessions").Select("started_at, ended_at").
+			Order("julianday(started_at) DESC, rowid DESC").Limit(1)
+		selection = selection.Joins(`JOIN (?) AS latest ON julianday(time) >= julianday(latest.started_at)
+			AND (latest.ended_at = '' OR julianday(time) <= julianday(latest.ended_at))`, latest)
+	}
 	if (sources != nil && len(sources) == 0) || (levels != nil && len(levels) == 0) {
 		selection = selection.Where("1 = 0")
 	}
@@ -235,6 +242,30 @@ func journalTimeBound(value string) (time.Time, error) {
 	default:
 		return time.Parse(time.RFC3339, value)
 	}
+}
+
+// PruneJournal removes a bounded batch and only those unprepared jobs whose
+// source errors expire with it. Prepared reports are independent of the journal.
+func (d *Database) PruneJournal(ctx context.Context, before time.Time, limit int) (int64, error) {
+	if limit <= 0 || before.IsZero() {
+		return 0, models.NewError("journal_query", "invalid cleanup bounds")
+	}
+	var removed int64
+	err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		expired := tx.Table("journal_entries INDEXED BY journal_entries_export_order").
+			Select("id").Where("julianday(time) < julianday(?)", utils.UTCTimestamp(before)).
+			Order("julianday(time), id").Limit(limit)
+		if err := tx.Exec("DELETE FROM telemetry_outbox WHERE error_id IN (?) AND report_id IS NULL", expired).Error; err != nil {
+			return err
+		}
+		result := tx.Exec("DELETE FROM journal_entries WHERE id IN (?)", expired)
+		removed = result.RowsAffected
+		return result.Error
+	})
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
 }
 
 func (d *Database) ClearJournal() error {

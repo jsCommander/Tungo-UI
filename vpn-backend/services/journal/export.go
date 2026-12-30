@@ -38,6 +38,7 @@ func (j *Journal) applyPeriod(query *models.JournalQuery) error {
 		query.From = utils.UTCTimestamp(now.Add(-3 * 24 * time.Hour))
 	case "week":
 		query.From = utils.UTCTimestamp(now.Add(-7 * 24 * time.Hour))
+	case "last_session": // SQLite resolves both bounds in the journal read snapshot.
 	case "all":
 	default:
 		return models.NewError("journal_query", "unknown journal period")
@@ -47,17 +48,8 @@ func (j *Journal) applyPeriod(query *models.JournalQuery) error {
 
 func (j *Journal) Export(ctx context.Context, query models.JournalQuery, output io.Writer) error {
 	writer := bufio.NewWriter(output)
-	exportedAt := utils.UTCTimestamp(time.Now())
-	headerWritten := false
 	clean := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
 	err := j.db.WalkJournal(ctx, query, func(entry models.JournalEntry) error {
-		// An empty response tells the UI there are no entries to save.
-		if !headerWritten {
-			if _, err := fmt.Fprintf(writer, "Exported at: %s\n", exportedAt); err != nil {
-				return err
-			}
-			headerWritten = true
-		}
 		component := entry.Source
 		if entry.Source == "SERVICE" && entry.Component == "HTTP" {
 			component = entry.Component

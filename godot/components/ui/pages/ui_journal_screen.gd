@@ -14,6 +14,7 @@ const JOURNAL_EXPORT_DIALOG: PackedScene = preload("res://components/ui/journal_
 @onready var log_scroll: ScrollContainer = log_panel.viewport
 @onready var log_text: RichTextLabel = %LogText
 @onready var log_export: Button = %LogExport
+@onready var log_copy: Button = %LogCopy
 @onready var log_clear: Button = %LogClear
 @onready var export_dialog: FileDialog = %ExportLogsDialog
 
@@ -67,7 +68,8 @@ func _ready() -> void:
 	log_scroll.get_v_scroll_bar().gui_input.connect(_on_log_scroll_input)
 	log_scroll.get_v_scroll_bar().changed.connect(_queue_log_follow)
 	log_scroll.scroll_started.connect(_on_log_scroll_started)
-	log_export.pressed.connect(_on_log_export)
+	log_export.pressed.connect(_on_log_export.bind(false))
+	log_copy.pressed.connect(_on_log_export.bind(true))
 	log_clear.pressed.connect(_on_log_clear)
 	export_dialog.file_selected.connect(_on_logs_file_selected)
 	export_dialog.canceled.connect(_on_logs_export_canceled)
@@ -123,14 +125,14 @@ func _on_log_scroll_started() -> void:
 		log_follow.set_pressed_no_signal(false)
 
 
-func _on_log_export() -> void:
-	if log_export.disabled or dialog_manager.is_open:
+func _on_log_export(to_clipboard: bool) -> void:
+	if log_export.disabled or (to_clipboard and log_copy.disabled) or dialog_manager.is_open:
 		return
-	var result: Dictionary = await dialog_manager.open_dialog(JOURNAL_EXPORT_DIALOG, {})
+	var result: Dictionary = await dialog_manager.open_dialog(JOURNAL_EXPORT_DIALOG, {"clipboard": to_clipboard})
 	if not result.has("period"):
 		return
 	_exporting = true
-	_export_to_clipboard = result["clipboard"]
+	_export_to_clipboard = to_clipboard
 	_update_export_button()
 	SB.journal_export_requested.emit(result["period"] as Constants.JournalExportPeriod)
 
@@ -188,8 +190,9 @@ func apply_theme(next_theme: Theme) -> void:
 func apply_density(density: Constants.UiDensity) -> void:
 	var compact: bool = density == Constants.UiDensity.COMPACT
 	log_export.text = "" if compact else "Экспорт"
+	log_copy.text = "" if compact else "Копировать"
 	log_clear.text = "" if compact else "Очистить"
-	for action: Button in [log_export, log_clear]:
+	for action: Button in [log_export, log_copy, log_clear]:
 		action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if compact else HORIZONTAL_ALIGNMENT_LEFT
 		action.expand_icon = compact
 		action.tooltip_text = action.accessibility_name if compact else ""
@@ -234,13 +237,20 @@ func _present_journal_export(content: String, message: String) -> void:
 		DisplayServer.clipboard_set(content)
 		_finish_journal_save("Логи скопированы.", Constants.AlertKind.SUCCESS)
 	else:
-		var filename: String = "tungo-%s-%s.txt" % [Constants.VERSION, Time.get_date_string_from_system()]
+		var filename: String = _export_filename()
 		if OS.has_feature("android"):
 			SB.journal_save_requested.emit(content, filename)
 		else:
 			_export_content = content
 			export_dialog.current_file = filename
 			export_dialog.popup_centered()
+
+
+func _export_filename() -> String:
+	var now_ms: int = int(Time.get_unix_time_from_system() * 1000.0)
+	var local_seconds: int = int(now_ms / 1000.0) + int(Time.get_time_zone_from_system()["bias"]) * 60
+	var stamp: String = Time.get_datetime_string_from_unix_time(local_seconds).replace("T", "_").replace(":", "-")
+	return "tungo-%s-%s.%03d.txt" % [Constants.VERSION, stamp, now_ms % 1000]
 
 
 func _present_local_journal_entries(entries: Array[JournalEntry]) -> void:
@@ -306,6 +316,7 @@ func _journal_filters() -> JournalQuery:
 func _update_export_button() -> void:
 	var live: bool = _view.synchronized and not _view.instance_id.is_empty()
 	log_export.disabled = _exporting or not live
+	log_copy.disabled = log_export.disabled or not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
 
 
 func _render_logs() -> void:
@@ -356,6 +367,8 @@ func _collect_logs() -> void:
 		if entry.id > 0:
 			ids[entry.id] = true
 		_displayed_logs.append(entry)
+	if _filters.period == Constants.JournalExportPeriod.LAST_SESSION:
+		return # Only the backend knows the session boundaries.
 	var persisted: Dictionary[String, bool] = {}
 	for entry: JournalEntry in _displayed_logs:
 		if not entry.client_id.is_empty():

@@ -43,6 +43,7 @@ var power_intent: Constants.PowerIntent:
 	get:
 		return _power_intent
 var local_journal_entries: Array[JournalEntry] = []
+var app_started_at: String = JournalEntry.timestamp(Time.get_unix_time_from_system() - Time.get_ticks_usec() / 1000000.0)
 
 var _view: VpnView = VpnView.new()
 var _api: VpnApiClient

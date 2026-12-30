@@ -128,9 +128,10 @@ func (s *Server) exportJournal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="TunGo.txt"`)
+	filename := "TunGo-" + time.Now().Format("2006-01-02_15-04-05.000") + ".txt"
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	response := &statusResponse{ResponseWriter: w, status: http.StatusOK}
-	http.ServeContent(response, r, "TunGo.txt", time.Time{}, bytes.NewReader(content.Bytes()))
+	http.ServeContent(response, r, filename, time.Time{}, bytes.NewReader(content.Bytes()))
 	if response.bodyErr != nil {
 		s.recordJournalExportFailure(fmt.Sprintf("GET /journal/export: send response (HTTP %d): %v", response.status, response.bodyErr))
 	}

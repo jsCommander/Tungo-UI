@@ -124,8 +124,7 @@ func get_journal(query: JournalQuery) -> Response:
 
 
 func export_journal(period: Constants.JournalExportPeriod) -> Response:
-	var key: String = Constants.JOURNAL_EXPORT_PERIODS[period]
-	var path: String = "/journal/export?period=" + key
+	var path: String = "/journal/export?" + JournalQuery.period_parameters(period)
 	var connection: Dictionary = _connection
 	var response: Response = await _request(HTTPClient.METHOD_GET, path, {}, 45.0, true)
 	# The export only reads the journal. Recover once from a broken local

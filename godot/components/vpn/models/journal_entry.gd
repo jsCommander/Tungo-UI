@@ -36,10 +36,13 @@ static func from_wire(data: Dictionary) -> JournalEntry:
 	return entry
 
 
+static func timestamp(now: float) -> String:
+	return Time.get_datetime_string_from_unix_time(int(now)) + ".%03dZ" % int(fmod(now, 1.0) * 1000.0)
+
+
 static func local(origin: Constants.JournalSource, severity: String, part: String, text: String) -> JournalEntry:
 	var entry: JournalEntry = JournalEntry.new()
-	var now: float = Time.get_unix_time_from_system()
-	entry.time = Time.get_datetime_string_from_unix_time(int(now)) + ".%03dZ" % int(fmod(now, 1.0) * 1000.0)
+	entry.time = timestamp(Time.get_unix_time_from_system())
 	entry.source = origin
 	entry.level = severity
 	entry.component = part

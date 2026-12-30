@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,72 @@ import (
 	"modernc.org/sqlite"
 	"tungo-app/vpn-backend/models"
 )
+
+func TestJournalRetentionDeadlineWhileWriterIsBusy(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.AppendJournalEntry(models.JournalEntry{
+		Time: "2020-01-01T00:00:00Z", Level: "warn", Source: "SERVICE",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := db.sql.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if n, err := db.PruneJournal(ctx, time.Now(), 500); n != 0 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("waiting for writer: removed=%d err=%v", n, err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := db.PruneJournal(t.Context(), time.Now(), 500); n != 1 || err != nil {
+		t.Fatalf("retry: removed=%d err=%v", n, err)
+	}
+}
+
+func TestJournalRetentionPreservesBoundaryAndPreparedReports(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := t.Context()
+	cutoff := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, offset := range []time.Duration{0, -time.Second, time.Second, -time.Hour} {
+		if _, err := db.AppendJournalEntry(models.JournalEntry{
+			Time: cutoff.Add(offset).Format(time.RFC3339), Level: "error", Source: "SERVICE",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.QueueDelivery(ctx, 2, Delivery{ReportID: "retry", Payload: []byte("original")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"1,2,3", "1,3"} {
+		if n, err := db.PruneJournal(ctx, cutoff, 1); err != nil || n != 1 {
+			t.Fatalf("prune batch: %d, %v", n, err)
+		}
+		var ids string
+		if err := db.sql.QueryRow(`SELECT group_concat(id) FROM (SELECT id FROM journal_entries ORDER BY id)`).Scan(&ids); err != nil || ids != want {
+			t.Fatalf("remaining entries %q, want %q: %v", ids, want, err)
+		}
+	}
+	if n, err := db.PruneJournal(ctx, cutoff, 500); err != nil || n != 0 {
+		t.Fatalf("repeat cleanup: %d, %v", n, err)
+	}
+	var jobs, ready int
+	if err := db.sql.QueryRow(`SELECT count(*), count(*) FILTER (WHERE report_id='retry' AND payload=?)
+		FROM telemetry_outbox`, []byte("original")).Scan(&jobs, &ready); err != nil || jobs != 3 || ready != 1 {
+		t.Fatalf("unexpected remaining jobs: %d, ready %d, %v", jobs, ready, err)
+	}
+}
 
 func TestJournalExportAllowsConcurrentReadAndWrite(t *testing.T) {
 	dir := t.TempDir()

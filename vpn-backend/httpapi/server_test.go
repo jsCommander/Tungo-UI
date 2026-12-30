@@ -274,7 +274,7 @@ func TestJournalDiagnosticsAreFilteredPagedAndExportedAcrossBackendRuns(t *testi
 	}
 	export := second.request(t, "GET", "/journal/export?level=DEBUG&component=HTTP&backend_run_id="+run+"&limit=1", nil)
 	text := string(export.Body)
-	if export.Status != 200 || !strings.HasPrefix(text, "Exported at: ") || strings.Count(text, "\n") != 3 || !strings.Contains(text, "[DEBUG] [HTTP ·") ||
+	if export.Status != 200 || !strings.HasPrefix(text, "[") || strings.Count(text, "\n") != 2 || !strings.Contains(text, "[DEBUG] [HTTP ·") ||
 		!strings.Contains(text, "POST /connect") || !strings.Contains(text, "code: 249_test_profile") || strings.Contains(text, "private") {
 		t.Fatalf("export did not contain all safe matches: HTTP %d: %q", export.Status, text)
 	}

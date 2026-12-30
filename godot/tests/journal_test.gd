@@ -38,7 +38,7 @@ func _run() -> void:
 			await story.frames()
 			var filters: JournalFilterGroup = await _open_filters()
 			var recent_count: KitSelect = filters.recent_count
-			tests.check(filters.period_field.select.get_selected_id() == Constants.JournalExportPeriod.RUN, "The viewer starts with the current service run")
+			tests.check(filters.period_field.select.get_selected_id() == Constants.JournalExportPeriod.APP_START, "The viewer starts at application launch")
 			await story.capture("logs-filters-desktop")
 			var text: String = story.shell.journal_screen.log_text.get_parsed_text()
 			tests.check(text.contains("Запись журнала 505") and text.contains("Запись журнала 006") and not text.contains("Запись журнала 005") and recent_count.get_selected_id() == 500, "The list defaults to 500 records")
@@ -152,7 +152,7 @@ func _run() -> void:
 			await story.click(story.shell.settings_page.section_logs)
 			await story.click(story.shell.journal_screen.log_follow)
 			await story.scroll_to_top(story.shell.journal_screen.log_scroll)
-			for button: Button in [story.shell.journal_screen.log_export, story.shell.journal_screen.log_clear]:
+			for button: Button in [story.shell.journal_screen.log_export, story.shell.journal_screen.log_copy, story.shell.journal_screen.log_clear]:
 				tests.check(button.is_visible_in_tree() and not button.accessibility_name.is_empty(), "Journal actions have accessible names on a narrow phone")
 			await story.type_text(story.shell.journal_screen.log_search, "APP")
 			tests.check(story.shell.journal_screen.log_text.get_parsed_text().contains("[UI/APP]"), "Compact search still filters the records")
@@ -214,7 +214,7 @@ func _run() -> void:
 			await story.capture("journal-multi-select")
 			await story.key(KEY_ESCAPE, filters.level.get_popup())
 			await story.choose(filters.recent_count, 2)
-			await story.choose(filters.period_field.select, 1)
+			await story.choose(filters.period_field.select, filters.period_field.select.get_item_index(Constants.JournalExportPeriod.LAST_SESSION))
 			await story.capture("logs-filters-phone")
 			tests.check(story.shell.journal_screen.log_text.get_parsed_text() == text, "Edits in the dialog do not filter the logs before Apply")
 			await story.click(dialog.get_node("%Apply") as Button)
@@ -224,7 +224,7 @@ func _run() -> void:
 			dialog = story.shell.dialog_manager.current_dialog
 			filters = dialog.get_node("%Filters") as JournalFilterGroup
 			tests.check(filters.source_field.selection() == PackedStringArray(["CORE"]) and filters.level_field.selection() == PackedStringArray(["DEBUG", "ERROR"]) and filters.recent_count.get_selected_id() == 1000, "Reopening the modal restores sources, levels and record count")
-			tests.check(filters.period_field.select.get_selected_id() == Constants.JournalExportPeriod.RUN, "Reopening Filters restores the current session period")
+			tests.check(filters.period_field.select.get_selected_id() == Constants.JournalExportPeriod.LAST_SESSION, "Reopening Filters restores the last VPN session period")
 			await story.menu_item(filters.source, 0)
 			await story.key(KEY_ESCAPE, filters.source.get_popup())
 			await story.click(dialog.get_node("%Cancel") as Button)

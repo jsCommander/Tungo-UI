@@ -1,7 +1,8 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_section.tscn" id="panel"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/download.svg" id="save_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/copy.svg" id="copy_icon"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/lucide/trash-2.svg" id="clear_icon"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_icon_button.tscn" id="icon_button"]
 [ext_resource type="PackedScene" path="res://components/ui/ui_kit/controls/ui_kit_button.tscn" id="button"]
@@ -55,14 +56,25 @@ button_pressed = true
 text = "Автопрокрутка"
 tooltip_text = "Новые записи сразу видны внизу журнала. Если прокрутить журнал вверх, автопрокрутка выключится."
 
-[node name="LogExport" parent="Scroll/Column/Toolbar/Actions" instance=ExtResource("icon_button")]
+[node name="JournalButtons" type="HBoxContainer" parent="Scroll/Column/Toolbar/Actions"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LogExport" parent="Scroll/Column/Toolbar/Actions/JournalButtons" instance=ExtResource("icon_button")]
 unique_name_in_owner = true
 layout_mode = 2
 icon = ExtResource("save_icon")
 tooltip_text = "Экспорт логов"
 accessibility_name = "Экспорт логов"
 
-[node name="LogClear" parent="Scroll/Column/Toolbar/Actions" instance=ExtResource("icon_button")]
+[node name="LogCopy" parent="Scroll/Column/Toolbar/Actions/JournalButtons" instance=ExtResource("icon_button")]
+unique_name_in_owner = true
+layout_mode = 2
+icon = ExtResource("copy_icon")
+tooltip_text = "Скопировать логи в буфер обмена"
+accessibility_name = "Скопировать логи в буфер обмена"
+
+[node name="LogClear" parent="Scroll/Column/Toolbar/Actions/JournalButtons" instance=ExtResource("icon_button")]
 unique_name_in_owner = true
 layout_mode = 2
 icon = ExtResource("clear_icon")

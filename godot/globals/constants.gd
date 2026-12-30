@@ -53,7 +53,7 @@ enum ErrorCode {
 enum Transport { WSS, UDP, TCP, UNKNOWN }
 enum PowerIntent { NONE, CONNECT, DISCONNECT }
 enum JournalSource { UI, CORE, SERVICE, IPC }
-enum JournalExportPeriod { RUN, TODAY, WEEK, ALL, HOUR, SIX_HOURS, THREE_DAYS }
+enum JournalExportPeriod { APP_START, TODAY, WEEK, ALL, HOUR, SIX_HOURS, THREE_DAYS, LAST_SESSION }
 enum AlertKind { INFO, SUCCESS, WARNING, ERROR }
 enum UiDensity { REGULAR, COMPACT }
 # IDs are serialized in res://game_data/audio/app_sfx.tres.
@@ -68,10 +68,11 @@ const MASCOT_MAX_HEIGHT: float = 260.0
 const THEME_MODES: Array[String] = ["system", "light", "dark"]
 const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error", "restarting", "waiting_for_network", "waiting_for_device_wake_up"]
 const JOURNAL_SOURCES: Array[String] = ["UI", "CORE", "SERVICE", "IPC"]
-const JOURNAL_EXPORT_PERIODS: Array[String] = ["run", "today", "week", "all", "hour", "six_hours", "three_days"]
+const JOURNAL_EXPORT_PERIODS: Array[String] = ["", "today", "week", "all", "hour", "six_hours", "three_days", "last_session"]
 const JOURNAL_EXPORT_LABELS: Dictionary[JournalExportPeriod, String] = {
 	JournalExportPeriod.HOUR: "За последний час",
-	JournalExportPeriod.RUN: "С запуска службы",
+	JournalExportPeriod.LAST_SESSION: "Последний сеанс VPN",
+	JournalExportPeriod.APP_START: "С запуска приложения",
 	JournalExportPeriod.SIX_HOURS: "За последние 6 часов",
 	JournalExportPeriod.TODAY: "За этот день",
 	JournalExportPeriod.THREE_DAYS: "За 3 дня",

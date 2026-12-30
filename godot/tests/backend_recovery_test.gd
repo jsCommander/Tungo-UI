@@ -95,9 +95,9 @@ func _run() -> void:
 			await story.click(story.shell.journal_screen.log_filters_button)
 			filters_dialog = story.shell.dialog_manager.current_dialog
 			filters = filters_dialog.get_node("%Filters") as JournalFilterGroup
-			await story.choose(filters.period_field.select, filters.period_field.select.get_item_index(Constants.JournalExportPeriod.RUN))
+			await story.choose(filters.period_field.select, filters.period_field.select.get_item_index(Constants.JournalExportPeriod.APP_START))
 			await story.click(filters_dialog.get_node("%Apply") as Button)
-			await story.until(func() -> bool: return logs.get_parsed_text().count("TunGo backend started") == 1, "This session excludes the previous service run")
+			await story.until(func() -> bool: return logs.get_parsed_text().count("TunGo backend started") == 2, "Application launch includes both service runs")
 		)
 	)
 	await tests.finish()

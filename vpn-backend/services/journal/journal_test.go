@@ -46,6 +46,59 @@ func TestReportMessage(t *testing.T) {
 	}
 }
 
+func TestLastSessionPeriod(t *testing.T) {
+	db, err := database.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	logs, err := journal.New(db, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-time.Hour)
+	stamp := func(minutes int) string { return utils.UTCTimestamp(start.Add(time.Duration(minutes) * time.Minute)) }
+	for i, message := range []string{"before", "connecting", "settings opened", "disconnected", "after"} {
+		logs.Append(models.JournalEntry{Time: stamp(i), Source: "UI", Level: "info", Message: message})
+	}
+	check := func(want ...string) {
+		t.Helper()
+		page, err := logs.Query(models.JournalQuery{Period: "last_session"})
+		if err != nil || len(page.Entries) != len(want) {
+			t.Fatalf("last session: %+v, %v", page, err)
+		}
+		var output strings.Builder
+		if err := logs.ExportPeriod(t.Context(), "last_session", &output); err != nil {
+			t.Fatal(err)
+		}
+		body := output.String()
+		if strings.Count(body, "\n") != len(want) || (len(want) == 0 && output.Len() != 0) {
+			t.Fatalf("unexpected export: %q", output.String())
+		}
+		for i, message := range want {
+			line, rest, _ := strings.Cut(body, "\n")
+			if !strings.HasSuffix(line, "] "+message) || page.Entries[len(want)-1-i].Message != message {
+				t.Fatalf("missing %q: %q, %+v", message, line, page.Entries)
+			}
+			body = rest
+		}
+	}
+	check()
+	if err := db.SaveSession(models.VPNSessionRecord{ID: "previous", StartedAt: stamp(-1), EndedAt: stamp(0)}); err != nil {
+		t.Fatal(err)
+	}
+	record := models.VPNSessionRecord{ID: "latest", StartedAt: stamp(1), State: models.Connected}
+	if err := db.SaveSession(record); err != nil {
+		t.Fatal(err)
+	}
+	check("connecting", "settings opened", "disconnected", "after")
+	record.EndedAt, record.State = stamp(3), models.Disconnected
+	if err := db.SaveSession(record); err != nil {
+		t.Fatal(err)
+	}
+	check("connecting", "settings opened", "disconnected")
+}
+
 func TestExportPeriods(t *testing.T) {
 	db, err := database.Open(t.TempDir())
 	if err != nil {
@@ -112,12 +165,7 @@ func TestExportPeriods(t *testing.T) {
 			if err := currentRun.ExportPeriod(context.Background(), tc.period, &output); err != nil {
 				t.Fatal(err)
 			}
-			header, text, _ := strings.Cut(output.String(), "\n")
-			exportedAt, err := time.Parse(time.RFC3339Nano, strings.TrimPrefix(header, "Exported at: "))
-			if err != nil || !strings.HasPrefix(header, "Exported at: ") || !strings.HasSuffix(header, "Z") ||
-				exportedAt.Before(now.Truncate(time.Millisecond)) || exportedAt.After(time.Now()) {
-				t.Fatalf("invalid export timestamp: %q", header)
-			}
+			text := output.String()
 			if !strings.Contains(text, "@0.4.11") || strings.Contains(text, "@0.4.10") != (tc.previousCount > 0) {
 				t.Fatalf("wrong build for exported runs: %s", text)
 			}
