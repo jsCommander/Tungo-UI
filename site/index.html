@@ -9,15 +9,13 @@
   <link rel="icon" href="assets/frog.webp?v=5" type="image/webp">
   <link rel="stylesheet" href="style.css">
   <script src="scroll.js" defer></script>
+  <script src="previews.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">К содержанию</a>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="./">
-        <img src="assets/frog.webp?v=5" width="32" height="32" alt="">
-        TunGo UI
-      </a>
+      <a class="brand" href="./">TunGo UI</a>
       <nav aria-label="Главное меню">
         <a href="#download">Скачать</a>
         <a href="#platforms">Платформы</a>
@@ -40,20 +38,21 @@
       </div>
       <div class="screenshots">
         <figure>
-          <a href="assets/desktop.webp?v=5">
+          <a class="preview" href="assets/desktop.webp?v=5">
             <img class="screenshot" src="assets/desktop.webp?v=5" width="1040" height="700"
                  alt="VPN подключён: лягуха печатает за компьютером, внизу видна статистика сеанса">
           </a>
           <figcaption>На компьютере</figcaption>
         </figure>
         <figure class="phone-preview">
-          <a href="assets/mobile.webp?v=5">
+          <a class="preview" href="assets/mobile.webp?v=5">
             <img class="screenshot" src="assets/mobile.webp?v=5" width="390" height="844"
                  alt="VPN подключён: лягуха сидит за клавиатурой, под кнопкой «Отключить» видна статистика сеанса">
           </a>
           <figcaption>На Android</figcaption>
         </figure>
       </div>
+      <button class="preview-toggle" type="button" hidden>Остановить анимацию</button>
     </section>
 
     <section id="platforms" class="platforms" aria-labelledby="platforms-title" tabindex="-1">
@@ -112,6 +111,10 @@
         <li>
           <h3>Скорость и расход трафика</h3>
           <p>На главном экране видно скорость соединения, расход трафика и число обрывов связи.</p>
+        </li>
+        <li>
+          <h3>А ещё у нас есть лягуха с усами</h3>
+          <p>У какого ещё VPN столько прикольных анимаций с лягухой?</p>
         </li>
       </ul>
     </section>
