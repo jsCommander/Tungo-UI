@@ -46,6 +46,35 @@ func TestReportMessage(t *testing.T) {
 	}
 }
 
+func TestSourceSearchAndExport(t *testing.T) {
+	db, err := database.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	logs, err := journal.New(db, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs.Append(journal.PlatformEntry("info", "ANDROID", "Screen off · source=platform_monitor.power"))
+	logs.Append(journal.PlatformEntry("info", "ANDROID", "Service started"))
+	logs.Append(journal.PlatformEntry("info", "HTTP", "Request received"))
+	for _, origin := range []string{"platform_monitor.power", "service.android", "service.http"} {
+		query := models.JournalQuery{Search: "SOURCE=" + origin}
+		page, err := logs.Query(query)
+		if err != nil || len(page.Entries) != 1 {
+			t.Fatalf("search for %s: %v, %v", origin, page.Entries, err)
+		}
+		var output strings.Builder
+		if err := logs.Export(t.Context(), query, &output); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(output.String(), " · source=") != 1 || !strings.Contains(output.String(), " · source="+origin) {
+			t.Fatalf("wrong source in %q", output.String())
+		}
+	}
+}
+
 func TestLastSessionPeriod(t *testing.T) {
 	db, err := database.Open(t.TempDir())
 	if err != nil {
@@ -77,7 +106,7 @@ func TestLastSessionPeriod(t *testing.T) {
 		}
 		for i, message := range want {
 			line, rest, _ := strings.Cut(body, "\n")
-			if !strings.HasSuffix(line, "] "+message) || page.Entries[len(want)-1-i].Message != message {
+			if !strings.HasSuffix(line, "] "+message+" · source=ui") || page.Entries[len(want)-1-i].Message != message {
 				t.Fatalf("missing %q: %q, %+v", message, line, page.Entries)
 			}
 			body = rest
@@ -169,11 +198,11 @@ func TestExportPeriods(t *testing.T) {
 			if !strings.Contains(text, "@0.4.11") || strings.Contains(text, "@0.4.10") != (tc.previousCount > 0) {
 				t.Fatalf("wrong build for exported runs: %s", text)
 			}
-			if strings.Count(text, "\n") != tc.previousCount+1 || !strings.Contains(text, "] current run today\n") {
+			if strings.Count(text, "\n") != tc.previousCount+1 || !strings.Contains(text, "] current run today · source=service\n") {
 				t.Fatalf("unexpected %s export: %q", tc.period, text)
 			}
 			for _, message := range previousMessages[:tc.previousCount] {
-				if !strings.Contains(text, "] "+message+"\n") {
+				if !strings.Contains(text, "] "+message+" · source=ui\n") {
 					t.Errorf("%s export is missing %q", tc.period, message)
 				}
 			}

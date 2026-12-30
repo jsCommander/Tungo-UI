@@ -2,15 +2,9 @@ package io.tungo.vpn
 
 import android.app.ApplicationExitInfo
 import android.app.NotificationManager
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.IpPrefix
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -21,7 +15,6 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.provider.Settings
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONException
@@ -68,57 +61,7 @@ class TunGoVpnService : VpnService() {
     private external fun nativeStart(root: String): Boolean
     private external fun nativeStop()
     private external fun nativeNetwork(handle: Long): Int
-    private var networkMonitor: ExternalNetworks? = null
-    private var watchingAirplaneMode = false
-    private val airplaneModeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (!destroyed && intent.action == Intent.ACTION_AIRPLANE_MODE_CHANGED) {
-                nativeEvent("Android airplane mode changed · enabled=${airplaneMode()} · ${networkMonitor?.summary() ?: "monitor unavailable"}")
-            }
-        }
-    }
-
-    private fun airplaneMode(): String = try {
-        when (Settings.Global.getInt(contentResolver, Settings.Global.AIRPLANE_MODE_ON, -1)) {
-            1 -> "true"
-            0 -> "false"
-            else -> "unknown"
-        }
-    } catch (_: SecurityException) { "unknown" }
-
-    private fun observeNetwork(handle: Long) = when (nativeNetwork(handle)) {
-        -1 -> "cached_without_watcher"
-        0 -> "unchanged"
-        else -> "queued"
-    }
-
-    private fun watchNetwork() {
-        try {
-            val filter = IntentFilter(Intent.ACTION_AIRPLANE_MODE_CHANGED)
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(airplaneModeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            else registerReceiver(airplaneModeReceiver, filter)
-            watchingAirplaneMode = true
-        } catch (e: RuntimeException) {
-            nativeEvent("Android airplane mode receiver unavailable · reason=${e.stackTraceToString()}", true)
-        }
-        nativeEvent("Android network monitor starting · airplane_mode=${airplaneMode()} · sdk=${Build.VERSION.SDK_INT}")
-        try {
-            val manager = checkNotNull(getSystemService(ConnectivityManager::class.java))
-            val request = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
-            val callback = ExternalNetworks(report = { if (!destroyed) nativeEvent(it) }) { handle ->
-                if (!destroyed) observeNetwork(handle) else "stopped"
-            }
-            manager.registerNetworkCallback(request, callback, handler)
-            networkMonitor = callback
-            // Matching networks are delivered on this looper after registration.
-            // No callback is sent if the device starts offline.
-            nativeEvent("Android network monitor registered · awaiting capabilities · backend=${observeNetwork(0L)}")
-        } catch (e: RuntimeException) {
-            nativeEvent("Android network monitor unavailable · backend=${observeNetwork(-1)} · reason=${e.stackTraceToString()}", true)
-        }
-    }
+    private external fun nativePower(sleeping: Boolean)
     private external fun nativeDisconnect()
     private external fun nativeRestore(): Boolean
     private external fun nativeEvent(message: String, warning: Boolean = false)
@@ -148,6 +91,11 @@ class TunGoVpnService : VpnService() {
         true
     }
     private val messenger = Messenger(handler)
+    private val powerMonitor = PowerMonitor(this, handler, ::nativePower, { message, warning ->
+        // Lifecycle calls may hold the backend lock; journal after returning.
+        handler.post { if (!destroyed) nativeEvent(message, warning) }
+    })
+    private val networkMonitor = NetworkMonitor(this, handler, ::nativeNetwork, ::nativeEvent, powerMonitor::beforeNetworkChange)
     private val startupTimeout = Runnable {
         if (!active) {
             nativeEvent("Android VPN service startup timed out", true)
@@ -162,11 +110,12 @@ class TunGoVpnService : VpnService() {
         root.mkdirs()
         ready = nativeStart(root.path)
         if (ready) {
-            watchNetwork()
+            powerMonitor.start()
+            networkMonitor.start()
             previousExit = VpnProcessDiagnostics.record(this, ::nativeEvent)
             VpnProcessDiagnostics.reportCrashes(this, ::nativeEvent)
             nativeEvent("Android VPN service created")
-        } else Log.e("TunGoVPN", "Android VPN backend startup failed")
+        } else Log.e("TunGoVPN", "source=service.android · Android VPN backend startup failed")
     }
 
     override fun onBind(intent: Intent?): IBinder? =
@@ -230,7 +179,7 @@ class TunGoVpnService : VpnService() {
 
     // Shutdown may be waiting for openTun while holding the native service lock.
     private fun reportTun(message: String, warning: Boolean = false) {
-        if (warning) Log.e("TunGoVPN", message) else Log.i("TunGoVPN", message)
+        if (warning) Log.e("TunGoVPN", "source=service.android · $message") else Log.i("TunGoVPN", "source=service.android · $message")
         val timestamp = SystemClock.elapsedRealtime()
         handler.post {
             if (!destroyed) nativeEvent("$message · dispatch_ms=${SystemClock.elapsedRealtime() - timestamp}", warning)
@@ -240,6 +189,8 @@ class TunGoVpnService : VpnService() {
     fun protectSocket(fd: Int): Boolean = protect(fd)
 
     fun setActive(active: Boolean) {
+        // Stop publishing before the Android event queue clears the old session.
+        powerMonitor.setActive(active)
         handler.post {
             if (destroyed) return@post
             this.active = active
@@ -261,8 +212,8 @@ class TunGoVpnService : VpnService() {
         handler.post {
             if (destroyed || this.state == state) return@post
             this.state = state
-            if (state == "connecting" || state == "restarting" || state == "waiting_for_network") {
-                nativeEvent("Android network snapshot · state=$state · airplane_mode=${airplaneMode()} · ${networkMonitor?.summary() ?: "monitor unavailable"}")
+            if (state == "connecting" || state == "restarting" || state == "waiting_for_network" || state == "waiting_for_device_wake_up") {
+                networkMonitor.reportSnapshot(state)
             }
             if (foreground) showNotification()
         }
@@ -295,9 +246,8 @@ class TunGoVpnService : VpnService() {
     override fun onDestroy() {
         destroyed = true
         tunBuilders = TunBuilderCache(this, ::reportTun)
-        if (watchingAirplaneMode) unregisterReceiver(airplaneModeReceiver)
-        networkMonitor?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
-        nativeEvent("Android network monitor stopped · backend=${observeNetwork(-1)}")
+        powerMonitor.stop()
+        networkMonitor.stop()
         handler.removeCallbacksAndMessages(null)
         nativeEvent("Android VPN service destroyed · foreground=$foreground · active=$active")
         nativeStop()
@@ -368,7 +318,7 @@ internal class TunBuilderCache(
             val parts = cidr.split('/')
             builder.addAddress(parts[0], parts[1].toInt())
             val routes = config.optJSONArray(routesKey)
-            Log.i("TunGoVPN", "Preparing $key routes: count=${routes?.length() ?: 0}, exclude=$excludeRoutes")
+            Log.i("TunGoVPN", "source=service.android · Preparing $key routes: count=${routes?.length() ?: 0}, exclude=$excludeRoutes")
             builder.installRoutes(routes, defaultRoute, excludeRoutes)
         }
         for (key in listOf("dns4", "dns6")) {

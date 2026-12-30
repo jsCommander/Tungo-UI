@@ -50,7 +50,7 @@ func startRetention(prune func(context.Context, time.Time, int) (int64, error), 
 				continue
 			}
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "[WARN] [JOURNAL] Could not prune expired entries: %v\n", err)
+				fmt.Fprintf(os.Stderr, "[WARN] [JOURNAL] source=service.journal · Could not prune expired entries: %v\n", err)
 			}
 			if removed > 0 {
 				changed()

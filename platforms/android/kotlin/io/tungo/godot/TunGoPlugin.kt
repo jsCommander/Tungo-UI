@@ -117,7 +117,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                 }, 742)
             } catch (error: Exception) {
                 val detail = error.stackTraceToString()
-                Log.w(getPluginName(), "Could not open the Android document picker: $detail")
+                Log.w(getPluginName(), "source=ui.journal · Could not open the Android document picker: $detail")
                 finishLogExport(105, diagnostic = "journal_export_picker_failed", detail = detail)
             }
         }
@@ -137,13 +137,13 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
             return
         }
         if (resultCode != Activity.RESULT_OK) {
-            Log.w(getPluginName(), "The Android document picker failed (result $resultCode)")
+            Log.w(getPluginName(), "source=ui.journal · The Android document picker failed (result $resultCode)")
             finishLogExport(105, diagnostic = "journal_export_picker_failed", detail = "Activity result code $resultCode")
             return
         }
         val uri = data?.data
         if (uri == null) {
-            Log.w(getPluginName(), "The Android document picker returned no destination")
+            Log.w(getPluginName(), "source=ui.journal · The Android document picker returned no destination")
             finishLogExport(105, diagnostic = "journal_export_no_document", detail = "RESULT_OK with no document URI")
             return
         }
@@ -167,7 +167,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
                 } catch (cleanupError: Exception) {
                     detail += "; cleanup: ${cleanupError.stackTraceToString()}"
                 }
-                Log.w(getPluginName(), "Journal export failed at ${error.stage}")
+                Log.w(getPluginName(), "source=ui.journal · Journal export failed at ${error.stage}")
                 if (error.cause is SecurityException) "journal_export_access_denied" else error.stage.diagnostic
             }
             val saved = diagnostic == "journal_export_saved"

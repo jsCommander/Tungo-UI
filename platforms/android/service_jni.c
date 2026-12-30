@@ -8,6 +8,10 @@ static JavaVM *vm;
 JNIEXPORT jint JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeNetwork(JNIEnv *env,jobject self,jlong handle){
     return TungoAndroidNetwork(handle);
 }
+JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativePower(JNIEnv *env,jobject self,jboolean sleeping){
+    (void)env;(void)self;
+    TungoAndroidPower(sleeping);
+}
 static jobject service;
 static pthread_mutex_t service_lock = PTHREAD_MUTEX_INITIALIZER;
 static jmethodID open_tun,protect_socket,foreground,state_changed;

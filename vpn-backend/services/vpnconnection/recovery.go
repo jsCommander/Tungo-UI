@@ -20,7 +20,7 @@ func (s *VPNConnectionManager) saveRequestLocked(profileID string) {
 		return
 	}
 	if err := s.db.SaveVPNRequest(profileID); err != nil {
-		s.journal.Append(journal.NewEntry("error", "Could not persist VPN recovery request"))
+		s.journal.Append(journal.PlatformEntry("error", "RECOVERY", "Could not persist VPN recovery request"))
 		return
 	}
 	s.requestedProfile = profileID
@@ -40,15 +40,15 @@ func (s *VPNConnectionManager) RestoreInterrupted() bool {
 	id := s.recoveryProfile
 	s.recoveryProfile = ""
 	if s.cancel != nil {
-		s.journal.Append(journal.NewEntry("info", "VPN recovery skipped: session already active"))
+		s.journal.Append(journal.PlatformEntry("info", "RECOVERY", "VPN recovery skipped: session already active"))
 		return true
 	}
 	if id == "" {
-		s.journal.Append(journal.NewEntry("info", "VPN recovery skipped: no requested interrupted session"))
+		s.journal.Append(journal.PlatformEntry("info", "RECOVERY", "VPN recovery skipped: no requested interrupted session"))
 		return false
 	}
 	if err := s.connectLocked(id, models.Restarting); err != nil {
-		s.journal.Append(journal.NewEntry("warn", "VPN recovery failed: could not start a new session"))
+		s.journal.Append(journal.PlatformEntry("warn", "RECOVERY", "VPN recovery failed: could not start a new session"))
 		return false
 	}
 	s.saveRequestLocked(id)

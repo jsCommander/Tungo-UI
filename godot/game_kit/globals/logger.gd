@@ -9,7 +9,7 @@ const DEBUG_SETTING: StringName = &"debug/logs/enabled"
 # --- Public ---
 
 static func get_log_message(type: String, component_name: String, message: String) -> String:
-	return format_line(get_timestamp(), type, component_name, message)
+	return format_line(get_timestamp(), type, component_name, message + " · source=godot." + component_name.to_snake_case())
 
 static func format_line(timestamp: String, level: String, subsystem: String, message: String) -> String:
 	var component: String = subsystem.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")

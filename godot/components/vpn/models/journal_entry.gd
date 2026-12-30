@@ -66,4 +66,10 @@ func line() -> String:
 		context += " · session " + session_id.left(8)
 	if not request_id.is_empty():
 		context += " · request " + request_id
-	return Log.format_line(time, level, context, message)
+	var text: String = message
+	if not (source == Constants.JournalSource.SERVICE and component in ["ANDROID", "PLATFORM"] and message.contains(" · source=platform_monitor")):
+		var origin: String = Constants.JOURNAL_SOURCES[source].to_lower()
+		if not component.is_empty():
+			origin += "." + component.to_lower()
+		text += " · source=" + origin
+	return Log.format_line(time, level, context, text)

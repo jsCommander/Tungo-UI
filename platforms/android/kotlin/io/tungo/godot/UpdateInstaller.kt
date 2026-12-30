@@ -85,7 +85,7 @@ internal fun openUpdateInstaller(activity: Activity, path: String, version: Stri
             else -> failure
         }
         val detail = "Android exception at ${failure.name.lowercase()}: ${error.stackTraceToString()}"
-        Log.w("TunGoPlatform", "Android update ${result.code}: $detail")
+        Log.w("TunGoPlatform", "source=ui.update · Android update ${result.code}: $detail")
         return UpdateInstallOutcome(result, detail)
     }
 }

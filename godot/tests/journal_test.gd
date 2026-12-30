@@ -54,7 +54,7 @@ func _run() -> void:
 			await story.choose(filters.recent_count, 0)
 			await _apply_filters()
 			await story.type_text(story.shell.journal_screen.log_search, "Запись журнала 001")
-			tests.check(story.shell.journal_screen.log_text.get_parsed_text().ends_with("Запись журнала 001"), "Search can find older records outside the preview")
+			tests.check(story.shell.journal_screen.log_text.get_parsed_text().ends_with("Запись журнала 001 · source=service"), "Search can find older records outside the preview")
 		)
 
 		await tests.it("combines typed search with the selected source without hiding severity levels", func() -> void:
@@ -72,11 +72,12 @@ func _run() -> void:
 			await story.key(KEY_ESCAPE, filters.source.get_popup())
 			await _apply_filters()
 			await story.type_text(story.shell.journal_screen.log_search, "SERVER")
-			tests.check(story.shell.journal_screen.log_text.get_parsed_text() == "[00:01] [ERROR] [CORE] Server unavailable\n[00:02] [INFO] [CORE] Server retry", "Search and CORE source preserve order while excluding SERVICE and UI entries")
+			var expected: String = "[00:01] [ERROR] [CORE] Server unavailable · source=core\n[00:02] [INFO] [CORE] Server retry · source=core"
+			tests.check(story.shell.journal_screen.log_text.get_parsed_text() == expected, "Search and CORE source preserve order while excluding SERVICE and UI entries")
 			await story.click(story.shell.nav_settings)
 			await story.click(story.shell.nav_logs)
 			var reopened: JournalScreen = story.shell.journal_screen
-			tests.check(reopened.log_search.text == "SERVER" and reopened.log_text.get_parsed_text() == "[00:01] [ERROR] [CORE] Server unavailable\n[00:02] [INFO] [CORE] Server retry", "Returning to the journal preserves its search and source filter")
+			tests.check(reopened.log_search.text == "SERVER" and reopened.log_text.get_parsed_text() == expected, "Returning to the journal preserves its search and source filter")
 			await story.type_text(story.shell.journal_screen.log_search, " missing")
 			tests.check(story.shell.journal_screen.log_text.get_parsed_text().is_empty(), "A query with no matches shows no invented entries")
 		)
@@ -102,7 +103,7 @@ func _run() -> void:
 			story.journal_entries.append(JournalEntry.from_wire({"time": "121", "level": "info", "source": "SERVICE", "message": "Latest entry"}))
 			story.present_journal()
 			await story.frames()
-			tests.check(absf(bar.value - (bar.max_value - bar.page)) <= 1.0 and story.shell.journal_screen.log_text.get_parsed_text().ends_with("Latest entry"), "Following advances after another backend update")
+			tests.check(absf(bar.value - (bar.max_value - bar.page)) <= 1.0 and story.shell.journal_screen.log_text.get_parsed_text().ends_with("Latest entry · source=service"), "Following advances after another backend update")
 			var bottom: int = story.shell.journal_screen.log_scroll.scroll_vertical
 			await story.wheel_up(story.shell.journal_screen.log_search)
 			tests.check(story.shell.journal_screen.log_scroll.scroll_vertical == bottom and story.shell.journal_screen.log_follow.button_pressed, "Scrolling over the toolbar does not move the log panel or stop following")
@@ -200,6 +201,7 @@ func _run() -> void:
 			await story.frames()
 			var text: String = story.shell.journal_screen.log_text.get_parsed_text()
 			tests.check(text.contains("[UI/") and text.contains("[CORE/CLIENT]") and text.contains("[SERVICE]") and text.contains("[color=green]literal error[/color]"), "Origins are labeled and log text cannot inject color markup")
+			tests.check(text.contains("source=core.client") and text.contains("source=service") and text.contains("source=ui."), "Every visible subsystem identifies its source")
 			tests.check(text.contains("reconnecting") and not text.contains("Debug detail") and not text.contains("[IPC]"), "Default filters show INFO, WARN and ERROR without DEBUG or legacy IPC")
 			await story.capture("journal-sources")
 			await story.click(story.shell.journal_screen.log_filters_button)

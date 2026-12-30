@@ -69,7 +69,7 @@ func (j *Journal) Export(ctx context.Context, query models.JournalQuery, output 
 			component += " · request " + entry.RequestID
 		}
 		_, err := fmt.Fprintf(writer, "[%s] [%s] [%s] %s\n", entry.Time, strings.ToUpper(entry.Level),
-			clean.Replace(component), clean.Replace(entry.Message))
+			clean.Replace(component), clean.Replace(entry.DisplayMessage()))
 		return err
 	})
 	if err != nil {

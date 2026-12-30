@@ -217,7 +217,16 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 		selection = selection.Where("instr(LOWER(session_id), ?) = 1", strings.ToLower(query.SessionID))
 	}
 	if query.Search != "" {
-		selection = selection.Where("instr(search_text, ?) > 0", strings.ToLower(query.Search))
+		search := strings.ToLower(query.Search)
+		if strings.HasPrefix(search, "source=") {
+			// The rendered origin is derived, including for previously stored rows.
+			selection = selection.Where(`instr(search_text, ?) > 0 OR (
+				NOT (source = 'SERVICE' AND component IN ('ANDROID','PLATFORM') AND instr(message, ' · source=platform_monitor') > 0)
+				AND instr('source=' || lower(source) || CASE WHEN component <> '' THEN '.' || lower(component) ELSE '' END, ?) > 0
+			)`, search, search)
+		} else {
+			selection = selection.Where("instr(search_text, ?) > 0", search)
+		}
 	}
 	from, fromErr := journalTimeBound(query.From)
 	until, untilErr := journalTimeBound(query.Until)

@@ -19,6 +19,75 @@ type monitoredRunner struct {
 
 func (r monitoredRunner) WatchPlatformEvents(context.Context) <-chan PlatformEvent { return r.events }
 
+func TestPlannedSleepKeepsSessionWithoutCountingTransportLoss(t *testing.T) {
+	events := make(chan PlatformEvent, 8)
+	events <- NetworkInitiallyAvailable
+	starts := make(chan string, 4)
+	run := func(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+		starts <- "started"
+		update(models.VPNConnectionSnapshot{State: models.Connected})
+		<-ctx.Done()
+		return nil
+	}
+	f := newConnectionFixture(t, t.TempDir(), monitoredRunner{run, events})
+	p, err := f.profiles.Import("Sleep", fixtureJSON(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.Connect(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	expectPlatformEvent(t, starts, "started")
+	waitState(t, f.manager, models.Connected)
+	id := f.manager.Snapshot().SessionID
+	events <- DeviceGoingToSleep
+	waitState(t, f.manager, models.WaitingForDeviceWakeUp)
+	events <- NetworkBecameUnavailable
+	events <- NetworkBecameAvailable
+	events <- ActiveNetworkChanged
+	events <- NetworkBecameUnavailable
+	events <- DeviceWokeUp
+	waitState(t, f.manager, models.WaitingForNetwork)
+	if len(starts) != 0 {
+		t.Fatal("network changes during sleep started a tunnel")
+	}
+	events <- NetworkBecameAvailable
+	expectPlatformEvent(t, starts, "started")
+	waitState(t, f.manager, models.Connected)
+	if got := f.manager.Snapshot(); got.SessionID != id || got.Stats.Interruptions != 0 {
+		t.Fatal("planned sleep split the session or counted as a failure")
+	}
+	events <- DeviceGoingToSleep
+	waitState(t, f.manager, models.WaitingForDeviceWakeUp)
+	f.manager.Close()
+	waitState(t, f.manager, models.Disconnected)
+}
+
+func TestWakeDuringCleanupPreservesOriginalStopEvent(t *testing.T) {
+	events := make(chan PlatformEvent)
+	p := platformEvents{events: events, log: func(string, string) {}}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	run := sessionFunc(func(attempt context.Context, _ vpn.Configuration, _ func(models.VPNConnectionSnapshot)) error {
+		select {
+		case events <- DeviceGoingToSleep:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		<-attempt.Done()
+		select {
+		case events <- DeviceWokeUp:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+	err, cause := p.run(ctx, 1, run, vpn.Configuration{}, nil)
+	if err != nil || cause != DeviceGoingToSleep || p.waitingForWakeUp {
+		t.Fatalf("cleanup: cause=%v waiting=%t error=%v", cause, p.waitingForWakeUp, err)
+	}
+}
+
 func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
 	events := make(chan PlatformEvent, 8)
 	events <- NetworkInitiallyUnavailable
@@ -112,7 +181,12 @@ func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
 		if !labeled {
 			t.Fatalf("missing platform name: %s", entry.Message)
 		}
-		got = append(got, message)
+		text, source, found := strings.Cut(message, " · source=platform_monitor.")
+		if !found || (strings.HasPrefix(text, "Device ") && source != "power") ||
+			(!strings.HasPrefix(text, "Device ") && source != "network") {
+			t.Fatalf("missing or incorrect platform monitor source: %s", message)
+		}
+		got = append(got, text)
 	}
 	want := []string{"Initial network status: unavailable", "Network became available",
 		"Active network changed", "Device going to sleep", "Network became unavailable",

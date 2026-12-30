@@ -1,5 +1,7 @@
 package models
 
+import "strings"
+
 const MaxJournalQueryLimit = 5000
 
 type JournalEntry struct {
@@ -16,6 +18,23 @@ type JournalEntry struct {
 	SessionID     string `json:"session_id,omitempty"`
 	BackendRunID  string `json:"backend_run_id,omitempty"`
 	RequestID     string `json:"request_id,omitempty"`
+}
+
+// DisplayMessage keeps the original diagnostic intact for reports and adds
+// the same searchable origin to old and new human-readable journal lines.
+func (e JournalEntry) DisplayMessage() string {
+	if e.Source == "SERVICE" && (e.Component == "ANDROID" || e.Component == "PLATFORM") &&
+		strings.Contains(e.Message, " · source=platform_monitor") {
+		return e.Message
+	}
+	source := e.Source
+	if source == "" {
+		source = "unknown"
+	}
+	if e.Component != "" {
+		source += "." + e.Component
+	}
+	return e.Message + " · source=" + strings.ToLower(source)
 }
 
 type JournalQuery struct {

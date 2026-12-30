@@ -45,6 +45,7 @@ func (Runner) SetActive(active bool) {
 		C.platform_foreground(1)
 	} else {
 		C.platform_foreground(0)
+		resetSessionPower()
 	}
 }
 
