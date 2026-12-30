@@ -1,9 +1,11 @@
 ## Что нового
 
-- На Android при переподключении с теми же настройками VPN больше не нужно заново готовить список маршрутов.
-- В настройках теперь сразу видно, кому отправляются сообщения об ошибках.
+- На Android VPN может быстрее восстановить соединение при переходе с Wi-Fi на мобильный интернет и обратно.
+- Логи теперь сохраняются в .txt без двойного расширения .log.txt.
+- В первой строке сохранённых или скопированных логов видно, когда их выгрузили.
 
 ## What's new
 
-- On Android, reconnecting with unchanged VPN settings skips rebuilding the route list.
-- Settings now show who receives automatic error reports.
+- On Android, the VPN can reconnect faster when you switch between Wi-Fi and mobile data.
+- Log files now end in .txt instead of .log.txt.
+- The first line of saved or copied logs shows when you exported them.

@@ -78,6 +78,10 @@ func TestExportPeriods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var empty strings.Builder
+	if err := currentRun.ExportPeriod(t.Context(), "run", &empty); err != nil || empty.Len() != 0 {
+		t.Fatalf("empty run export: %q, %v", empty.String(), err)
+	}
 	currentRun.Append(journal.NewEntry("error", "current run today"))
 
 	cases := []struct {
@@ -107,7 +111,12 @@ func TestExportPeriods(t *testing.T) {
 			if err := currentRun.ExportPeriod(context.Background(), tc.period, &output); err != nil {
 				t.Fatal(err)
 			}
-			text := output.String()
+			header, text, _ := strings.Cut(output.String(), "\n")
+			exportedAt, err := time.Parse(time.RFC3339Nano, strings.TrimPrefix(header, "Exported at: "))
+			if err != nil || !strings.HasPrefix(header, "Exported at: ") || !strings.HasSuffix(header, "Z") ||
+				exportedAt.Before(now.Truncate(time.Millisecond)) || exportedAt.After(time.Now()) {
+				t.Fatalf("invalid export timestamp: %q", header)
+			}
 			if !strings.Contains(text, "@0.4.11") || strings.Contains(text, "@0.4.10") != (tc.previousCount > 0) {
 				t.Fatalf("wrong build for exported runs: %s", text)
 			}

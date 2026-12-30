@@ -234,7 +234,7 @@ func _present_journal_export(content: String, message: String) -> void:
 		DisplayServer.clipboard_set(content)
 		_finish_journal_save("Логи скопированы.", Constants.AlertKind.SUCCESS)
 	else:
-		var filename: String = "tungo-%s-%s.log" % [Constants.VERSION, Time.get_date_string_from_system()]
+		var filename: String = "tungo-%s-%s.txt" % [Constants.VERSION, Time.get_date_string_from_system()]
 		if OS.has_feature("android"):
 			SB.journal_save_requested.emit(content, filename)
 		else:

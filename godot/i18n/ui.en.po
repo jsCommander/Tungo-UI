@@ -135,8 +135,8 @@ msgstr "Sound effects"
 msgid "Щелчки кнопок, тумблеров и звук лягушки."
 msgstr "Sounds for buttons, switches, and the frog."
 
-msgid "*.log ; Файл логов"
-msgstr "*.log ; Log file"
+msgid "*.txt ; Текстовый файл"
+msgstr "*.txt ; Text file"
 
 msgid "*.json ; Конфигурация TunGo"
 msgstr "*.json ; TunGo configuration"

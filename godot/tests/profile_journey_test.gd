@@ -155,11 +155,12 @@ func _run() -> void:
 			await story.click(download)
 			if not await story.until(func() -> bool: return story.shell.journal_screen.export_dialog.visible, "The journal export is loaded from the backend"):
 				return
-			_export_filename = "tungo-%s-%s.log" % [Constants.VERSION, Time.get_date_string_from_system()]
+			_export_filename = "tungo-%s-%s.txt" % [Constants.VERSION, Time.get_date_string_from_system()]
 			tests.check(story.shell.journal_screen.export_dialog.current_file == _export_filename, "The default export name includes the app version and local date")
 			var export_path: String = _directory.path_join(_export_filename)
 			await story.key(KEY_ENTER, story.shell.journal_screen.export_dialog)
 			var exported: String = FileAccess.get_file_as_string(export_path)
+			tests.check(exported.begins_with("Exported at: "), "The text file starts with the export timestamp")
 			tests.check(exported.contains("Interface opened: version=" + Constants.VERSION) and exported.contains("TunGo backend started: version="), "Export preserves the interface and backend versions")
 			tests.check(exported.contains("[DEBUG] [HTTP ·") and exported.contains("Тестовый профиль") and story.shell.notice_overlay.alert.message_label.text == "Логи сохранены.", "Download saves logs for the chosen period independently of search")
 			await story.click(story.shell.notice_overlay.alert.dismiss)

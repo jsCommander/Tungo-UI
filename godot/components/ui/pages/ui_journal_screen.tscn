@@ -92,4 +92,4 @@ size = Vector2i(800, 500)
 file_mode = 4
 access = 2
 use_native_dialog = true
-filters = PackedStringArray("*.log ; Файл логов")
+filters = PackedStringArray("*.txt ; Текстовый файл")
