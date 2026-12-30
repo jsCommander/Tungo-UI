@@ -28,7 +28,7 @@ func (s *VPNConnectionManager) saveRequestLocked(profileID string) {
 	if profileID != "" {
 		message = "VPN recovery request saved"
 	}
-	s.logProfile("info", message, s.snapshot.ProfileID, s.snapshot.SessionID)
+	s.logProfile("info", message, s.sessionName, s.snapshot.SessionID)
 }
 
 // Only an Android service restart may consume the pending profile. A manual
@@ -52,6 +52,6 @@ func (s *VPNConnectionManager) RestoreInterrupted() bool {
 		return false
 	}
 	s.saveRequestLocked(id)
-	s.logProfile("info", "VPN recovery started after Android service restart", id, s.snapshot.SessionID)
+	s.logProfile("info", "VPN recovery started after Android service restart", s.sessionName, s.snapshot.SessionID)
 	return true
 }

@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +41,24 @@ func toggle(t *testing.T, db *database.Database, enabled bool) {
 	prefs.ErrorTelemetryEnabled = &enabled
 	if _, err = db.SaveSettings(prefs); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDeliveryReasonsDoNotExposeRequestDetails(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{&net.DNSError{Name: "private.invalid", Server: "192.0.2.1"}, "DNS lookup failed"},
+		{&net.DNSError{IsTimeout: true}, "DNS timeout"},
+		{&tls.CertificateVerificationError{}, "TLS certificate verification failed"},
+		{context.DeadlineExceeded, "request timeout"},
+		{io.EOF, "connection closed before response"},
+	} {
+		err := &url.Error{Op: "Post", URL: "https://private.invalid/?key=secret", Err: tc.err}
+		if got := deliveryReason(0, err); got != tc.want {
+			t.Fatalf("reason %q, want %q", got, tc.want)
+		}
 	}
 }
 
@@ -428,6 +449,12 @@ func TestOfflineQueueRestartsAndSkipsRejectedPacket(t *testing.T) {
 	s.drain(ctx)
 	if len(attempts) != 2 {
 		t.Fatal("Temporary failure did not pause the pass")
+	}
+	warnings, err := logs.Query(models.JournalQuery{Component: "TELEMETRY", Level: "warn"})
+	if err != nil || len(warnings.Entries) != 2 ||
+		!strings.Contains(warnings.Entries[0].Message, "reason=HTTP 429 · elapsed_ms=") ||
+		!strings.Contains(warnings.Entries[1].Message, "reason=HTTP 503 · elapsed_ms=") {
+		t.Fatal("missing HTTP status or duration in delivery warnings", err)
 	}
 	s.drain(ctx)
 	s.drain(ctx)

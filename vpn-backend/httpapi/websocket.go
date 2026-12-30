@@ -29,6 +29,7 @@ type update struct {
 type eventStream struct {
 	mu            sync.Mutex
 	current       Snapshot
+	viewID        uint64
 	fullRevision  uint64
 	lastPublished time.Time
 	subscribers   map[chan struct{}]struct{}
@@ -41,9 +42,14 @@ func newEventStream(instanceID string, initial models.AppView) *eventStream {
 	}
 }
 
-func (s *eventStream) publish(next models.AppView) Snapshot {
+func (s *eventStream) publish(id uint64, next models.AppView) Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// A slower earlier read must not roll back an already published view.
+	if id <= s.viewID {
+		return s.current
+	}
+	s.viewID = id
 	previous := s.current.View
 	if reflect.DeepEqual(previous, next) {
 		return s.current

@@ -61,7 +61,7 @@ func TestRoutingChoicesPersistAndRejectStaleEdits(t *testing.T) {
 	if !reflect.DeepEqual(expected, restored) {
 		t.Fatal("routing did not survive restart")
 	}
-	entries, _, _ := f.logs.Snapshot()
+	entries := sessionEntries(t, f.logs)
 	logs, _ := json.Marshal(entries)
 	if strings.Contains(string(logs), "ru.sberbankmobile") {
 		t.Fatal("application choices leaked")
@@ -219,7 +219,7 @@ func TestFailedRoutingMigrationPreservesProfilesUntilExplicitReset(t *testing.T)
 		t.Fatal(err)
 	}
 	view := f.manager.RoutingView()
-	if view.Error == nil || len(f.profiles.List()) != 1 {
+	if items, err := f.profiles.Summaries(); err != nil || view.Error == nil || len(items) != 1 {
 		t.Fatal("routing corruption hidden profiles")
 	}
 	if f.manager.SaveRouting(view.Settings, false) == nil || f.manager.Connect(p.ID) == nil {

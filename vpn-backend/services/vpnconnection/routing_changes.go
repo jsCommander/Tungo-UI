@@ -24,10 +24,11 @@ func (s *VPNConnectionManager) routingSupported() bool {
 }
 
 func (s *VPNConnectionManager) RoutingView() models.AppRoutingView {
+	settings, err := s.routes.Load()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := models.AppRoutingView{Supported: s.routingSupported(), Settings: s.routes.Settings(), AppliedRevision: s.routingApplied}
-	if err := s.routes.Failure(); err != nil {
+	v := models.AppRoutingView{Supported: s.routingSupported(), Settings: settings, AppliedRevision: s.routingApplied}
+	if err != nil {
 		var failure *models.AppError
 		if errors.As(err, &failure) {
 			v.Error = failure.CodeOnly()
@@ -55,11 +56,11 @@ func (s *VPNConnectionManager) SaveRouting(settings models.AppRoutingSettings, r
 		s.mu.Unlock()
 		s.changed()
 	}()
-	current := s.routes.Settings()
+	current, err := s.routes.Load()
 	if settings.Revision != current.Revision {
 		return models.NewError("routing_conflict", "routing revision does not match")
 	}
-	if err := s.routes.Failure(); err != nil && !reset {
+	if err != nil && !reset {
 		return err
 	}
 	if reset {
@@ -106,7 +107,7 @@ func (s *VPNConnectionManager) restartForRoutingLocked() {
 		return
 	}
 	s.routingRestart = s.snapshot.ProfileID
-	s.logProfile("info", "Restarting VPN tunnel to apply routing settings", s.snapshot.ProfileID, s.snapshot.SessionID)
+	s.logProfile("info", "Restarting VPN tunnel to apply routing settings", s.sessionName, s.snapshot.SessionID)
 	s.setState(models.Restarting)
 	s.cancel()
 }

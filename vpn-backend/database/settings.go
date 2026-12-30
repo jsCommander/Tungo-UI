@@ -19,7 +19,7 @@ func (d *Database) Routing(defaults models.AppRoutingSettings) (models.AppRoutin
 	ctx, cancel := operation()
 	defer cancel()
 	var row settingsRow
-	err := d.db.WithContext(ctx).Table("app_routing").Where("singleton = ?", 1).Take(&row).Error
+	err := d.read.WithContext(ctx).Table("app_routing").Where("singleton = ?", 1).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return defaults, false, nil
 	}
@@ -54,7 +54,7 @@ func (d *Database) Settings(defaults models.AppSettings) (models.AppSettings, bo
 	ctx, cancel := operation()
 	defer cancel()
 	var row settingsRow
-	err := d.db.WithContext(ctx).Table("app_settings").Where("singleton = ?", 1).Take(&row).Error
+	err := d.read.WithContext(ctx).Table("app_settings").Where("singleton = ?", 1).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return defaults, false, nil
 	}

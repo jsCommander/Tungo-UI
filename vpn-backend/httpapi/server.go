@@ -28,7 +28,7 @@ type Server struct {
 
 	mu        sync.Mutex
 	http      *http.Server
-	publishMu sync.Mutex
+	viewID    atomic.Uint64
 	closeOnce sync.Once
 	requestID atomic.Uint64
 }
@@ -48,9 +48,13 @@ func New(app *Application) (*Server, error) {
 	if _, err := rand.Read(random[:]); err != nil {
 		return nil, err
 	}
+	view, err := app.View()
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Server{
-		app: app, events: newEventStream(hex.EncodeToString(random[:16]), app.View()),
+		app: app, events: newEventStream(hex.EncodeToString(random[:16]), view),
 		token: hex.EncodeToString(random[16:]), ctx: ctx, cancel: cancel,
 	}, nil
 }
@@ -59,10 +63,13 @@ func (s *Server) InstanceLockInfo(listener net.Listener) utils.TungoInstanceLock
 	return utils.TungoInstanceLockInfo{Endpoint: "http://" + listener.Addr().String(), Token: s.token}
 }
 
-func (s *Server) publish() Snapshot {
-	s.publishMu.Lock()
-	defer s.publishMu.Unlock()
-	return s.events.publish(s.app.View())
+func (s *Server) publish() (Snapshot, error) {
+	id := s.viewID.Add(1)
+	view, err := s.app.View()
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return s.events.publish(id, view), nil
 }
 
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {

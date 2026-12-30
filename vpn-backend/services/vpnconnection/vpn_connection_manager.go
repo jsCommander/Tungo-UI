@@ -31,13 +31,12 @@ type sessionStateObserver interface{ SetState(string) }
 type VPNConnectionManager struct {
 	mu                  sync.Mutex
 	profiles            *profiles.Profiles
+	sessionName         string
 	routes              *routing.Rules
 	journal             *journal.Journal
 	db                  *database.Database
 	session             TunnelRunner
 	snapshot            models.VPNConnectionSnapshot
-	lastStats           models.VPNConnectionStats
-	lastStatsAt         time.Time
 	cancel              context.CancelFunc
 	done                chan struct{}
 	changed             func()
@@ -75,12 +74,6 @@ func (s *VPNConnectionManager) Snapshot() models.VPNConnectionSnapshot {
 	return result
 }
 
-func (s *VPNConnectionManager) ProfileInUse(id string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.cancel != nil && s.snapshot.ProfileID == id
-}
-
 // History is not evidence that a tunnel is currently running.
 func (s *VPNConnectionManager) History(limit int) ([]models.VPNSessionRecord, error) {
 	if limit == 0 {
@@ -105,29 +98,27 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 	if previous := s.snapshot.Error; previous != nil && (previous.Code == "cleanup" || previous.Code == "cleanup_timeout" || previous.Code == "helper_lost") {
 		return models.NewError("cleanup_required", "previous VPN session did not confirm cleanup")
 	}
-	config, err := s.profiles.Configuration(id)
+	selection, err := s.routes.Load()
 	if err != nil {
-		return err
-	}
-	selection := s.routes.Settings()
-	if err := s.routes.Failure(); err != nil {
 		if s.routingSupported() {
 			return err
 		}
 		selection.IPRoutePreset = false
-	}
-	if selection.IPRoutePreset {
-		routing.ApplyIPRoutePreset(&config)
 	}
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return models.NewError("internal", "could not start VPN session")
 	}
 	sessionID := hex.EncodeToString(random[:])
-	record := models.VPNSessionRecord{ID: sessionID, ProfileID: id, ProfileName: s.profileName(id),
+	record := models.VPNSessionRecord{ID: sessionID, ProfileID: id,
 		StartedAt: utils.UTCTimestamp(time.Now()), State: models.Connecting}
-	if err := s.db.SaveSession(record); err != nil {
+	config, err := s.profiles.BeginSession(&record)
+	if err != nil {
 		return err
+	}
+	s.sessionName = record.ProfileName
+	if selection.IPRoutePreset {
+		routing.ApplyIPRoutePreset(&config)
 	}
 	if settings, err := config.ActiveSettings(); err == nil {
 		server := settings.Server
@@ -144,7 +135,7 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 	s.cancel, s.done = cancel, make(chan struct{})
 	done := s.done
 	s.setSnapshot(models.VPNConnectionSnapshot{State: initialState, ProfileID: id, SessionID: sessionID, Addresses: []string{}})
-	s.logProfile("info", "Connect requested; waiting for the network process · version="+ServiceVersion, id, sessionID)
+	s.logProfile("info", "Connect requested; waiting for the network process · version="+ServiceVersion, record.ProfileName, sessionID)
 	if platform, ok := s.session.(sessionLifecycle); ok {
 		platform.SetActive(true)
 	}
@@ -191,7 +182,7 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 					})
 				}
 				if snapshot.State != s.snapshot.State {
-					s.logProfile("info", stateMessage(snapshot.State), id, sessionID)
+					s.logProfile("info", stateMessage(snapshot.State), record.ProfileName, sessionID)
 				}
 				s.setSnapshot(snapshot)
 			}
@@ -237,7 +228,7 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				break
 			}
 			var interrupted bool
-			s.logProfile("info", fmt.Sprintf("VPN connection attempt started · attempt=%d · state=%s", attempt, attemptState), id, sessionID)
+			s.logProfile("info", fmt.Sprintf("VPN connection attempt started · attempt=%d · state=%s", attempt, attemptState), record.ProfileName, sessionID)
 			err, interrupted = platform.run(ctx, attempt, s.session, config, update)
 			if stopAvailability != nil {
 				stopAvailability()
@@ -264,13 +255,13 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 			}
 			if interrupted {
 				delay = 0
-				s.logProfile("info", fmt.Sprintf("VPN attempt stopped by platform event · attempt=%d · next_state=%s", attempt, platform.waitingState(models.Restarting)), id, sessionID)
+				s.logProfile("info", fmt.Sprintf("VPN attempt stopped by platform event · attempt=%d · next_state=%s", attempt, platform.waitingState(models.Restarting)), record.ProfileName, sessionID)
 			} else {
 				delay = min(30*time.Second, max(500*time.Millisecond, delay*2))
 				if failure.Code == "connection_timeout" {
 					delay = 0 // The attempt already waited 45 seconds.
 				}
-				s.logProfile("warn", fmt.Sprintf("VPN transport interrupted; retry scheduled · attempt=%d · delay_ms=%d · reason=%s", attempt, delay.Milliseconds(), failure.Code), id, sessionID)
+				s.logProfile("warn", fmt.Sprintf("VPN transport interrupted; retry scheduled · attempt=%d · delay_ms=%d · reason=%s", attempt, delay.Milliseconds(), failure.Code), record.ProfileName, sessionID)
 			}
 			totals = s.snapshot.Stats
 			if s.snapshot.State == models.Connected {
@@ -304,10 +295,10 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				safe = models.NewError("session_failure", "VPN session failed")
 			}
 			snapshot.State, snapshot.Error = models.ConnectionError, safe
-			s.logProfile("error", fmt.Sprintf("%s · code: %s", safe.Message, models.PublicErrorCode(safe.Code)), id, sessionID)
+			s.logProfile("error", fmt.Sprintf("%s · code: %s", safe.Message, models.PublicErrorCode(safe.Code)), record.ProfileName, sessionID)
 		} else {
 			snapshot.Error = nil
-			s.logProfile("info", "VPN disconnected; network resources released", id, sessionID)
+			s.logProfile("info", "VPN disconnected; network resources released", record.ProfileName, sessionID)
 		}
 		record.EndedAt = utils.UTCTimestamp(time.Now())
 		record.State, record.Stats, record.Error = snapshot.State, snapshot.Stats, snapshot.Error
@@ -322,7 +313,6 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 		// Cleanup and replacement creation share the lock. Explicit disconnect
 		// can cancel restart intent; no second tunnel may precede cleanup.
 		if restart != "" && err == nil {
-			s.logStats(snapshot, true)
 			if restartErr := s.connectLocked(restart, models.Restarting); restartErr != nil {
 				var safe *models.AppError
 				if !errors.As(restartErr, &safe) {
@@ -330,12 +320,13 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				}
 				snapshot.State, snapshot.Error = models.ConnectionError, safe
 				s.setSnapshot(snapshot)
-				s.logProfile("error", fmt.Sprintf("%s · code: %s", safe.Message, models.PublicErrorCode(safe.Code)), restart, sessionID)
+				s.logProfile("error", fmt.Sprintf("%s · code: %s", safe.Message, models.PublicErrorCode(safe.Code)), record.ProfileName, sessionID)
 			}
 		} else {
 			s.setSnapshot(snapshot)
 		}
 		if s.cancel == nil {
+			s.sessionName = ""
 			s.saveRequestLocked("")
 			if platform, ok := s.session.(sessionLifecycle); ok {
 				platform.SetActive(false)
@@ -354,7 +345,7 @@ func (s *VPNConnectionManager) Disconnect() {
 	s.saveRequestLocked("")
 	s.routingRestart = ""
 	if s.cancel != nil && s.snapshot.State != models.Disconnecting {
-		s.logProfile("info", "Disconnect requested; waiting for network cleanup", s.snapshot.ProfileID, s.snapshot.SessionID)
+		s.logProfile("info", "Disconnect requested; waiting for network cleanup", s.sessionName, s.snapshot.SessionID)
 		s.setState(models.Disconnecting)
 		s.cancel()
 	}
@@ -381,31 +372,9 @@ func (s *VPNConnectionManager) setSnapshot(snapshot models.VPNConnectionSnapshot
 		}
 		entry := journal.PlatformEntry("debug", "STATUS", fmt.Sprintf("VPN state: %s → %s", previous.State, snapshot.State))
 		entry.SessionID = snapshot.SessionID
-		profileID := snapshot.ProfileID
-		if profileID == "" {
-			profileID = previous.ProfileID
-		}
-		entry.ProfileName = s.profileName(profileID)
+		entry.ProfileName = s.sessionName
 		s.journal.Append(entry)
 	}
-	if previous.SessionID != snapshot.SessionID {
-		s.lastStats, s.lastStatsAt = models.VPNConnectionStats{}, time.Time{}
-	}
-	finished := previous.State != snapshot.State && (snapshot.State == models.Disconnected || snapshot.State == models.ConnectionError)
-	s.logStats(snapshot, finished)
-}
-
-func (s *VPNConnectionManager) logStats(snapshot models.VPNConnectionSnapshot, finished bool) {
-	stats := snapshot.Stats
-	now := time.Now()
-	if snapshot.SessionID == "" || stats == s.lastStats || (!finished && now.Sub(s.lastStatsAt) < time.Second) {
-		return
-	}
-	s.lastStats, s.lastStatsAt = stats, now
-	entry := journal.NewEntry("debug", fmt.Sprintf("VPN stats: RX %d B (%d B/s), TX %d B (%d B/s), elapsed %.1f s",
-		stats.RXBytes, stats.RXRate, stats.TXBytes, stats.TXRate, stats.Elapsed))
-	entry.Component, entry.SessionID = "STATS", snapshot.SessionID
-	s.journal.Append(entry)
 }
 
 func (s *VPNConnectionManager) setState(state models.VPNConnectionState) {
@@ -417,18 +386,9 @@ func (s *VPNConnectionManager) setState(state models.VPNConnectionState) {
 	s.setSnapshot(snapshot)
 }
 
-func (s *VPNConnectionManager) profileName(id string) string {
-	for _, p := range s.profiles.List() {
-		if p.ID == id {
-			return p.Name
-		}
-	}
-	return ""
-}
-
-func (s *VPNConnectionManager) logProfile(level, message, id, session string) {
+func (s *VPNConnectionManager) logProfile(level, message, name, session string) {
 	entry := journal.PlatformEntry(level, "VPN", message)
-	entry.ProfileName, entry.SessionID = s.profileName(id), session
+	entry.ProfileName, entry.SessionID = name, session
 	s.journal.Append(entry)
 }
 

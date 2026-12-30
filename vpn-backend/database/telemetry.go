@@ -25,7 +25,7 @@ var ErrOutboxFull = errors.New("telemetry payload limit reached")
 // Only the version is metadata. Never include old startup lines in the report.
 func (d *Database) InterfaceVersion(ctx context.Context, incident string) string {
 	var version string
-	d.db.WithContext(ctx).Raw(`SELECT substr(message, length('Interface opened: version=')+1)
+	d.read.WithContext(ctx).Raw(`SELECT substr(message, length('Interface opened: version=')+1)
 		FROM journal_entries WHERE source='UI' AND component='APP'
 		AND message LIKE 'Interface opened: version=%' AND julianday(time)<=julianday(?)
 		ORDER BY julianday(time) DESC, id DESC LIMIT 1`, incident).Row().Scan(&version)
@@ -40,7 +40,7 @@ func (d *Database) ReportCounts() *models.ReportCounts {
 	ctx, cancel := operation()
 	defer cancel()
 	var counts models.ReportCounts
-	err := d.db.WithContext(ctx).Raw(`SELECT delivered,
+	err := d.read.WithContext(ctx).Raw(`SELECT delivered,
 		(SELECT count(*) FROM telemetry_outbox WHERE report_id IS NOT NULL AND rejected_status IS NULL)
 		FROM telemetry_delivery WHERE singleton=1`).Row().Scan(&counts.Delivered, &counts.Pending)
 	if err != nil {
@@ -51,7 +51,7 @@ func (d *Database) ReportCounts() *models.ReportCounts {
 
 func (d *Database) NextIncident(ctx context.Context) (Incident, error) {
 	var first Incident
-	err := d.db.WithContext(ctx).Raw(`SELECT j.id, j.time, j.backend_run_id, d.start_id, d.start_time
+	err := d.read.WithContext(ctx).Raw(`SELECT j.id, j.time, j.backend_run_id, d.start_id, d.start_time
 		FROM telemetry_outbox q CROSS JOIN journal_entries j CROSS JOIN telemetry_delivery d
 		WHERE q.report_id IS NULL AND j.id=q.error_id
 		ORDER BY q.error_id LIMIT 1`).Scan(&first).Error
@@ -89,7 +89,7 @@ func (d *Database) QueueDelivery(ctx context.Context, firstID int64, packet Deli
 
 func (d *Database) NextDelivery(ctx context.Context) (Delivery, error) {
 	var packet Delivery
-	err := d.db.WithContext(ctx).Raw(`SELECT report_id, payload FROM telemetry_outbox
+	err := d.read.WithContext(ctx).Raw(`SELECT report_id, payload FROM telemetry_outbox
 		WHERE report_id IS NOT NULL AND rejected_status IS NULL
 		AND (SELECT enabled FROM telemetry_delivery WHERE singleton=1)
 		ORDER BY error_id LIMIT 1`).Scan(&packet).Error

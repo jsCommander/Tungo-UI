@@ -43,7 +43,7 @@ func TestOutboxMigrationPreservesOnlyUndeliveredReports(t *testing.T) {
 	if err := m.MigrateTo("20261227000001"); err != nil {
 		t.Fatal(err)
 	}
-	db := &Database{db: orm}
+	db := &Database{db: orm, read: orm}
 	for range 4 {
 		if err := orm.Exec(`INSERT INTO journal_entries (time,level,source,component,message,search_text,profile_name,session_id)
 			VALUES (?, 'error', 'SERVICE', '', '', '', '', '')`, utils.UTCTimestamp(time.Now().Add(time.Second))).Error; err != nil {

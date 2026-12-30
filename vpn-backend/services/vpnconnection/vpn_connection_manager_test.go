@@ -2,7 +2,7 @@ package vpnconnection
 
 import (
 	"context"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,6 +14,16 @@ import (
 	"tungo-app/vpn-backend/services/routing"
 	"tungo/vpn"
 )
+
+func sessionEntries(t *testing.T, logs *journal.Journal) []models.JournalEntry {
+	t.Helper()
+	page, err := logs.Query(models.JournalQuery{Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Reverse(page.Entries)
+	return page.Entries
+}
 
 func fixtureJSON(t *testing.T) []byte {
 	t.Helper()
@@ -89,7 +99,7 @@ func TestReportAfterProfileDeletionAndRestart(t *testing.T) {
 	}
 	waitState(t, f.manager, models.ConnectionError)
 	f.manager.Close()
-	if err := f.profiles.Delete(p.ID); err != nil {
+	if _, err := f.profiles.Delete(p.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.db.Close(); err != nil {
@@ -139,7 +149,7 @@ func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("not started")
 	}
-	if f.manager.Connect(p.ID) == nil || !f.manager.ProfileInUse(p.ID) {
+	if f.manager.Connect(p.ID) == nil || f.manager.Snapshot().ProfileID != p.ID {
 		t.Fatal("duplicate/active profile protection missing")
 	}
 	f.manager.Disconnect()
@@ -160,19 +170,20 @@ func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("cleanup stuck")
 	}
-	if f.manager.Snapshot().State != models.Disconnected || f.manager.ProfileInUse(p.ID) {
+	if got := f.manager.Snapshot(); got.State != models.Disconnected || got.ProfileID != "" {
 		t.Fatal("incorrect final state")
 	}
 	history, err := f.db.Sessions(10)
 	if err != nil || len(history) != 1 || history[0].Stats.RXBytes != 42 || history[0].EndedAt == "" || history[0].State != models.Disconnected {
 		t.Fatal("history did not confirm cleanup", err)
 	}
-	entries, _, failure := f.logs.Snapshot()
-	if failure != "" || len(entries) != 11 || entries[3].Message != "VPN connection attempt started · attempt=1 · state=connecting · platform="+journal.PlatformName() {
+	entries := sessionEntries(t, f.logs)
+	_, _, failure := f.logs.Status()
+	if failure != "" || len(entries) != 10 || entries[3].Message != "VPN connection attempt started · attempt=1 · state=connecting · platform="+journal.PlatformName() {
 		t.Fatal("unexpected session journal entries", entries)
 	}
 	for _, entry := range entries[1:] {
-		if entry.SessionID != history[0].ID || (entry.Component != "STATS" && entry.ProfileName != p.Name) {
+		if entry.SessionID != history[0].ID || entry.ProfileName != p.Name {
 			t.Fatal("journal lost profile/session context")
 		}
 	}
@@ -181,8 +192,8 @@ func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 		t.Fatal("VPN transitions were not recorded", status, err)
 	}
 	stats, err := f.logs.Query(models.JournalQuery{Component: "STATS", Level: "debug"})
-	if err != nil || len(stats.Entries) != 1 || !strings.Contains(stats.Entries[0].Message, "RX 42 B") {
-		t.Fatal("VPN counters were not recorded or repeated without changes", stats, err)
+	if err != nil || len(stats.Entries) != 0 {
+		t.Fatal("VPN counters leaked into the journal", stats, err)
 	}
 }
 
@@ -288,7 +299,7 @@ func TestStorageFailureCannotPreventNetworkShutdown(t *testing.T) {
 	if f.manager.Snapshot().State != models.Disconnected {
 		t.Fatal("database failure prevented cleanup")
 	}
-	_, _, failure := f.logs.Snapshot()
+	_, _, failure := f.logs.Status()
 	if failure == "" {
 		t.Fatal("lost persistence was hidden")
 	}

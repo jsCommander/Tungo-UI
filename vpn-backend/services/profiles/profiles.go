@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode"
 
 	"tungo-app/vpn-backend/database"
@@ -27,49 +26,71 @@ const MaxImportBytes = 1024 * 1024
 const MaxSessionBytes = 4 << 20
 
 type Profiles struct {
-	mu    sync.RWMutex
-	db    *database.Database
-	items []models.VPNProfile
+	db *database.Database
 }
 
 func New(db *database.Database) (*Profiles, error) {
-	items, err := db.Profiles()
+	items, err := db.ProfileSummaries()
 	if err != nil {
 		return nil, err
 	}
-	for i, p := range items {
+	// Refresh legacy summaries once, so publishing traffic changes never reads keys.
+	for _, item := range items {
+		p, err := db.Profile(item.ID)
+		if err != nil {
+			return nil, err
+		}
 		config, err := Decode(p.Configuration)
 		if err != nil {
-			items[i].Summary.Invalid = true
-			continue
+			if p.Summary.Invalid {
+				continue
+			}
+			p.Identity = []byte("invalid:" + p.Summary.ID)
+		} else {
+			info := profileInfo(p.Summary.ID, p.Summary.Name, config)
+			if info == p.Summary {
+				continue
+			}
+			p = storedProfile(info, p.Configuration, config)
 		}
-		items[i].Summary = profileInfo(p.Summary.ID, p.Summary.Name, config)
+		if err := db.UpdateProfile(p.Summary.ID, func(row *models.VPNProfile) error {
+			*row = p
+			return nil
+		}); err != nil {
+			return nil, err
+		}
 	}
-	return &Profiles{db: db, items: items}, nil
+	return &Profiles{db: db}, nil
 }
 
-func (s *Profiles) List() []models.VPNProfileSummary {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	result := make([]models.VPNProfileSummary, 0, len(s.items))
-	for _, p := range s.items {
-		result = append(result, p.Summary)
+func (s *Profiles) Summaries() ([]models.VPNProfileSummary, error) {
+	return s.db.ProfileSummaries()
+}
+
+func storedConfig(raw []byte) (vpn.Configuration, error) {
+	config, err := Decode(raw)
+	if err != nil {
+		return vpn.Configuration{}, models.NewError("invalid_profile", "invalid stored profile")
 	}
-	return result
+	return config, nil
 }
 
 func (s *Profiles) Configuration(id string) (vpn.Configuration, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for _, p := range s.items {
-		if p.Summary.ID == id {
-			if p.Summary.Invalid {
-				return vpn.Configuration{}, models.NewError("invalid_profile", "invalid stored profile")
-			}
-			return Decode(p.Configuration)
-		}
+	p, err := s.db.Profile(id)
+	if err != nil {
+		return vpn.Configuration{}, err
 	}
-	return vpn.Configuration{}, models.NewError("profile_missing", "profile not found")
+	return storedConfig(p.Configuration)
+}
+
+func (s *Profiles) BeginSession(record *models.VPNSessionRecord) (vpn.Configuration, error) {
+	var config vpn.Configuration
+	err := s.db.BeginSession(record, func(raw []byte) error {
+		var err error
+		config, err = storedConfig(raw)
+		return err
+	})
+	return config, err
 }
 
 func (s *Profiles) Import(name string, raw []byte) (models.VPNProfileSummary, error) {
@@ -87,23 +108,14 @@ func (s *Profiles) Import(name string, raw []byte) (models.VPNProfileSummary, er
 	}
 	info := profileInfo(hex.EncodeToString(random[:]), name, config)
 	p := storedProfile(info, raw, config)
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := s.db.InsertProfile(p); err != nil {
 		return models.VPNProfileSummary{}, err
 	}
-	s.items = append(s.items, p)
 	return info, nil
 }
 
 func (s *Profiles) Update(id, name string, raw []byte) (models.VPNProfileSummary, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	index := slices.IndexFunc(s.items, func(p models.VPNProfile) bool { return p.Summary.ID == id })
-	if index == -1 {
-		return models.VPNProfileSummary{}, models.NewError("profile_missing", "profile not found")
-	}
-	updated := s.items[index]
+	var updated models.VPNProfile
 	if len(raw) != 0 {
 		config, err := Decode(raw)
 		if err != nil {
@@ -111,26 +123,23 @@ func (s *Profiles) Update(id, name string, raw []byte) (models.VPNProfileSummary
 		}
 		updated = storedProfile(profileInfo(id, name, config), raw, config)
 	}
-	name, err := profileName(name, cmp.Or(updated.Summary.Endpoint, updated.Summary.Name))
-	if err != nil {
-		return models.VPNProfileSummary{}, err
-	}
-	updated.Summary.Name = name
-	if err := s.db.UpdateProfile(updated); err != nil {
-		return models.VPNProfileSummary{}, err
-	}
-	s.items[index] = updated
-	return updated.Summary, nil
+	err := s.db.UpdateProfile(id, func(row *models.VPNProfile) error {
+		if len(raw) == 0 {
+			updated = *row
+		}
+		label, err := profileName(name, cmp.Or(updated.Summary.Endpoint, updated.Summary.Name))
+		if err != nil {
+			return err
+		}
+		updated.Summary.Name = label
+		*row = updated
+		return nil
+	})
+	return updated.Summary, err
 }
 
-func (s *Profiles) Delete(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.db.DeleteProfile(id); err != nil {
-		return err
-	}
-	s.items = slices.DeleteFunc(s.items, func(p models.VPNProfile) bool { return p.Summary.ID == id })
-	return nil
+func (s *Profiles) Delete(id string) (string, error) {
+	return s.db.DeleteProfile(id)
 }
 
 // Decode applies the application's profile-import policy to the public API.

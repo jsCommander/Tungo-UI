@@ -14,6 +14,15 @@ import (
 	"tungo-app/vpn-backend/models"
 )
 
+func list(t *testing.T, p *Profiles) []models.VPNProfileSummary {
+	t.Helper()
+	rows, err := p.Summaries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
 func fixtureJSON(t *testing.T) []byte {
 	t.Helper()
 	return testprofile.JSON(t)
@@ -46,7 +55,7 @@ func TestProfilesPersistWithoutExposingSecrets(t *testing.T) {
 	if info.ID == "" || info.Name != "Example" || info.Endpoint != "wss://example.invalid:443/ws" {
 		t.Fatal("incorrect summary")
 	}
-	raw, err := json.Marshal(p.List())
+	raw, err := json.Marshal(list(t, p))
 	if err != nil || bytes.Contains(raw, []byte("Key")) || bytes.Contains(raw, []byte("ClientID")) {
 		t.Fatal("metadata exposed secrets")
 	}
@@ -55,16 +64,16 @@ func TestProfilesPersistWithoutExposingSecrets(t *testing.T) {
 		t.Fatal("database must be private")
 	}
 	loaded := openProfiles(t, dir)
-	if len(loaded.List()) != 1 || loaded.List()[0].ID != info.ID {
+	if rows := list(t, loaded); len(rows) != 1 || rows[0].ID != info.ID {
 		t.Fatal("profile did not survive restart")
 	}
 	if _, err := loaded.Import("Duplicate", fixtureJSON(t)); err == nil {
 		t.Fatal("duplicate identity accepted")
 	}
-	if err := loaded.Delete(info.ID); err != nil {
+	if _, err := loaded.Delete(info.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(openProfiles(t, dir).List()) != 0 {
+	if len(list(t, openProfiles(t, dir))) != 0 {
 		t.Fatal("deletion did not persist")
 	}
 }
@@ -103,7 +112,7 @@ func TestProfileUsesSelectedTransportAfterReload(t *testing.T) {
 				t.Fatalf("incorrect %s summary: %+v", tt.protocol, info)
 			}
 			reloaded := openProfiles(t, dir)
-			if items := reloaded.List(); len(items) != 1 || items[0] != info {
+			if items := list(t, reloaded); len(items) != 1 || items[0] != info {
 				t.Fatalf("%s summary did not survive restart", tt.protocol)
 			}
 			stored, err := reloaded.Configuration(info.ID)
@@ -124,7 +133,7 @@ func TestRejectedImportsDoNotMutateDatabaseOrEchoInput(t *testing.T) {
 		if _, err := p.Import("test", raw); err == nil || strings.Contains(err.Error(), "do-not-echo") {
 			t.Fatal("unsafe rejection", err)
 		}
-		if len(p.List()) != 0 {
+		if len(list(t, p)) != 0 {
 			t.Fatal("rejected import changed profiles")
 		}
 	}
@@ -152,7 +161,7 @@ func TestJSONMigrationPreservesIDsAndOriginalFileAndDoesNotResurrectDeletedProfi
 		t.Fatal(err)
 	}
 	p := openProfiles(t, dir)
-	if len(p.List()) != 1 || p.List()[0].ID != "stable-profile-id" {
+	if rows := list(t, p); len(rows) != 1 || rows[0].ID != "stable-profile-id" {
 		t.Fatal("profile IDs lost")
 	}
 	if _, err := p.Configuration("stable-profile-id"); err != nil {
@@ -162,13 +171,13 @@ func TestJSONMigrationPreservesIDsAndOriginalFileAndDoesNotResurrectDeletedProfi
 	if !bytes.Equal(raw, unchanged) {
 		t.Fatal("original JSON modified")
 	}
-	if err := p.Delete("stable-profile-id"); err != nil {
+	if _, err := p.Delete("stable-profile-id"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("no longer a usable storage format"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if len(openProfiles(t, dir).List()) != 0 {
+	if len(list(t, openProfiles(t, dir))) != 0 {
 		t.Fatal("JSON profile resurrected on restart")
 	}
 }
@@ -193,12 +202,12 @@ func TestInvalidProfileIsIsolatedUntilReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	p = openProfiles(t, dir)
-	list := p.List()
-	if len(list) != 3 || !list[0].Invalid || list[0].Name != "Renamed" || list[1].Invalid || !list[2].Invalid {
+	items := list(t, p)
+	if len(items) != 3 || !items[0].Invalid || items[0].Name != "Renamed" || items[1].Invalid || !items[2].Invalid {
 		t.Fatal("mixed profiles not preserved")
 	}
-	rows, err := p.db.Profiles()
-	if err != nil || string(rows[0].Configuration) != old {
+	row, err := p.db.Profile("old")
+	if err != nil || string(row.Configuration) != old {
 		t.Fatal("rename changed invalid configuration", err)
 	}
 	if _, err := p.Configuration("old"); err == nil || err.(*models.AppError).Code != "invalid_profile" {
@@ -207,14 +216,14 @@ func TestInvalidProfileIsIsolatedUntilReplaced(t *testing.T) {
 	if _, err := p.Configuration("good"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Update("old", "Wrong", []byte("{}")); err == nil || !p.List()[0].Invalid {
+	if _, err := p.Update("old", "Wrong", []byte("{}")); err == nil || !list(t, p)[0].Invalid {
 		t.Fatal("invalid replacement accepted")
 	}
 	if _, err := p.Update("old", "Duplicate", fixtureJSON(t)); err == nil {
 		t.Fatal("duplicate replacement accepted")
 	}
 	for _, id := range []string{"good", "broken"} {
-		if err := p.Delete(id); err != nil {
+		if _, err := p.Delete(id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -222,7 +231,7 @@ func TestInvalidProfileIsIsolatedUntilReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	p = openProfiles(t, dir)
-	if _, err := p.Configuration("old"); err != nil || len(p.List()) != 1 || p.List()[0].Invalid {
+	if _, err := p.Configuration("old"); err != nil || len(list(t, p)) != 1 || list(t, p)[0].Invalid {
 		t.Fatal("replacement did not survive restart", err)
 	}
 }
@@ -261,7 +270,7 @@ func TestRuntimeProfilesNeverReadJSONStorage(t *testing.T) {
 		t.Fatal("invalid migration input accepted")
 	}
 	p, err := New(db)
-	if err != nil || len(p.List()) != 0 {
+	if err != nil || len(list(t, p)) != 0 {
 		t.Fatal("runtime feature opened JSON instead of SQLite", err)
 	}
 	db.Close()
@@ -293,7 +302,7 @@ func TestFailedJSONMigrationIsAtomicAndCanBeRetried(t *testing.T) {
 	if err := MigrateJSON(db); err == nil {
 		t.Fatal("invalid migration input accepted")
 	}
-	all, err := db.Profiles()
+	all, err := db.ProfileSummaries()
 	if err != nil || len(all) != 0 {
 		t.Fatal("partial migration committed")
 	}
@@ -310,7 +319,7 @@ func TestFailedJSONMigrationIsAtomicAndCanBeRetried(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := New(db)
-	if err != nil || len(p.List()) != 1 {
+	if err != nil || len(list(t, p)) != 1 {
 		t.Fatal("repaired migration did not retry", err)
 	}
 }

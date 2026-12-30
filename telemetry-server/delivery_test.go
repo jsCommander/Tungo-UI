@@ -55,7 +55,11 @@ func TestApplicationToCollector(t *testing.T) {
 			app.Close()
 		}
 	}()
-	prefs := app.View().Settings
+	view, err := app.View()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs := view.Settings
 	if prefs.TelemetryEnabled() {
 		t.Fatal("Delivery must be off by default")
 	}
@@ -73,7 +77,11 @@ func TestApplicationToCollector(t *testing.T) {
 		case <-deadline:
 			t.Fatal("No delivery confirmation")
 		case <-app.Changes():
-			counts := app.View().Reports
+			view, err := app.View()
+			if err != nil {
+				t.Fatal(err)
+			}
+			counts := view.Reports
 			if !restarted {
 				if counts.Pending == 0 {
 					continue

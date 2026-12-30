@@ -52,7 +52,8 @@ func TestRecoveryRequiresMatchingRequestAndConsumesItOnce(t *testing.T) {
 				}
 			}
 			if scenario == "deleted" {
-				if err := db.DeleteProfile("p"); err != nil {
+				// Simulate a legacy database missing an active profile.
+				if err := db.db.Exec("DELETE FROM profiles WHERE id='p'").Error; err != nil {
 					t.Fatal(err)
 				}
 			}

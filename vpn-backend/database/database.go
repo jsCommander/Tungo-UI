@@ -23,6 +23,8 @@ const Filename = "tungo.db"
 type Database struct {
 	db                *gorm.DB
 	sql               *sql.DB
+	read              *gorm.DB
+	readPool          *sql.DB
 	directory         string
 	interruptedOnOpen bool
 	recoveryProfileID string
@@ -69,7 +71,8 @@ func Open(directory string) (*Database, error) {
 	if location.Path[0] != '/' {
 		location.Path = "/" + location.Path
 	}
-	handle, err := sql.Open("sqlite", location.String()+"?_pragma=busy_timeout(1500)&_pragma=foreign_keys(1)")
+	dsn := location.String() + "?_pragma=busy_timeout(1500)&_pragma=foreign_keys(1)"
+	handle, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, storageError()
 	}
@@ -82,8 +85,22 @@ func Open(directory string) (*Database, error) {
 	}
 	db := &Database{db: orm, sql: handle, directory: directory}
 	if err := db.initialize(); err != nil {
-		db.Close()
+		handle.Close()
 		return nil, err
+	}
+	// Migrations and write transactions stay on the single writer. Independent
+	// snapshots let the viewer read while exports and report collection run.
+	readPool, err := sql.Open("sqlite", dsn+"&mode=ro&_pragma=query_only(1)")
+	if err != nil {
+		handle.Close()
+		return nil, storageError()
+	}
+	readPool.SetMaxOpenConns(4)
+	db.readPool = readPool
+	db.read, err = openORM(readPool)
+	if err != nil {
+		db.Close()
+		return nil, storageError()
 	}
 	return db, nil
 }
@@ -98,7 +115,7 @@ func openORM(handle *sql.DB) (*gorm.DB, error) {
 	})
 }
 
-func (d *Database) Close() error { return d.sql.Close() }
+func (d *Database) Close() error { return errors.Join(d.readPool.Close(), d.sql.Close()) }
 
 func operation() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 2*time.Second)

@@ -78,7 +78,7 @@ func (d *Database) Sessions(limit int) ([]models.VPNSessionRecord, error) {
 	ctx, cancel := operation()
 	defer cancel()
 	result := []models.VPNSessionRecord{}
-	if err := d.db.WithContext(ctx).Table("vpn_sessions").
+	if err := d.read.WithContext(ctx).Table("vpn_sessions").
 		Order("started_at DESC").Order("id DESC").Limit(limit).Find(&result).Error; err != nil {
 		return nil, storageError()
 	}

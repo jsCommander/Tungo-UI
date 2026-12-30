@@ -98,7 +98,8 @@ func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
 			t.Fatalf("missing or out-of-order cleanup step: %s", step)
 		}
 	}
-	entries, _, failure := f.logs.Snapshot()
+	entries := sessionEntries(t, f.logs)
+	_, _, failure := f.logs.Status()
 	var got []string
 	for _, entry := range entries {
 		if entry.Component != "PLATFORM" {

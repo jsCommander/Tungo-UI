@@ -169,9 +169,9 @@ func (d *Database) initialize() error {
 	if err := migrateSchema(db, schemaMigrations(appliedPreview > 0)); err != nil {
 		return storageError()
 	}
-	// DELETE journaling keeps private data in one database plus a short-lived
-	// rollback journal. Its directory and files are owner-only.
-	if err := db.Exec("PRAGMA journal_mode=DELETE").Error; err != nil {
+	// WAL lets the writer commit while a reader still holds an older snapshot.
+	var mode string
+	if err := db.Raw("PRAGMA journal_mode=WAL").Row().Scan(&mode); err != nil || mode != "wal" {
 		return storageError()
 	}
 	// Consume the request atomically with marking the old session interrupted.

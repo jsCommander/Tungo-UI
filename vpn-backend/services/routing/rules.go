@@ -5,36 +5,25 @@ import (
 	"tungo-app/vpn-backend/models"
 )
 
-// Rules is accessed under the VPN connection manager's lock.
 type Rules struct {
-	db        *database.Database
-	settings  models.AppRoutingSettings
-	loadError error
+	db *database.Database
 }
 
 func New(db *database.Database) *Rules {
-	r := &Rules{db: db, settings: Default()}
-	value, found, err := db.Routing(models.AppRoutingSettings{IPRoutePreset: r.settings.IPRoutePreset})
-	if err != nil {
-		r.loadError = err
-		return r
-	}
-	if found {
-		r.settings, r.loadError = value, Validate(value)
-		return r
-	}
-	r.loadError = models.NewError("routing_migration", "legacy routing rules were not migrated")
-	return r
+	return &Rules{db: db}
 }
 
-func (r *Rules) Settings() models.AppRoutingSettings { return r.settings }
-func (r *Rules) Failure() error                      { return r.loadError }
+func (r *Rules) Load() (models.AppRoutingSettings, error) {
+	value, found, err := r.db.Routing(models.AppRoutingSettings{IPRoutePreset: Default().IPRoutePreset})
+	if err != nil {
+		return Default(), err
+	}
+	if found {
+		return value, Validate(value)
+	}
+	return Default(), models.NewError("routing_migration", "legacy routing rules were not migrated")
+}
 
 func (r *Rules) Save(settings models.AppRoutingSettings) error {
-	if err := r.db.SaveRouting(settings); err != nil {
-		return err
-	}
-	r.settings = settings
-	r.loadError = nil
-	return nil
+	return r.db.SaveRouting(settings)
 }

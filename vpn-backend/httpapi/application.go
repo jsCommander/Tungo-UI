@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
@@ -15,14 +16,15 @@ import (
 
 type Application struct {
 	db         *database.Database
-	mu         sync.Mutex
 	profiles   *profiles.Profiles
 	journal    *journal.Journal
 	settings   *settings.Settings
 	sender     *telemetry.Sender
 	connection *vpnconnection.VPNConnectionManager
 	test       bool
-	closing    bool
+	shutdown   sync.Mutex // Only Close and explicit shutdown compete.
+	active     atomic.Int64
+	drained    chan struct{}
 	closed     bool
 	changed    chan struct{}
 }
@@ -52,7 +54,7 @@ func NewApplication(db *database.Database, runner vpnconnection.TunnelRunner, te
 	c := &Application{
 		db:       db,
 		profiles: profileService, journal: logs, settings: preferences,
-		test: test, changed: make(chan struct{}, 1),
+		test: test, changed: make(chan struct{}, 1), drained: make(chan struct{}),
 	}
 	c.connection = vpnconnection.NewManager(profileService, routing.New(db), logs, db, runner, c.notify, !test)
 	if !test {
@@ -85,13 +87,15 @@ func (c *Application) notify() {
 	}
 }
 
-func (c *Application) View() models.AppView {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.viewLocked()
-}
-
-func (c *Application) viewLocked() models.AppView {
+func (c *Application) View() (models.AppView, error) {
+	profiles, err := c.profiles.Summaries()
+	if err != nil {
+		return models.AppView{}, err
+	}
+	settings, err := c.settings.Load()
+	if err != nil {
+		return models.AppView{}, err
+	}
 	revision, reset, failure := c.journal.Status()
 	var journalError *models.ErrorCode
 	if failure != "" {
@@ -104,10 +108,10 @@ func (c *Application) viewLocked() models.AppView {
 	connection.VPNConnectionSnapshot = snapshot
 	return models.AppView{
 		Reports: c.db.ReportCounts(),
-		Version: "0.3.29", Profiles: c.profiles.List(), Snapshot: connection,
+		Version: "0.3.29", Profiles: profiles, Snapshot: connection,
 		JournalRevision: revision, JournalReset: reset, JournalError: journalError,
-		Routing: c.connection.RoutingView(), Settings: c.settings.Snapshot(),
-	}
+		Routing: c.connection.RoutingView(), Settings: settings,
+	}, nil
 }
 
 func (c *Application) EnableRecovery() {
@@ -117,26 +121,53 @@ func (c *Application) EnableRecovery() {
 }
 
 func (c *Application) RestoreInterrupted() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return !c.closing && !c.test && c.connection.RestoreInterrupted()
+	if !c.begin() {
+		return false
+	}
+	defer c.end()
+	return !c.test && c.connection.RestoreInterrupted()
 }
 
 func (c *Application) Disconnect() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.connection.Disconnect()
 }
 
+// Negative counts mean admission is closed. Only shutdown waits for commands.
+const stopping int64 = -1 << 62
+
+func (c *Application) begin() bool {
+	for n := c.active.Load(); n >= 0; n = c.active.Load() {
+		if c.active.CompareAndSwap(n, n+1) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Application) end() {
+	if c.active.Add(-1) == stopping {
+		close(c.drained)
+	}
+}
+
+// Called only under shutdown. A failed cleanup may reopen admission.
+func (c *Application) drain() {
+	if c.active.Add(stopping) != stopping {
+		<-c.drained
+	}
+}
+
 func (c *Application) Close() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.shutdown.Lock()
+	defer c.shutdown.Unlock()
 	if c.closed {
 		return
 	}
 	c.closed = true
+	if c.active.Load() >= 0 {
+		c.drain()
+	}
 	c.sender.Stop()
-	c.closing = true
 	c.connection.Close()
 	entry := journal.NewEntry("info", "TunGo backend stopped")
 	entry.Component = "BACKEND"

@@ -32,6 +32,15 @@ func newApplication(t *testing.T, runner vpnconnection.TunnelRunner, test bool) 
 	return app
 }
 
+func appView(t *testing.T, app *httpapi.Application) models.AppView {
+	t.Helper()
+	view, err := app.View()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return view
+}
+
 func fixture(t *testing.T) string {
 	t.Helper()
 	return string(testprofile.JSON(t))
@@ -52,7 +61,7 @@ func TestInvalidSQLiteProfileDoesNotBlockStartupOrRepair(t *testing.T) {
 	}
 	defer db.Close()
 	if err := db.InsertProfile(models.VPNProfile{
-		Summary: models.VPNProfileSummary{ID: "existing", Name: "Existing"},
+		Summary:  models.VPNProfileSummary{ID: "existing", Name: "Existing"},
 		Identity: []byte("legacy"), Configuration: []byte("unreadable-private-data"),
 	}); err != nil {
 		t.Fatal(err)
@@ -62,13 +71,13 @@ func TestInvalidSQLiteProfileDoesNotBlockStartupOrRepair(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer app.Close()
-	raw, err := json.Marshal(app.View())
+	raw, err := json.Marshal(appView(t, app))
 	if err != nil || !strings.Contains(string(raw), `"invalid":true`) || strings.Contains(string(raw), "unreadable-private-data") {
 		t.Fatal("invalid profile not safely represented", err)
 	}
 	requireFailure(t, app.Execute("connect", httpapi.Arguments{ProfileID: "existing"}), "invalid_profile")
 	result := app.Execute("update_profile", httpapi.Arguments{ProfileID: "existing", Name: "Existing", Content: fixture(t)})
-	profiles := app.View().Profiles
+	profiles := appView(t, app).Profiles
 	if result.Status != "ok" || len(profiles) != 1 || profiles[0].ID != "existing" || profiles[0].Invalid {
 		t.Fatal("profile replacement did not clear invalid flag")
 	}
@@ -80,7 +89,7 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 	if imported.Status != "ok" {
 		t.Fatal("profile import rejected", imported.Value)
 	}
-	view := app.View()
+	view := appView(t, app)
 	if len(view.Profiles) != 1 || view.Settings.ThemeMode != "system" || view.Snapshot.State != models.Disconnected {
 		t.Fatal("service state not composed")
 	}
@@ -108,7 +117,7 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 	next.ThemeMode = "dark"
 	next.SelectedProfileID = id
 	result = app.Execute("set_settings", httpapi.Arguments{Settings: &next})
-	if result.Status != "ok" || app.View().Settings.ThemeMode != "dark" {
+	if result.Status != "ok" || appView(t, app).Settings.ThemeMode != "dark" {
 		t.Fatal("saved preferences missing from view")
 	}
 	requireFailure(t, app.Execute("set_settings", httpapi.Arguments{Settings: &next}), "settings_conflict")
@@ -130,7 +139,7 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 	default:
 		t.Fatal("adapter cannot observe service changes")
 	}
-	if app.Execute("delete_profile", httpapi.Arguments{ProfileID: id}).Status != "ok" || len(app.View().Profiles) != 0 {
+	if app.Execute("delete_profile", httpapi.Arguments{ProfileID: id}).Status != "ok" || len(appView(t, app).Profiles) != 0 {
 		t.Fatal("profile deletion failed")
 	}
 	if app.Execute("clear_journal", httpapi.Arguments{}).Status != "ok" ||
@@ -141,9 +150,9 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 	requireFailure(t, app.Execute("get_view", httpapi.Arguments{}), "closing")
 }
 
-func TestConcurrentRequestsAreSerialized(t *testing.T) {
+func TestConcurrentSettingsWritesRespectRevision(t *testing.T) {
 	app := newApplication(t, nil, true)
-	next := app.View().Settings
+	next := appView(t, app).Settings
 	next.ThemeMode = "dark"
 	var saved atomic.Int32
 	var wg sync.WaitGroup
@@ -157,11 +166,13 @@ func TestConcurrentRequestsAreSerialized(t *testing.T) {
 			} else {
 				requireFailure(t, result, "settings_conflict")
 			}
-			_ = app.View()
+			if _, err := app.View(); err != nil {
+				t.Error(err)
+			}
 		}()
 	}
 	wg.Wait()
-	if saved.Load() != 1 || app.View().Settings.Revision != 1 {
+	if saved.Load() != 1 || appView(t, app).Settings.Revision != 1 {
 		t.Fatal("concurrent stale settings changed confirmed revision")
 	}
 }
@@ -209,7 +220,7 @@ func TestActiveProfileAndShutdownCleanupAreCoordinated(t *testing.T) {
 			if app.Execute("import_profile", httpapi.Arguments{Name: "Fixture", Content: fixture(t)}).Status != "ok" {
 				t.Fatal("import failed")
 			}
-			id := app.View().Profiles[0].ID
+			id := appView(t, app).Profiles[0].ID
 			if result := app.Execute("connect", httpapi.Arguments{ProfileID: id}); result.Status != "accepted" {
 				t.Fatal("fake session not accepted")
 			}
@@ -225,7 +236,7 @@ func TestActiveProfileAndShutdownCleanupAreCoordinated(t *testing.T) {
 				if app.Execute("get_view", httpapi.Arguments{}).Status != "ok" {
 					t.Fatal("failed cleanup incorrectly closed the controller")
 				}
-			} else if result.Status != "ok" || !result.Shutdown || app.View().Snapshot.State != models.Disconnected {
+			} else if result.Status != "ok" || !result.Shutdown || appView(t, app).Snapshot.State != models.Disconnected {
 				t.Fatal("shutdown acknowledged before fake cleanup")
 			}
 		})

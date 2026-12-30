@@ -82,7 +82,7 @@ func (d *Database) QueryJournal(query models.JournalQuery) (models.JournalPage, 
 	}
 	ctx, cancel := operation()
 	defer cancel()
-	selectEntries, err := filteredJournal(d.db.WithContext(ctx), query)
+	selectEntries, err := filteredJournal(d.read.WithContext(ctx), query)
 	if err != nil {
 		return page, err
 	}
@@ -128,7 +128,7 @@ func journalReadReason(err error) string {
 }
 
 func (d *Database) WalkJournal(ctx context.Context, query models.JournalQuery, visit func(models.JournalEntry) error) error {
-	selectEntries, err := filteredJournal(d.db.WithContext(ctx), query)
+	selectEntries, err := filteredJournal(d.read.WithContext(ctx), query)
 	if err != nil {
 		return err
 	}
@@ -142,7 +142,7 @@ func (d *Database) WalkJournal(ctx context.Context, query models.JournalQuery, v
 	defer rows.Close()
 	for rows.Next() {
 		var entry models.JournalEntry
-		if err := d.db.ScanRows(rows, &entry); err != nil {
+		if err := d.read.ScanRows(rows, &entry); err != nil {
 			return fmt.Errorf("scan SQLite journal row: %w", err)
 		}
 		if err := visit(entry); err != nil {

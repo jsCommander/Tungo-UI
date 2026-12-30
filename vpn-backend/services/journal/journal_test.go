@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -148,7 +149,12 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	entries, revision, failure := logs.Snapshot()
+	page, err := logs.Query(models.JournalQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := page.Entries
+	revision, _, failure := logs.Status()
 	if len(entries) != 1 || revision != 2 || failure != "" || entries[0].Source != "UI" {
 		t.Fatal("retry duplicated event")
 	}
@@ -168,7 +174,11 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, _, _ = restored.Snapshot()
+	page, err = restored.Query(models.JournalQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries = page.Entries
 	if len(entries) != 1 || entries[0].ClientID != "ui-1" {
 		t.Fatal("UI event lost on restart")
 	}
@@ -190,7 +200,7 @@ func TestJournalPersistsAuditedUIEventsAndDoesNotDuplicateRetries(t *testing.T) 
 	if err := restored.Clear(); err != nil {
 		t.Fatal(err)
 	}
-	page, err := restored.Query(models.JournalQuery{})
+	page, err = restored.Query(models.JournalQuery{})
 	if err != nil || len(page.Entries) != 0 {
 		t.Fatal("clear did not affect database")
 	}
@@ -246,23 +256,31 @@ func TestFailedReadsLogOnceWithoutSearchText(t *testing.T) {
 	}
 	db.Close()
 	query := models.JournalQuery{Period: "today", Limit: 500, Search: "private-search"}
+	output, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	original := os.Stderr
+	os.Stderr = output
+	defer func() { os.Stderr = original }()
 	for range 3 {
 		if _, err := logs.Query(query); err == nil {
 			t.Fatal("reading closed storage succeeded")
 		}
 	}
-	entries, _, _ := logs.Snapshot()
-	if len(entries) != 1 || entries[0].Component != "JOURNAL" || entries[0].Level != "error" {
-		t.Fatal("repeated read failures should produce one live diagnostic")
+	raw, err := os.ReadFile(output.Name())
+	message := string(raw)
+	if err != nil || strings.Count(message, "[ERROR] [JOURNAL]") != 1 {
+		t.Fatal("repeated read failures should produce one diagnostic", err)
 	}
-	message := entries[0].Message
 	if !strings.Contains(message, "253_journal_read") || !strings.Contains(message, "period=today") ||
 		!strings.Contains(message, "elapsed=") || strings.Contains(message, query.Search) {
 		t.Fatal("missing or unsafe read diagnostic")
 	}
 }
 
-func TestJournalStorageFailureKeepsBoundedLiveDiagnosticsAndReportsFailure(t *testing.T) {
+func TestJournalStorageFailureReportsFailure(t *testing.T) {
 	db, err := database.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -272,12 +290,10 @@ func TestJournalStorageFailureKeepsBoundedLiveDiagnosticsAndReportsFailure(t *te
 		t.Fatal(err)
 	}
 	db.Close()
-	for range 510 {
-		logs.Append(journal.NewEntry("info", "Safe fixture"))
-	}
-	entries, _, failure := logs.Snapshot()
-	if len(entries) != 500 || failure == "" {
-		t.Fatal("failed storage silently lost live diagnostics or grew without bound")
+	logs.Append(journal.NewEntry("info", "Safe fixture"))
+	_, _, failure := logs.Status()
+	if failure == "" {
+		t.Fatal("failed storage silently lost diagnostics")
 	}
 	if logs.Clear() == nil {
 		t.Fatal("failed clear reported success")

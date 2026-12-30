@@ -32,7 +32,7 @@ func TestJSONRoutingMigratesOnceAndLeavesOriginalUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	rules := routing.New(db)
-	if rules.Failure() != nil || !reflect.DeepEqual(rules.Settings(), settings) {
+	if got, err := rules.Load(); err != nil || !reflect.DeepEqual(got, settings) {
 		t.Fatal("routing migration failed")
 	}
 	next := settings
@@ -42,7 +42,7 @@ func TestJSONRoutingMigratesOnceAndLeavesOriginalUntouched(t *testing.T) {
 	if err := rules.Save(next); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(routing.New(db).Settings(), next) {
+	if got, err := routing.New(db).Load(); err != nil || !reflect.DeepEqual(got, next) {
 		t.Fatal("JSON settings replaced SQLite data")
 	}
 	unchanged, _ := os.ReadFile(path)

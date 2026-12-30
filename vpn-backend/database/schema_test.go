@@ -62,7 +62,7 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 		!db.Migrator().HasIndex(&journalRow{}, "journal_entries_source_id") {
 		t.Fatal("journal table or indexes were not renamed")
 	}
-	journalDB := &Database{db: db}
+	journalDB := &Database{db: db, read: db}
 	page, err := journalDB.QueryJournal(models.JournalQuery{Search: "preserved"})
 	if err != nil || len(page.Entries) != 1 || page.Entries[0].ID != 42 || page.Entries[0].ClientID != "existing-event" {
 		t.Fatal("journal entry was not preserved", err)
@@ -318,9 +318,9 @@ func TestGORMAdoptsExistingSQLiteWithoutRewritingData(t *testing.T) {
 	if err != nil || !found || settings.Revision != 7 || settings.ThemeMode != "dark" {
 		t.Fatal("existing settings lost", err)
 	}
-	profiles, err := db.Profiles()
-	if err != nil || len(profiles) != 1 || profiles[0].Summary.ID != "stable" ||
-		profiles[0].Summary.Name != "O'Brien" {
+	profiles, err := db.ProfileSummaries()
+	if err != nil || len(profiles) != 1 || profiles[0].ID != "stable" ||
+		profiles[0].Name != "O'Brien" {
 		t.Fatal("existing profile could not be read through GORM", err)
 	}
 	done, err := db.MigrationDone("profiles_json")

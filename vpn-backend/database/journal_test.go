@@ -2,7 +2,10 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,55 @@ import (
 	"modernc.org/sqlite"
 	"tungo-app/vpn-backend/models"
 )
+
+func TestJournalExportAllowsConcurrentReadAndWrite(t *testing.T) {
+	dir := t.TempDir()
+	db, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	entry := models.JournalEntry{Time: time.Now().UTC().Format(time.RFC3339Nano), Level: "info", Source: "SERVICE", Message: "before"}
+	if _, err := db.AppendJournalEntry(entry); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		info, err := os.Stat(filepath.Join(dir, Filename+suffix))
+		if err != nil || !privateProfileFile(info) {
+			t.Fatalf("unsafe or missing SQLite %s file: %v", suffix, err)
+		}
+	}
+	count := 0
+	err = db.WalkJournal(ctx, models.JournalQuery{}, func(row models.JournalEntry) error {
+		count++
+		if row.Message != "before" {
+			return fmt.Errorf("export included a later write")
+		}
+		entry.Message = "after"
+		if _, err := db.AppendJournalEntry(entry); err != nil {
+			return err
+		}
+		// Hold both the export cursor and the sole writer while reading a fresh page.
+		writer, err := db.sql.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		defer writer.Close()
+		page, err := db.QueryJournal(models.JournalQuery{})
+		if err != nil || len(page.Entries) != 2 || page.Entries[0].Message != "after" {
+			return fmt.Errorf("fresh page missed committed write: %v", err)
+		}
+		return nil
+	})
+	if err != nil || count != 1 {
+		t.Fatalf("export snapshot: count=%d, error=%v", count, err)
+	}
+	if _, err := db.readPool.ExecContext(ctx, "DELETE FROM journal_entries"); err == nil {
+		t.Fatal("reader accepted a write")
+	}
+}
 
 func TestJournalReadReason(t *testing.T) {
 	if journalReadReason(fmt.Errorf("query: %w", context.DeadlineExceeded)) != "database deadline exceeded" {
@@ -161,17 +213,19 @@ func TestLargeFilteredJournalWalkPreservesChronologyWithoutDiskSort(t *testing.T
 		t.Fatalf("walked %d of %d journal entries: %v", count, entries, err)
 	}
 
-	conn, err := reopened.sql.Conn(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	var spilled int
-	if err := conn.Raw(func(driverConn any) error {
-		var err error
-		spilled, _, err = driverConn.(sqlite.DBStatus).Status(sqlite.DBStatusTempbufSpill, false)
-		return err
-	}); err != nil || spilled != 0 {
-		t.Fatalf("migration or journal query spilled %d bytes to a temporary file, status error: %v", spilled, err)
+	for _, pool := range []*sql.DB{reopened.sql, reopened.readPool} {
+		conn, err := pool.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		var spilled int
+		if err := conn.Raw(func(driverConn any) error {
+			var err error
+			spilled, _, err = driverConn.(sqlite.DBStatus).Status(sqlite.DBStatusTempbufSpill, false)
+			return err
+		}); err != nil || spilled != 0 {
+			t.Fatalf("migration or journal query spilled %d bytes to a temporary file, status error: %v", spilled, err)
+		}
 	}
 }

@@ -28,14 +28,14 @@ type Result struct {
 	Shutdown bool
 }
 
-// Execute serializes requests from the HTTP routes. Services own validation and
-// persistence; the API coordinates their calls and returns safe public results.
 func (c *Application) Execute(command string, args Arguments) Result {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.closing {
+	if command == "shutdown" {
+		return c.requestShutdown(args.ExplicitExit)
+	}
+	if !c.begin() {
 		return failed(models.NewError("closing", "VPN backend is shutting down"))
 	}
+	defer c.end()
 	// A rejected batch can still have committed earlier events. Adapters must
 	// observe confirmed state after failures as well as successful commands.
 	defer c.notify()
@@ -43,7 +43,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 	var err error
 	switch command {
 	case "get_view":
-		result.Value = c.viewLocked()
+		result.Value, err = c.View()
 	case "import_profile":
 		var profile models.VPNProfileSummary
 		profile, err = c.profiles.Import(args.Name, []byte(args.Content))
@@ -57,10 +57,6 @@ func (c *Application) Execute(command string, args Arguments) Result {
 			ProfileID string `json:"profile_id"`
 		}{profile.ID}
 	case "update_profile":
-		if c.connection.ProfileInUse(args.ProfileID) {
-			err = models.NewError("busy", "cannot change an active profile")
-			break
-		}
 		var profile models.VPNProfileSummary
 		profile, err = c.profiles.Update(args.ProfileID, args.Name, []byte(args.Content))
 		if err == nil {
@@ -70,17 +66,8 @@ func (c *Application) Execute(command string, args Arguments) Result {
 			c.journal.Append(entry)
 		}
 	case "delete_profile":
-		if c.connection.ProfileInUse(args.ProfileID) {
-			err = models.NewError("busy", "cannot delete an active profile")
-			break
-		}
-		name := ""
-		for _, profile := range c.profiles.List() {
-			if profile.ID == args.ProfileID {
-				name = profile.Name
-			}
-		}
-		err = c.profiles.Delete(args.ProfileID)
+		var name string
+		name, err = c.profiles.Delete(args.ProfileID)
 		if err == nil {
 			entry := journal.NewEntry("info", "Profile deleted")
 			entry.Component = "PROFILES"
@@ -108,9 +95,7 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		}
 		result.Status = "accepted"
 	case "clear_journal":
-		c.sender.Stop()
-		err = c.journal.Clear()
-		c.sender.Start()
+		err = c.sender.Paused(c.journal.Clear)
 	case "query_journal":
 		result.Value, err = c.journal.Query(args.Query)
 	case "record_events":
@@ -131,11 +116,25 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		if args.Settings == nil {
 			err = models.NewError("settings_invalid", "application settings missing")
 		} else {
-			if enabled := args.Settings.ErrorTelemetryEnabled; enabled != nil && *enabled != c.settings.Snapshot().TelemetryEnabled() {
-				c.sender.Stop()
+			save := func() error {
+				var saveErr error
+				result.Value, saveErr = c.settings.Save(*args.Settings)
+				return saveErr
 			}
-			result.Value, err = c.settings.Save(*args.Settings)
-			c.sender.Start()
+			if enabled := args.Settings.ErrorTelemetryEnabled; enabled != nil && c.sender != nil {
+				current, loadErr := c.settings.Load()
+				if loadErr != nil {
+					err = loadErr
+				} else if current.Revision != args.Settings.Revision {
+					err = models.NewError("settings_conflict", "app settings revision does not match")
+				} else if *enabled != current.TelemetryEnabled() {
+					err = c.sender.Paused(save)
+				} else {
+					err = save()
+				}
+			} else {
+				err = save()
+			}
 			if err == nil {
 				entry := journal.NewEntry("info", "Application settings saved")
 				entry.Component = "SETTINGS"
@@ -148,9 +147,6 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		} else {
 			err = c.connection.SaveRouting(*args.Routing, args.ResetRouting)
 		}
-		if err == nil {
-			result.Value = c.viewLocked()
-		}
 	case "apply_routing":
 		if c.test {
 			err = models.NewError("test_profile", "real VPN is disabled in the test profile")
@@ -158,19 +154,6 @@ func (c *Application) Execute(command string, args Arguments) Result {
 			err = c.connection.Reconnect()
 			result.Status = "accepted"
 		}
-	case "shutdown":
-		c.closing = true
-		c.connection.Close()
-		if stopped := c.connection.Snapshot().Error; stopped != nil &&
-			(stopped.Code == "cleanup" || stopped.Code == "cleanup_timeout" || stopped.Code == "helper_lost") {
-			// The runner has returned. Exiting cannot confirm network cleanup.
-			if args.ExplicitExit && stopped.Code == "helper_lost" {
-				return Result{Status: "failed", Value: stopped, Shutdown: true}
-			}
-			err = stopped
-			c.closing = false
-		}
-		result.Shutdown = err == nil
 	default:
 		err = models.NewError("command", "unknown VPN command")
 	}
@@ -178,6 +161,26 @@ func (c *Application) Execute(command string, args Arguments) Result {
 		return failed(err)
 	}
 	return result
+}
+
+func (c *Application) requestShutdown(explicit bool) Result {
+	c.shutdown.Lock()
+	defer c.shutdown.Unlock()
+	if c.active.Load() < 0 {
+		return failed(models.NewError("closing", "VPN backend is shutting down"))
+	}
+	c.drain()
+	c.connection.Close()
+	if stopped := c.connection.Snapshot().Error; stopped != nil &&
+		(stopped.Code == "cleanup" || stopped.Code == "cleanup_timeout" || stopped.Code == "helper_lost") {
+		if explicit && stopped.Code == "helper_lost" {
+			return Result{Status: "failed", Value: stopped, Shutdown: true}
+		}
+		c.drained = make(chan struct{})
+		c.active.Store(0)
+		return failed(stopped)
+	}
+	return Result{Status: "ok", Value: struct{}{}, Shutdown: true}
 }
 
 func failed(err error) Result {

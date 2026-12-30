@@ -21,7 +21,12 @@ const maxBody = 4 << 20
 func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, s.publish())
+		view, err := s.publish()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "storage")
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
 	})
 	mux.Handle("GET /events", s.events)
 	mux.HandleFunc("GET /journal", s.queryJournal)
@@ -185,7 +190,11 @@ func (s *Server) command(command string, body bool) http.HandlerFunc {
 func (s *Server) execute(w http.ResponseWriter, command string, args Arguments) {
 	result := s.app.Execute(command, args)
 	if result.Status != "failed" && (command == "connect" || command == "disconnect" || command == "set_routing") {
-		result.Value = s.publish()
+		var err error
+		result.Value, err = s.publish()
+		if err != nil {
+			result = failed(err)
+		}
 	}
 	switch result.Status {
 	case "failed":

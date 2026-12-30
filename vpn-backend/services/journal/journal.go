@@ -8,9 +8,9 @@ import (
 	"os"
 	"regexp"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tungo-app/vpn-backend/database"
@@ -45,24 +45,18 @@ func PlatformEntry(level, component, message string) models.JournalEntry {
 type Journal struct {
 	mu              sync.Mutex
 	db              *database.Database
-	entries         []models.JournalEntry
 	revision        uint64
 	reset           uint64
 	failure         error
 	lastReadFailure string
 	runID           string
 	errorsReady     chan struct{}
-	server          *regexp.Regexp
+	server          atomic.Pointer[regexp.Regexp]
 }
 
 func New(db *database.Database, version string) (*Journal, error) {
-	page, err := db.QueryJournal(models.JournalQuery{Limit: 500})
-	if err != nil {
-		return nil, err
-	}
-	slices.Reverse(page.Entries)
 	// Keep the random prefix searchable even if export starts mid-run.
-	return &Journal{db: db, entries: page.Entries, revision: 1, runID: rand.Text() + "@" + version, errorsReady: make(chan struct{}, 1)}, nil
+	return &Journal{db: db, revision: 1, runID: rand.Text() + "@" + version, errorsReady: make(chan struct{}, 1)}, nil
 }
 
 func (j *Journal) ErrorsReady() <-chan struct{} { return j.errorsReady }
@@ -76,62 +70,42 @@ func (j *Journal) signalError(entry models.JournalEntry) {
 	}
 }
 
-// Append runs outside the packet path. A storage failure remains visible while
-// the bounded in-memory journal continues to work; it never stops VPN cleanup.
+// Only notification metadata is shared. Never hold its lock across SQLite calls.
 func (j *Journal) Append(entry models.JournalEntry) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.appendLocked(entry)
-}
-
-func (j *Journal) appendLocked(entry models.JournalEntry) {
 	entry.BackendRunID = j.runID
 	j.prepareReport(&entry)
 	saved, err := j.db.AppendJournalEntry(entry)
-	if err != nil {
-		j.recordStorageFailure(err)
-	} else {
+	if err == nil {
 		if saved.ID == 0 {
 			return
 		}
 		entry = saved
 		j.signalError(entry)
 	}
-	j.remember(entry)
-	j.revision++
+	j.recordWrite(err)
 }
 
 func (j *Journal) RecordDiagnostics(entries ...models.JournalEntry) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
 	for i := range entries {
 		entries[i].BackendRunID = j.runID
 		j.prepareReport(&entries[i])
 	}
-	if err := j.db.AppendJournalDiagnostics(entries); err != nil {
-		j.recordStorageFailure(err)
-		for _, entry := range entries {
-			j.remember(entry)
-		}
-	} else {
+	err := j.db.AppendJournalDiagnostics(entries)
+	if err == nil {
 		for _, entry := range entries {
 			j.signalError(entry)
 		}
 	}
-	j.revision++
+	j.recordWrite(err)
 }
 
-func (j *Journal) remember(entry models.JournalEntry) {
-	j.entries = append(j.entries, entry)
-	if len(j.entries) > 500 {
-		j.entries = j.entries[len(j.entries)-500:]
-	}
-}
-
-func (j *Journal) Snapshot() ([]models.JournalEntry, uint64, string) {
+func (j *Journal) recordWrite(err error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return append([]models.JournalEntry{}, j.entries...), j.revision, j.failureMessage()
+	if err != nil {
+		j.recordStorageFailure(err)
+	}
+	j.revision++
 }
 
 func (j *Journal) Status() (revision, reset uint64, failure string) {
@@ -156,13 +130,13 @@ func (j *Journal) recordStorageFailure(err error) {
 }
 
 func (j *Journal) Clear() error {
+	err := j.db.ClearJournal()
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if err := j.db.ClearJournal(); err != nil {
+	if err != nil {
 		j.recordStorageFailure(err)
 		return err
 	}
-	j.entries = []models.JournalEntry{}
 	j.revision++
 	j.reset++
 	j.failure = nil
@@ -171,8 +145,6 @@ func (j *Journal) Clear() error {
 }
 
 func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
 	if query.Period != "" {
 		if err := j.applyPeriod(&query); err != nil {
 			return models.JournalPage{}, err
@@ -180,30 +152,28 @@ func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
 	}
 	start := time.Now()
 	page, err := j.db.QueryJournal(query)
+	j.mu.Lock()
 	if err != nil {
 		var failure *models.AppError
 		// Appending increments revision and triggers a viewer refresh. Log
 		// each failure once until reads recover to avoid a refresh loop.
 		if errors.As(err, &failure) && failure.Code == "journal_read" && j.lastReadFailure != failure.Message {
 			j.lastReadFailure = failure.Message
+			j.mu.Unlock()
 			message := fmt.Sprintf("253_journal_read: %s; elapsed=%d ms, period=%s, limit=%d, search=%t",
 				failure.Message, time.Since(start).Milliseconds(), query.Period, query.Limit, query.Search != "")
 			message += callTrace()
 			entry := NewEntry("error", message)
 			entry.Component = "JOURNAL"
 			fmt.Fprintf(os.Stderr, "[%s] [ERROR] [JOURNAL] %s\n", entry.Time, message)
-			j.appendLocked(entry)
+			j.Append(entry)
+			return page, err
 		}
+		j.mu.Unlock()
 		return page, err
 	}
 	j.lastReadFailure = ""
-	if query.BeforeID == 0 && j.failure != nil {
-		for _, entry := range j.entries {
-			if entry.ID == 0 {
-				page.Unsaved = append(page.Unsaved, entry)
-			}
-		}
-	}
+	j.mu.Unlock()
 	return page, err
 }
 

@@ -66,12 +66,11 @@ func (j *Journal) SetVPNServer(hosts ...string) {
 	for i := range values {
 		values[i] = regexp.QuoteMeta(values[i])
 	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.server = nil
+	var server *regexp.Regexp
 	if len(values) != 0 {
-		j.server = regexp.MustCompile("(?i)" + strings.Join(values, "|"))
+		server = regexp.MustCompile("(?i)" + strings.Join(values, "|"))
 	}
+	j.server.Store(server)
 }
 
 // Match complete names, not a short profile name inside a function or an
@@ -97,8 +96,8 @@ func replaceName(text string, names *regexp.Regexp, replacement string) string {
 }
 
 func (j *Journal) prepareReport(entry *models.JournalEntry) {
-	if j.server != nil && IncludeInReport(*entry) {
-		if masked := replaceName(entry.Message, j.server, "[vpn-server]"); masked != entry.Message {
+	if server := j.server.Load(); server != nil && IncludeInReport(*entry) {
+		if masked := replaceName(entry.Message, server, "[vpn-server]"); masked != entry.Message {
 			entry.ReportMessage = masked
 		}
 	}

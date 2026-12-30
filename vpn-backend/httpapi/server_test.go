@@ -111,7 +111,7 @@ func TestPowerRepliesReportStateAndDisconnectStopsTheCurrentAttempt(t *testing.T
 			}
 			client := serveAPI(t, app)
 			t.Cleanup(func() { close(runner.allowCleanup) })
-			profile := app.View().Profiles[0].ID
+			profile := appView(t, app).Profiles[0].ID
 
 			reply := client.request(t, "POST", "/connect", map[string]any{"profile_id": profile})
 			var started httpapi.Snapshot
@@ -195,7 +195,7 @@ func TestExplicitExitAfterHelperLoss(t *testing.T) {
 		t.Fatal("import failed")
 	}
 	client := serveAPI(t, app)
-	id := app.View().Profiles[0].ID
+	id := appView(t, app).Profiles[0].ID
 	if app.Execute("connect", httpapi.Arguments{ProfileID: id}).Status != "accepted" {
 		t.Fatal("connect failed")
 	}

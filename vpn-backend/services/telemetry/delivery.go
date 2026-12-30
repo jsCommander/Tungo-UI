@@ -6,14 +6,19 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"tungo-app/internal/errorreport"
@@ -26,6 +31,7 @@ import (
 const aftermath = 10 * time.Second
 
 type Sender struct {
+	lifecycle    sync.Mutex
 	db           *database.Database
 	logs         *journal.Journal
 	version, url string
@@ -42,9 +48,29 @@ func New(db *database.Database, logs *journal.Journal, version string, notify fu
 		client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
-// Start and Stop are serialized with settings writes by the application.
+// Paused keeps workers out of consent changes and journal deletion.
+func (s *Sender) Paused(change func() error) error {
+	if s == nil {
+		return change()
+	}
+	s.lifecycle.Lock()
+	defer s.lifecycle.Unlock()
+	s.stop()
+	defer s.start()
+	return change()
+}
+
 func (s *Sender) Start() {
-	if s == nil || s.cancel != nil {
+	if s == nil {
+		return
+	}
+	s.lifecycle.Lock()
+	defer s.lifecycle.Unlock()
+	s.start()
+}
+
+func (s *Sender) start() {
+	if s.cancel != nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -64,7 +90,16 @@ func (s *Sender) Start() {
 }
 
 func (s *Sender) Stop() {
-	if s == nil || s.cancel == nil {
+	if s == nil {
+		return
+	}
+	s.lifecycle.Lock()
+	defer s.lifecycle.Unlock()
+	s.stop()
+}
+
+func (s *Sender) stop() {
+	if s.cancel == nil {
 		return
 	}
 	s.cancel()
@@ -143,7 +178,9 @@ func (s *Sender) drain(ctx context.Context) {
 		if packet.ReportID == "" {
 			return
 		}
+		started := time.Now()
 		status, err := s.send(ctx, packet)
+		elapsed := time.Since(started).Milliseconds()
 		if ctx.Err() != nil {
 			return
 		}
@@ -161,8 +198,56 @@ func (s *Sender) drain(ctx context.Context) {
 				continue
 			}
 		}
-		s.record("warn", "Delivery deferred until the next scheduled check")
+		s.record("warn", fmt.Sprintf("Delivery deferred until the next scheduled check · report=%.8s · reason=%s · elapsed_ms=%d",
+			packet.ReportID, deliveryReason(status, err), elapsed))
 		return
+	}
+}
+
+// Raw transport errors may contain URLs, credentials and network addresses.
+func deliveryReason(status int, err error) string {
+	switch status {
+	case http.StatusNoContent:
+		return "HTTP 204; could not save delivery confirmation"
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+		return fmt.Sprintf("HTTP %d; could not save rejection", status)
+	}
+	if status != 0 {
+		return fmt.Sprintf("HTTP %d", status)
+	}
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	var record tls.RecordHeaderError
+	var alert tls.AlertError
+	var network net.Error
+	var op *net.OpError
+	var request *url.Error
+	switch {
+	case errors.As(err, &dns):
+		if dns.Timeout() {
+			return "DNS timeout"
+		}
+		return "DNS lookup failed"
+	case errors.As(err, &cert):
+		return "TLS certificate verification failed"
+	case errors.As(err, &record), errors.As(err, &alert):
+		return "TLS handshake failed"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection refused"
+	case errors.Is(err, syscall.ECONNRESET):
+		return "connection reset"
+	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
+		return "network or host unreachable"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "connection closed before response"
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &network) && network.Timeout():
+		return "request timeout"
+	case errors.As(err, &op) && op.Op == "dial":
+		return "connection failed"
+	case errors.As(err, &request):
+		return fmt.Sprintf("HTTP request failed (%T)", request.Err)
+	default:
+		return fmt.Sprintf("request failed (%T)", err)
 	}
 }
 

@@ -2,16 +2,12 @@
 package settings
 
 import (
-	"sync"
-
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
 )
 
 type Settings struct {
-	mu      sync.Mutex
-	db      *database.Database
-	current models.AppSettings
+	db *database.Database
 }
 
 func Default() models.AppSettings {
@@ -19,34 +15,27 @@ func Default() models.AppSettings {
 }
 
 func New(db *database.Database) (*Settings, error) {
-	current, _, err := db.Settings(Default())
-	if err != nil {
-		return nil, err
-	}
-	if !valid(current) {
-		return nil, models.NewError("storage", "could not load app settings")
-	}
-	return &Settings{db: db, current: current}, nil
+	s := &Settings{db: db}
+	_, err := s.Load()
+	return s, err
 }
 
-func (s *Settings) Snapshot() models.AppSettings {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.current
+func (s *Settings) Load() (models.AppSettings, error) {
+	current, _, err := s.db.Settings(Default())
+	if err != nil {
+		return models.AppSettings{}, err
+	}
+	if !valid(current) {
+		return models.AppSettings{}, models.NewError("storage", "could not load app settings")
+	}
+	return current, nil
 }
 
 func (s *Settings) Save(next models.AppSettings) (models.AppSettings, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !valid(next) || next.Revision == 1<<53-1 {
-		return s.current, models.NewError("settings_invalid", "invalid app settings")
+		return models.AppSettings{}, models.NewError("settings_invalid", "invalid app settings")
 	}
-	saved, err := s.db.SaveSettings(next)
-	if err != nil {
-		return s.current, err
-	}
-	s.current = saved
-	return saved, nil
+	return s.db.SaveSettings(next)
 }
 
 func valid(value models.AppSettings) bool {
