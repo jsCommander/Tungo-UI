@@ -15,6 +15,7 @@ import (
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 	"tungo-app/vpn-backend/utils"
 )
 
@@ -43,6 +44,7 @@ func PlatformEntry(level, component, message string) models.JournalEntry {
 }
 
 type Journal struct {
+	Changes         *events.Topic[models.JournalStatus]
 	mu              sync.Mutex
 	db              *database.Database
 	revision        uint64
@@ -106,6 +108,22 @@ func (j *Journal) recordWrite(err error) {
 		j.recordStorageFailure(err)
 	}
 	j.revision++
+	j.Changes.Publish(j.statusLocked())
+}
+
+func (j *Journal) PublicStatus() models.JournalStatus {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.statusLocked()
+}
+
+func (j *Journal) statusLocked() models.JournalStatus {
+	status := models.JournalStatus{Revision: j.revision, Reset: j.reset}
+	if j.failure != nil {
+		code := models.PublicErrorCode("journal_storage")
+		status.Error = &code
+	}
+	return status
 }
 
 func (j *Journal) Status() (revision, reset uint64, failure string) {
@@ -133,6 +151,7 @@ func (j *Journal) Clear() error {
 	err := j.db.ClearJournal()
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	defer func() { j.Changes.Publish(j.statusLocked()) }()
 	if err != nil {
 		j.recordStorageFailure(err)
 		return err
@@ -248,16 +267,16 @@ var clientEvents = map[string]clientEventText{
 	"window_show_tray":         {"UI", "info", "APP", "Window restore requested: tray"},
 	"window_show_vpn":          {"UI", "info", "APP", "Window restore requested: vpn"},
 	"window_show_operation":    {"UI", "info", "APP", "Window restore requested: operation"},
-	"app_resumed":              {"UI", "info", "APP", "Interface resumed; VPN state refresh requested"},
+	"app_resumed":              {"UI", "info", "APP", "Interface resumed"},
 	"connect_requested":        {"UI", "info", "CONNECTION", "User requested a connection"},
 	"disconnect_requested":     {"UI", "info", "CONNECTION", "User requested disconnection"},
 	"profile_file_requested":   {"UI", "info", "PROFILES", "Profile import from file requested"},
 	"profile_text_requested":   {"UI", "info", "PROFILES", "Profile import from text requested"},
 	"profile_delete_requested": {"UI", "info", "PROFILES", "User confirmed profile deletion"},
-	"control_ready":            {"UI", "info", "HTTP", "VPN state received via GET /state"},
-	"control_unavailable":      {"UI", "warn", "HTTP", "Could not read VPN state via GET /state"},
+	"control_start_failed":     {"UI", "warn", "APP", "VPN service startup failed"},
+	"control_unavailable":      {"UI", "warn", "WEBSOCKET", "Timed out waiting for VPN state via WebSocket /events"},
 	"events_connected":         {"UI", "info", "WEBSOCKET", "VPN event subscription opened via WebSocket /events"},
-	"events_unavailable":       {"UI", "warn", "WEBSOCKET", "WebSocket /events unavailable; polling VPN state via GET /state"},
+	"events_unavailable":       {"UI", "warn", "WEBSOCKET", "WebSocket /events unavailable; reconnecting"},
 	"command_failed":           {"UI", "error", "COMMAND", "UI command failed or its outcome is unknown"},
 
 	"update_control_failed":               {"UI", "warn", "UPDATE", "The local VPN service did not answer the update request"},

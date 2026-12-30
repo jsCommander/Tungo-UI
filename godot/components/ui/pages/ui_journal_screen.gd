@@ -23,8 +23,6 @@ const JOURNAL_EXPORT_DIALOG: PackedScene = preload("res://components/ui/journal_
 var dialog_manager: DialogManager
 var _view: VpnView = VpnView.new()
 var _displayed_logs: Array[JournalEntry] = []
-var _local_journal_entries: Array[JournalEntry] = []
-var _log_signature: String = ""
 var _log_follow_queued: bool = false
 var _export_content: String = ""
 var _exporting: bool = false
@@ -79,12 +77,14 @@ func _ready() -> void:
 	SB.journal_query_failed.connect(_finish_journal_query)
 	SB.journal_export_ready.connect(_present_journal_export)
 	SD.language_changed.connect(_refresh_colors)
-	_on_journal_local_entries_changed()
 
 # --- Handlers ---
 
 func _on_journal_local_entries_changed() -> void:
-	_present_local_journal_entries(VpnControl.local_journal_entries)
+	if not is_visible_in_tree():
+		return
+	_collect_logs()
+	_render_logs()
 
 
 func _on_log_filters_requested() -> void:
@@ -98,9 +98,11 @@ func _on_log_filters_requested() -> void:
 
 
 func _on_log_filter() -> void:
-	_request_journal()
+	_journal_entries.clear()
+	_journal_unsaved.clear()
 	_collect_logs()
 	_render_logs()
+	_request_journal()
 
 
 func _on_log_follow(enabled: bool) -> void:
@@ -145,7 +147,7 @@ func _on_logs_file_selected(path: String) -> void:
 	var destination: String = "destination=" + path
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
-		VpnControl.record_journal_save("journal_export_open_output_failed", destination + " · " + error_string(FileAccess.get_open_error()))
+		VpnControl.journal.record_save("journal_export_open_output_failed", destination + " · " + error_string(FileAccess.get_open_error()))
 		_finish_journal_save("Не удалось сохранить логи в выбранный файл.")
 		return
 	file.store_string(_export_content)
@@ -157,20 +159,20 @@ func _on_logs_file_selected(path: String) -> void:
 	file.close()
 	var written: bool = write_error == OK and flush_error == OK and bytes_written == bytes_expected
 	if not written:
-		VpnControl.record_journal_save("journal_export_write_failed", destination + " · Write: %s; flush: %s; expected %d bytes, file contains %d bytes" % [
+		VpnControl.journal.record_save("journal_export_write_failed", destination + " · Write: %s; flush: %s; expected %d bytes, file contains %d bytes" % [
 			error_string(write_error), error_string(flush_error), bytes_expected, bytes_written,
 		])
 	if written:
 		var saved: FileAccess = FileAccess.open(path, FileAccess.READ)
 		if saved == null:
 			written = false
-			VpnControl.record_journal_save("journal_export_open_input_failed", destination + " · " + error_string(FileAccess.get_open_error()))
+			VpnControl.journal.record_save("journal_export_open_input_failed", destination + " · " + error_string(FileAccess.get_open_error()))
 		else:
 			written = saved.get_as_text() == _export_content
 			if not written:
-				VpnControl.record_journal_save("journal_export_verify_failed", destination + " · The saved document differs from the exported text; read: %s" % error_string(saved.get_error()))
+				VpnControl.journal.record_save("journal_export_verify_failed", destination + " · The saved document differs from the exported text; read: %s" % error_string(saved.get_error()))
 	if written:
-		VpnControl.record_journal_save("journal_export_saved", destination)
+		VpnControl.journal.record_save("journal_export_saved", destination)
 	_finish_journal_save("Логи сохранены." if written else "Не удалось записать логи полностью. Повторите сохранение.", Constants.AlertKind.SUCCESS if written else Constants.AlertKind.ERROR)
 
 
@@ -180,6 +182,7 @@ func _on_logs_export_canceled() -> void:
 # --- Public ---
 
 func open() -> void:
+	_on_journal_local_entries_changed()
 	_request_journal()
 	_queue_log_follow()
 
@@ -200,7 +203,9 @@ func apply_density(density: Constants.UiDensity) -> void:
 func present(next: VpnView) -> void:
 	if not next.synchronized:
 		_journal_request_revision = -1
-	var reset: bool = next.instance_id != _view.instance_id or next.journal_reset != _view.journal_reset
+		_journal_query = null
+		_journal_pending = false
+	var reset: bool = next.instance_id != _journal_request_instance or next.journal_reset != _journal_request_reset
 	_view = next
 	if reset:
 		_journal_entries.clear()
@@ -214,7 +219,6 @@ func present(next: VpnView) -> void:
 # --- Private ---
 
 func _refresh_colors() -> void:
-	_log_signature = ""
 	_render_logs()
 
 func _finish_journal_save(message: String, kind: Constants.AlertKind = Constants.AlertKind.ERROR) -> void:
@@ -251,12 +255,6 @@ func _export_filename() -> String:
 	var local_seconds: int = int(now_ms / 1000.0) + int(Time.get_time_zone_from_system()["bias"]) * 60
 	var stamp: String = Time.get_datetime_string_from_unix_time(local_seconds).replace("T", "_").replace(":", "-")
 	return "tungo-%s-%s.%03d.txt" % [Constants.VERSION, stamp, now_ms % 1000]
-
-
-func _present_local_journal_entries(entries: Array[JournalEntry]) -> void:
-	_local_journal_entries = entries.duplicate()
-	_collect_logs()
-	_render_logs()
 
 
 func _present_journal(page: JournalPage) -> void:
@@ -300,7 +298,10 @@ func _refresh_journal() -> void:
 
 
 func _current_journal_request() -> bool:
-	return _journal_query != null and _journal_query.parameters() == _journal_filters().parameters() and _journal_request_instance == _view.instance_id and _journal_request_reset == _view.journal_reset
+	return _journal_query != null and _journal_query.search == log_search.text \
+		and _journal_query.period == _filters.period and _journal_query.limit == _filters.limit \
+		and _journal_query.sources == _filters.sources and _journal_query.levels == _filters.levels \
+		and _journal_request_instance == _view.instance_id and _journal_request_reset == _view.journal_reset
 
 
 func _journal_filters() -> JournalQuery:
@@ -320,24 +321,15 @@ func _update_export_button() -> void:
 
 
 func _render_logs() -> void:
-	var query: JournalQuery = _journal_filters()
-	var visible_entries: Array[JournalEntry] = JournalFilter.select(_displayed_logs, query)
-	var lines: PackedStringArray = []
-	if _view.journal_revision > 0 and visible_entries.size() > query.limit:
-		visible_entries = visible_entries.slice(-query.limit)
-	for entry: JournalEntry in visible_entries:
-		lines.append(entry.line())
-	var signature: String = "\n".join(lines)
-	if _log_signature == signature:
-		_update_export_button()
-		return
-	_log_signature = signature
+	var visible_entries: Array[JournalEntry] = _displayed_logs
+	if _view.journal_revision > 0 and visible_entries.size() > _filters.limit:
+		visible_entries = visible_entries.slice(-_filters.limit)
 	log_text.clear()
-	for index: int in lines.size():
+	for index: int in visible_entries.size():
 		var entry: JournalEntry = visible_entries[index]
 		log_text.push_color(log_text.get_theme_color(VpnPresentation.journal_color_name(entry), "App"))
 		# add_text, not append_text/BBCode: profile names remain literal text.
-		log_text.add_text(("\n" if index > 0 else "") + lines[index])
+		log_text.add_text(("\n" if index > 0 else "") + entry.line())
 		log_text.pop()
 	_update_export_button()
 	_queue_log_follow()
@@ -358,23 +350,23 @@ func _queue_log_follow() -> void:
 
 func _collect_logs() -> void:
 	_displayed_logs = []
-	var ids: Dictionary[int, bool] = {}
-	var available: Array[JournalEntry] = _journal_entries.duplicate()
-	available.append_array(_journal_unsaved)
-	for entry: JournalEntry in available:
-		if entry.id > 0 and ids.has(entry.id):
-			continue
-		if entry.id > 0:
-			ids[entry.id] = true
-		_displayed_logs.append(entry)
-	if _filters.period == Constants.JournalExportPeriod.LAST_SESSION:
-		return # Only the backend knows the session boundaries.
 	var persisted: Dictionary[String, bool] = {}
-	for entry: JournalEntry in _displayed_logs:
-		if not entry.client_id.is_empty():
-			persisted[entry.client_id] = true
-	var latest_page_full: bool = _journal_entries.size() >= _filters.limit
-	for entry: JournalEntry in _local_journal_entries:
-		var update_failure: bool = entry.component == "UPDATE" and entry.level == "WARN"
-		if not persisted.has(entry.client_id) and (update_failure or (not latest_page_full and not entry.submitted)):
+	var ids: Dictionary[int, bool] = {}
+	for entries: Array in [_journal_entries, _journal_unsaved]:
+		for entry: JournalEntry in entries:
+			if entry.id > 0:
+				if ids.has(entry.id):
+					continue
+				ids[entry.id] = true
+			if not entry.client_id.is_empty():
+				persisted[entry.client_id] = true
 			_displayed_logs.append(entry)
+	if _filters.period != Constants.JournalExportPeriod.LAST_SESSION:
+		var query: String = log_search.text.to_lower()
+		for entry: JournalEntry in VpnControl.journal.entries:
+			var update_failure: bool = entry.component == "UPDATE" and entry.level == "WARN"
+			if persisted.has(entry.client_id) or (not update_failure and (entry.submitted or _journal_entries.size() >= _filters.limit)):
+				continue
+			if _filters.matches(entry, query):
+				_displayed_logs.append(entry)
+	_displayed_logs.sort_custom(func(a: JournalEntry, b: JournalEntry) -> bool: return a.time < b.time)

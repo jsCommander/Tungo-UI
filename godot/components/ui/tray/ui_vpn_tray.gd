@@ -11,9 +11,9 @@ const GRUMPY: Texture2D = preload("res://assets/ui/tray/grumpy.png")
 func present(view: VpnView, status: String) -> void:
 	var link_failed: bool = not view.synchronized and not view.sync_message.is_empty()
 	var next: Texture2D = SLEEP
-	if link_failed or view.snapshot.state == Constants.ConnectionState.ERROR:
+	if link_failed or view.snapshot.state == "error":
 		next = GRUMPY
-	elif view.snapshot.state == Constants.ConnectionState.CONNECTED:
+	elif view.snapshot.state == "connected":
 		next = CHILL
 	if icon != next:
 		icon = next

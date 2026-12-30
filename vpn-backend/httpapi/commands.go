@@ -35,15 +35,10 @@ func (c *Application) Execute(command string, args Arguments) Result {
 	if !c.begin() {
 		return failed(models.NewError("closing", "VPN backend is shutting down"))
 	}
-	defer c.end()
-	// A rejected batch can still have committed earlier events. Adapters must
-	// observe confirmed state after failures as well as successful commands.
-	defer c.notify()
+	defer c.lifetime.RUnlock()
 	result := Result{Status: "ok", Value: struct{}{}}
 	var err error
 	switch command {
-	case "get_view":
-		result.Value, err = c.View()
 	case "import_profile":
 		var profile models.VPNProfileSummary
 		profile, err = c.profiles.Import(args.Name, []byte(args.Content))
@@ -164,22 +159,21 @@ func (c *Application) Execute(command string, args Arguments) Result {
 }
 
 func (c *Application) requestShutdown(explicit bool) Result {
-	c.shutdown.Lock()
-	defer c.shutdown.Unlock()
-	if c.active.Load() < 0 {
+	c.lifetime.Lock()
+	defer c.lifetime.Unlock()
+	if c.closed {
 		return failed(models.NewError("closing", "VPN backend is shutting down"))
 	}
-	c.drain()
 	c.connection.Close()
 	if stopped := c.connection.Snapshot().Error; stopped != nil &&
 		(stopped.Code == "cleanup" || stopped.Code == "cleanup_timeout" || stopped.Code == "helper_lost") {
 		if explicit && stopped.Code == "helper_lost" {
+			c.stopServices()
 			return Result{Status: "failed", Value: stopped, Shutdown: true}
 		}
-		c.drained = make(chan struct{})
-		c.active.Store(0)
 		return failed(stopped)
 	}
+	c.stopServices()
 	return Result{Status: "ok", Value: struct{}{}, Shutdown: true}
 }
 

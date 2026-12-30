@@ -8,7 +8,7 @@ const CONNECTION_CHECK_DIALOG: PackedScene = preload("res://components/ui/connec
 
 var dialog_manager: DialogManager
 var _view: VpnView = VpnView.new()
-var _profile_signature: String = ""
+var _last_snapshot: ConnectionSnapshot
 var _command_error: int = Constants.ErrorCode.NONE
 
 # --- Lifecycle ---
@@ -22,8 +22,14 @@ func _ready() -> void:
 	SB.operation_finished.connect(_on_operation_finished)
 	SB.vpn_power_intent_changed.connect(refresh_appearance)
 	SD.language_changed.connect(refresh_appearance)
+	SD.selected_profile_changed.connect(refresh_selection)
+	SB.traffic_changed.connect(_on_traffic_changed)
 
 # --- Handlers ---
+
+func _on_traffic_changed(stats: ConnectionStats) -> void:
+	present_traffic(stats, _view.synchronized and _view.snapshot.state == "connected", _view.received, _view.snapshot.state)
+
 
 func _on_connection_check_requested() -> void:
 	if dialog_manager.is_open:
@@ -55,7 +61,6 @@ func _on_profile_selected(index: int) -> void:
 	if index < 0 or index >= available_profiles.size():
 		return
 	SD.select_profile(available_profiles[index].id)
-	present_view(_view)
 
 
 func _on_operation_finished(_message: String, error_code: int, connection_command: bool) -> void:
@@ -66,20 +71,28 @@ func _on_operation_finished(_message: String, error_code: int, connection_comman
 # --- Public ---
 
 func present_view(next: VpnView) -> void:
-	if not next.synchronized or not _view.synchronized or next.instance_id != _view.instance_id \
-			or next.snapshot.state != _view.snapshot.state or next.snapshot.session_id != _view.snapshot.session_id:
-		_command_error = Constants.ErrorCode.NONE
 	_view = next
-	var signature: String = VpnPresentation.profile_signature(next, SD.selected_profile_id)
-	if signature != _profile_signature:
-		_profile_signature = signature
-		var active_id: String = next.active_profile_id()
-		var preferred: String = active_id if not active_id.is_empty() else SD.selected_profile_id
-		var items: Array[ProfileInfo] = next.available_profiles()
-		var selected: int = items.find_custom(func(item: ProfileInfo) -> bool: return item.id == preferred)
-		present_profiles(items, maxi(0, selected))
+	present_profiles(next.available_profiles(), 0)
+	present_connection(next)
+
+
+func present_connection(next: VpnView) -> void:
+	if not next.synchronized or _last_snapshot == null or next.snapshot.state != _last_snapshot.state or next.snapshot.session_id != _last_snapshot.session_id:
+		_command_error = Constants.ErrorCode.NONE
+	_last_snapshot = next.snapshot
+	refresh_selection()
 	refresh_appearance()
 
 
+func refresh_selection() -> void:
+	if available_profiles.is_empty():
+		return
+	var active_id: String = _view.active_profile_id()
+	var preferred: String = active_id if not active_id.is_empty() else SD.selected_profile_id
+	var index: int = maxi(0, available_profiles.find_custom(func(item: ProfileInfo) -> bool: return item.id == preferred))
+	profile.select(index)
+	profile.accessibility_description = VpnPresentation.transport_name(available_profiles[index].transport)
+
+
 func refresh_appearance() -> void:
-	present(_view, _command_error, VpnControl.power_intent)
+	present(HomeView.new(_view, not available_profiles.is_empty(), _command_error, VpnControl.power_intent))

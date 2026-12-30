@@ -1,49 +1,92 @@
-# Godot Test Rules
+# Правила тестирования
 
-- Use the real application for observable user scenarios and keep utility tests outside Godot launches.
-- Make scene tests independent, typed and runnable by full name.
-- Isolate persistence and backend state from real profiles and connections.
-- Require bounded waits, meaningful assertions and a clear failing exit status.
-- Run intentional failure cases in separate processes and preserve checks for retained behavior.
+## 1. Описывай каждый сценарий приложения от лица пользователя
 
-## 1. Exercise user scenarios through real input
+В названии `it` укажи действие пользователя и наблюдаемый результат. Например:
+«Пользователь отключает обход по IP, заново открывает настройки и видит выключенный переключатель».
+Один сценарий проверяет одно поведение. Для регрессии воспроизведи действие, на котором проявлялась ошибка.
 
-Use clicks, taps, keys and gestures the user can perform. Assert the visible result. Private handler calls and fabricated completion events bypass the behavior being tested.
+Запускай настоящее приложение. Действуй через доступный пользователю ввод:
+клики, касания, клавиши, ввод текста и жесты. Проверяй то, что пользователь
+видит или получает: открывшуюся страницу, доступность кнопки, текст ошибки,
+содержимое буфера обмена или экспортированного файла.
 
-## 2. Test utility contracts outside application launches
+Используй типизированные ссылки на элементы управления для ввода и чтения
+видимого результата. Не вызывай обработчики, не меняй значения контролов
+напрямую, не отправляй сигналы вместо действий. Не проверяй внутренние поля,
+вызовы методов, число сигналов, структуру дерева сцен или состояние модели.
 
-Use plain Python or Go tests for utility inputs, outputs and errors. Avoid assertions about helper algorithms, internal representation or incidental scene ancestry.
+## 2. Проверяй весь путь без подмен
 
-## 3. Make each scene scenario runnable on its own
+Запрет на моки, стабы, фейки и шпионы действует и при подготовке сценария.
+Используй рабочие компоненты, реальные зависимости, транспорт и хранилище.
+Если действие проходит через Go-бэкенд, запускай его с изолированными данными.
+Не подставляй HTTP-ответы, события WebSocket, сигналы завершения или готовые
+модели для `present()`. Публичность метода отображения не делает его действием пользователя.
 
-Use directly runnable `.tscn` scenes and recreate fixture state between cases. Put arrange, action and assertions inside each `it`, one user behavior per case. Use the scene-based `TestSuite` in `game_kit/components/testing/` for `describe` and `it`, checks, reporting, filtering and real-time deadlines. Keep setup, input and cleanup in `tests/support/` instead of adding a suite registry or discovery framework.
+Готовь исходные данные через приложение или публичные операции реального
+сервиса. Допустимы входные файлы, которые пользователь сам мог бы открыть.
+Например, для проверки ошибки импорта выбери повреждённый файл в диалоге.
+Для проверки потери связи останови изолированную службу. Если реальную
+зависимость запустить нельзя, явно укажи причину и какой сценарий остался
+непроверенным. Не засчитывай его как пройденный.
 
-## 4. Keep test listing side-effect free
+Для начальных данных используй `story.data` из `support/test_data.gd` до `story.open()`.
+Передавай только те поля, от которых зависит сценарий:
 
-`--list-tests` must not create the application or start a backend. Make `--test=<full name>` run without first executing another test.
+```gdscript
+story.data.profile()
+story.data.profile({"name": "Работа", "protocol": "udp"})
+story.data.settings({"theme_mode": "light"})
+story.data.routing({"ip_route_preset": false})
+story.data.session({"id": "evening"})
+story.data.log_entry({"session_id": "evening", "message": "Connection closed"})
+if not await story.open():
+    return
+```
 
-## 5. Assert observable outcomes using typed fixture references
+Для ручного импорта получи индекс через `story.data.import_file()` до запуска
+и введи `story.import_content(index)` в форму после запуска. Для миграции
+используй `story.data.legacy_profile()`. Дефолты и подготовка базы находятся
+в `vpn-backend/testdata/seed`, формат профиля общий с Go-тестами в
+`vpn-backend/internal/testprofile`. Не дублируй их в сценариях.
+Генератор запускается один раз для всего набора данных, закрывает базу
+до старта службы и отказывается писать в существующий каталог `data`.
+Пустая установка обходится без генератора.
 
-Before adding a test, name the user action and the observable failure it prevents. Check results such as opening the intended page, copying selected text, dismissing an error without reconnecting, or exporting the requested records. Use typed references and models to locate controls and read results. Cover shared behavior once per outcome or meaningful boundary.
+## 3. Проверяй сервисы и утилиты через публичный контракт
 
-Do not assert node classes, scene ancestry or private runtime state. Use screenshots for visual review. Do not lock tests to exact positions, dimensions, spacing, colors, theme resources or animation progress. Use different window sizes when they exercise a different interaction or a real usability risk. Prove reachability by performing the action and checking its result. Do not add a test solely to capture a screenshot.
+Для сервиса или утилиты опиши вход, публичную операцию и ожидаемый результат,
+ошибку или внешний эффект. Вызывай рабочий API или CLI с реальными зависимостями.
+Например, после экспорта прочитай созданный файл и проверь состав и порядок записей.
+Не вызывай внутренние методы, не проверяй алгоритм, промежуточные структуры
+или способ хранения. Для самостоятельных утилит используй обычные тесты
+Python или Go без запуска приложения.
 
-## 6. Enable writes only for a fresh persistence fixture
+## 4. Изолируй данные и запуск
 
-Select the test-only storage path before enabling writes. Disable writes after the test and before switching paths. Delete only files that test created. Leave release builds and real VPN connections untouched.
+Каждый автоматический запуск Godot требует `-- --test-profile`. Без этого
+аргумента тест должен отказаться от запуска. Для каждого случая создай чистое
+окружение. Выбери временное хранилище до разрешения записи, отключи запись
+перед сменой пути и при завершении. Останови запущенные тестом процессы
+и удали только созданные им файлы. Не трогай пользовательские профили,
+действующие VPN-соединения и установленные релизные сборки.
 
-## 7. Prove native end-to-end actions with an isolated real backend
+Используй отдельно запускаемые `.tscn` и `TestSuite` из `game_kit/components/testing/`.
+В каждом `it` должны быть видны подготовка, действие и проверка. Общие средства
+запуска, ввода и очистки держи в `tests/support/`. Не добавляй отдельный реестр тестов.
+`--list-tests` только перечисляет сценарии. `--test=<полное имя>` запускает
+выбранный сценарий независимо от остальных.
 
-Response fixtures may prepare display states through the public view boundary. For the import or connection action being proved, use a real backend in isolated test mode instead of fabricating the completion.
+## 5. Делай результат однозначным
 
-## 8. Bound waits and fail when a scenario has no checks
+Ограничивай каждое ожидание по времени. Сценарий без проверок или с истёкшим
+сроком ожидания должен завершаться ошибкой. Выводи PASS/FAIL и возвращай
+ненулевой код при сбое. Ожидаемые аварийные завершения проверяй в отдельном
+процессе с точной проверкой причины. Сохраняй диагностику движка и рабочие assertions.
 
-Require a clear PASS/FAIL result, at least one assertion and a nonzero exit code on failure. Give every wait a deadline so failed scenarios cannot hang verification.
-
-## 9. Run intentional failures in a separate process
-
-Assert the exact expected failure in its own process. Preserve internal assertions and engine diagnostics so unexpected failures remain visible.
-
-## 10. Update tests to match intentional behavior changes
-
-Remove obsolete expectations when the feature changes. Keep assertions for retained behavior and do not recreate removed application APIs to make obsolete tests compile.
+Проверяй доступность действия на разных размерах окна, когда это влияет
+на использование. Скриншоты оставляй для визуальной проверки. Не привязывай
+сценарии к координатам, отступам, цветам или кадрам анимации.
+При изменении контракта обновляй ожидания, сохраняй проверки оставшегося
+поведения и не возвращай удалённые API ради старых тестов.

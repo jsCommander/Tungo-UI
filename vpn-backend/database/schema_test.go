@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,23 @@ func schemaTestDB(t *testing.T) *gorm.DB {
 	}
 	t.Cleanup(func() { handle.Close() })
 	return db
+}
+
+func TestStartupReportsOnlyPendingMigrations(t *testing.T) {
+	dir := t.TempDir()
+	for _, want := range [][]string{{"opening", "migrating", "loading"}, {"opening", "loading"}} {
+		var stages []string
+		db, err := OpenWithProgress(t.Context(), dir, func(stage string) { stages = append(stages, stage) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(stages, want) {
+			t.Fatalf("startup stages %v, want %v", stages, want)
+		}
+	}
 }
 
 func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {

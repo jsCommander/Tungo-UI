@@ -28,7 +28,7 @@ func _ready() -> void:
 	import_button.pressed.connect(_on_import)
 	cancel_button.pressed.connect(_on_cancel)
 	file_dialog.file_selected.connect(_on_file_selected)
-	SB.operation_finished.connect(_on_operation_finished)
+	SB.profile_import_finished.connect(_on_profile_import_finished)
 	SB.profile_update_finished.connect(_on_profile_update_finished)
 
 
@@ -46,7 +46,7 @@ func _on_clipboard() -> void:
 		_show_result("В буфере обмена нет JSON-конфигурации.")
 		return
 	_set_pending(true)
-	SB.profile_import_requested.emit(text, name_field.text)
+	SB.profile_import_requested.emit(text, name_field.text, get_instance_id())
 
 
 func _on_file() -> void:
@@ -62,7 +62,7 @@ func _on_manual() -> void:
 func _on_import() -> void:
 	_set_pending(true)
 	if _profile == null:
-		SB.profile_import_requested.emit(content.text, name_field.text)
+		SB.profile_import_requested.emit(content.text, name_field.text, get_instance_id())
 	else:
 		SB.profile_update_requested.emit(_profile.id, name_field.text, content.text.strip_edges())
 
@@ -74,11 +74,11 @@ func _on_cancel() -> void:
 
 func _on_file_selected(path: String) -> void:
 	_set_pending(true)
-	SB.profile_file_requested.emit(path, name_field.text)
+	SB.profile_file_requested.emit(path, name_field.text, get_instance_id())
 
 
-func _on_operation_finished(message: String, _error_code: int, _connection_command: bool) -> void:
-	if _pending and _profile == null:
+func _on_profile_import_finished(request_id: int, message: String) -> void:
+	if request_id == get_instance_id() and _pending and _profile == null:
 		_show_result(message)
 
 

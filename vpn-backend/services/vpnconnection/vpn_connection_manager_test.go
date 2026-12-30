@@ -64,7 +64,7 @@ func newConnectionFixture(t *testing.T, dir string, runner TunnelRunner) connect
 		t.Fatal(err)
 	}
 	logs.Append(journal.NewEntry("info", "TunGo готов к работе"))
-	manager := NewManager(p, routing.New(db), logs, db, runner, func() {}, false)
+	manager := NewManager(p, routing.New(db), logs, db, runner, false)
 	t.Cleanup(manager.Close)
 	return connectionFixture{manager, p, logs, db}
 }

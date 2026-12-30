@@ -52,10 +52,7 @@ func (s *VPNConnectionManager) routingDiffers(next models.AppRoutingSettings) bo
 // Edits made during cleanup coalesce into the next tunnel.
 func (s *VPNConnectionManager) SaveRouting(settings models.AppRoutingSettings, reset bool) error {
 	s.mu.Lock()
-	defer func() {
-		s.mu.Unlock()
-		s.changed()
-	}()
+	defer s.mu.Unlock()
 	current, err := s.routes.Load()
 	if settings.Revision != current.Revision {
 		return models.NewError("routing_conflict", "routing revision does not match")
@@ -80,6 +77,7 @@ func (s *VPNConnectionManager) SaveRouting(settings models.AppRoutingSettings, r
 	if err := s.routes.Save(settings); err != nil {
 		return err
 	}
+	s.Routing.Refresh()
 	entry := journal.NewEntry("info", "Routing settings saved")
 	entry.Component, entry.SessionID = "ROUTING", s.snapshot.SessionID
 	s.journal.Append(entry)
@@ -91,7 +89,6 @@ func (s *VPNConnectionManager) SaveRouting(settings models.AppRoutingSettings, r
 
 func (s *VPNConnectionManager) Reconnect() error {
 	s.mu.Lock()
-	defer s.changed()
 	defer s.mu.Unlock()
 	if !s.routingSupported() || s.cancel == nil || s.snapshot.State == models.Disconnecting {
 		return models.NewError("routing_inactive", "cannot apply routing to an inactive VPN session")

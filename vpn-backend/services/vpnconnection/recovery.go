@@ -35,7 +35,6 @@ func (s *VPNConnectionManager) saveRequestLocked(profileID string) {
 // command always supersedes recovery, even when it arrives before the restart.
 func (s *VPNConnectionManager) RestoreInterrupted() bool {
 	s.mu.Lock()
-	defer s.changed()
 	defer s.mu.Unlock()
 	id := s.recoveryProfile
 	s.recoveryProfile = ""

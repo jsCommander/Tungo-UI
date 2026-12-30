@@ -1,12 +1,12 @@
-class_name ProfileInfo extends Resource
+class_name ProfileInfo extends RefCounted
 
-# --- Exports ---
+# --- State ---
 
-@export var id: String
-@export var name: String
-@export var endpoint: String
-@export var invalid: bool = false
-@export var transport: Constants.Transport = Constants.Transport.WSS
+var id: String
+var name: String
+var endpoint: String
+var invalid: bool = false
+var transport: String = "wss"
 
 # --- Public ---
 
@@ -16,15 +16,7 @@ static func from_wire(data: Dictionary) -> ProfileInfo:
 	result.name = data["name"]
 	result.endpoint = data["endpoint"]
 	result.invalid = data.get("invalid", false)
-	match data.get("transport"):
-		"wss":
-			result.transport = Constants.Transport.WSS
-		"udp":
-			result.transport = Constants.Transport.UDP
-		"tcp":
-			result.transport = Constants.Transport.TCP
-		_:
-			result.transport = Constants.Transport.UNKNOWN
+	result.transport = data.get("transport", "")
 	return result
 
 

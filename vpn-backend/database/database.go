@@ -35,6 +35,14 @@ func (d *Database) InterruptedOnOpen() bool { return d.interruptedOnOpen }
 func (d *Database) RecoveryProfileOnOpen() string { return d.recoveryProfileID }
 
 func Open(directory string) (*Database, error) {
+	return OpenWithProgress(context.Background(), directory, nil)
+}
+
+// OpenWithProgress reports actual startup work before the journal is available.
+func OpenWithProgress(ctx context.Context, directory string, progress func(string)) (*Database, error) {
+	if progress != nil {
+		progress("opening")
+	}
 	if !filepath.IsAbs(directory) {
 		return nil, storageError()
 	}
@@ -84,7 +92,7 @@ func Open(directory string) (*Database, error) {
 		return nil, storageError()
 	}
 	db := &Database{db: orm, sql: handle, directory: directory}
-	if err := db.initialize(); err != nil {
+	if err := db.initialize(ctx, progress); err != nil {
 		handle.Close()
 		return nil, err
 	}

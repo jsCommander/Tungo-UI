@@ -13,7 +13,7 @@ const QUIT_GRACE_SECONDS: float = 5.0
 var _quitting: bool = false
 var _old_auto_quit: bool = true
 var _in_tray: bool = false
-var _last_state: Constants.ConnectionState = Constants.ConnectionState.DISCONNECTED
+var _last_state: String = "disconnected"
 var _last_sync_message: String = ""
 var _update_installer: String = ""
 var _android_update_host: Object
@@ -31,6 +31,9 @@ func _ready() -> void:
 			window.size = Vector2i(Vector2(width, height) * display_scale).min(Vector2i(Vector2(usable) * 0.9))
 			window.move_to_center()
 	SB.vpn_state_changed.connect(_on_vpn_state_changed)
+	SB.connection_changed.connect(_on_vpn_state_changed)
+	SB.profiles_changed.connect(_on_vpn_state_changed)
+	SD.selected_profile_changed.connect(_on_selected_profile_changed)
 	SB.operation_finished.connect(_on_operation_finished)
 	SB.vpn_stopped.connect(_on_stopped)
 	SB.vpn_shutdown_failed.connect(_on_shutdown_failed)
@@ -70,9 +73,13 @@ func _notification(what: int) -> void:
 
 # --- Handlers ---
 
+func _on_selected_profile_changed() -> void:
+	_on_vpn_state_changed(VpnControl.view)
+
+
 func _on_vpn_state_changed(view: VpnView) -> void:
 	tray.present(view, VpnPresentation.status(view))
-	if _in_tray and ((view.snapshot.state == Constants.ConnectionState.ERROR and _last_state != view.snapshot.state)
+	if _in_tray and ((view.snapshot.state == "error" and _last_state != view.snapshot.state)
 		or (not view.sync_message.is_empty() and view.sync_message != _last_sync_message)):
 		_show_window("vpn")
 	_last_state = view.snapshot.state
@@ -108,7 +115,7 @@ func _on_tray_action(id: int) -> void:
 			_show_window("tray")
 		1:
 			var view: VpnView = VpnControl.view
-			if _quitting or not view.synchronized or view.snapshot.state == Constants.ConnectionState.DISCONNECTING:
+			if _quitting or not view.synchronized or view.snapshot.state == "disconnecting":
 				return
 			if view.snapshot.is_active():
 				SB.disconnection_requested.emit()

@@ -5,18 +5,25 @@ class_name JournalPage extends RefCounted
 var entries: Array[JournalEntry] = []
 var unsaved: Array[JournalEntry] = []
 var query: JournalQuery = JournalQuery.new()
-var next_before_id: int = 0
-var has_more: bool = false
 
 # --- Public ---
 
 static func from_wire(data: Dictionary, requested: JournalQuery) -> JournalPage:
 	var result: JournalPage = JournalPage.new()
 	result.query = requested
-	result.next_before_id = int(data["next_before_id"])
-	result.has_more = bool(data["has_more"])
-	for entry: Dictionary in data["entries"]:
-		result.entries.append(JournalEntry.from_wire(entry))
-	for entry: Dictionary in data.get("unsaved", []):
-		result.unsaved.append(JournalEntry.from_wire(entry))
+	if not _read_entries(data.get("entries"), result.entries) or not _read_entries(data.get("unsaved", []), result.unsaved):
+		return null
 	return result
+
+# --- Private ---
+
+static func _read_entries(items: Variant, target: Array[JournalEntry]) -> bool:
+	if not items is Array:
+		return false
+	for entry: Variant in items:
+		if not entry is Dictionary or not entry.get("time") is String or not entry.get("level") is String \
+				or not entry.get("message") is String or not entry.get("source", "SERVICE") is String \
+				or typeof(entry.get("id", 0)) not in [TYPE_INT, TYPE_FLOAT]:
+			return false
+		target.append(JournalEntry.from_wire(entry))
+	return true

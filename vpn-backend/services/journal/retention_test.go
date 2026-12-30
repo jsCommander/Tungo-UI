@@ -2,12 +2,14 @@ package journal
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 	"tungo-app/vpn-backend/utils"
 )
 
@@ -73,14 +75,33 @@ func TestRetentionDrainsBacklogAndStops(t *testing.T) {
 	j.RecordDiagnostics(entries...)
 	j.Append(NewEntry("warn", "Recent warning"))
 	before, reset, _ := j.Status()
-	changed := make(chan struct{}, 2)
-	stop := j.StartRetention(func() { changed <- struct{}{} })
+	bus := events.New(t.Context(), "test")
+	j.Changes = &bus.Journal
+	go bus.Run()
+	bus.Ready()
+	stream, unsubscribe := bus.Subscribe(t.Context())
+	defer unsubscribe()
+	stop := j.StartRetention()
 	defer stop()
-	for range 2 {
+	deadline := time.After(5 * time.Second)
+	for {
 		select {
-		case <-changed:
-		case <-time.After(5 * time.Second):
+		case raw := <-stream:
+			var msg struct {
+				Event string
+				Data  models.JournalStatus
+			}
+			if json.Unmarshal(raw, &msg) != nil || msg.Event != "journal" {
+				t.Fatal("invalid journal event")
+			}
+			if msg.Data.Revision < before+2 {
+				continue
+			}
+		case <-deadline:
 			t.Fatal("retention did not finish both batches")
+		}
+		if revision, _, _ := j.Status(); revision >= before+2 {
+			break
 		}
 	}
 	stop()

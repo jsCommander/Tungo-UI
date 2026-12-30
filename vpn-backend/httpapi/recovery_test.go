@@ -11,6 +11,7 @@ import (
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/internal/testprofile"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo/vpn"
 )
@@ -52,7 +53,7 @@ func TestAndroidRecoveryAfterProcessExit(t *testing.T) {
 	}
 	defer db.Close()
 	runner := &recoveryRunner{connected: make(chan struct{}), timeoutOnce: !child}
-	app, err := NewApplication(db, runner, false)
+	app, err := NewApplication(db, runner, false, events.New(t.Context(), "test"))
 	if err != nil {
 		t.Fatal(err)
 	}

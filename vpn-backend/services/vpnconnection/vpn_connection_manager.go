@@ -13,6 +13,7 @@ import (
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/profiles"
 	"tungo-app/vpn-backend/services/routing"
@@ -39,7 +40,9 @@ type VPNConnectionManager struct {
 	snapshot            models.VPNConnectionSnapshot
 	cancel              context.CancelFunc
 	done                chan struct{}
-	changed             func()
+	Connection          *events.Topic[models.AppConnectionView]
+	Traffic             *events.Topic[events.Traffic]
+	Routing             *events.Topic[models.AppRoutingView]
 	routingSession      models.AppRoutingSettings
 	routingApplied      uint64
 	routingRestart      string
@@ -50,9 +53,9 @@ type VPNConnectionManager struct {
 	requestedProfile    string
 }
 
-func NewManager(p *profiles.Profiles, routes *routing.Rules, logs *journal.Journal, db *database.Database, session TunnelRunner, changed func(), enableAvailability bool) *VPNConnectionManager {
+func NewManager(p *profiles.Profiles, routes *routing.Rules, logs *journal.Journal, db *database.Database, session TunnelRunner, enableAvailability bool) *VPNConnectionManager {
 	return &VPNConnectionManager{
-		profiles: p, routes: routes, journal: logs, db: db, session: session, changed: changed,
+		profiles: p, routes: routes, journal: logs, db: db, session: session,
 		enableAvailability: enableAvailability,
 		snapshot:           models.VPNConnectionSnapshot{State: models.Disconnected, Addresses: []string{}},
 	}
@@ -61,6 +64,23 @@ func NewManager(p *profiles.Profiles, routes *routing.Rules, logs *journal.Journ
 func (s *VPNConnectionManager) Snapshot() models.VPNConnectionSnapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.snapshotLocked()
+}
+
+func (s *VPNConnectionManager) View() models.AppConnectionView {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.viewLocked()
+}
+
+func (s *VPNConnectionManager) viewLocked() models.AppConnectionView {
+	snapshot := s.snapshotLocked()
+	code := snapshot.Error.CodeOnly()
+	snapshot.Error = nil
+	return models.AppConnectionView{VPNConnectionSnapshot: snapshot, Error: code}
+}
+
+func (s *VPNConnectionManager) snapshotLocked() models.VPNConnectionSnapshot {
 	result := s.snapshot
 	result.Addresses = append([]string{}, result.Addresses...)
 	if result.Error != nil {
@@ -87,7 +107,6 @@ func (s *VPNConnectionManager) Connect(id string) error {
 	s.recoveryProfile = ""
 	err := s.connectLocked(id, models.Connecting)
 	s.mu.Unlock()
-	s.changed()
 	return err
 }
 
@@ -130,7 +149,6 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 	ctx = journal.WithSessionLogs(ctx, func(entry models.JournalEntry) {
 		entry.ProfileName, entry.SessionID = record.ProfileName, sessionID
 		s.journal.Append(entry)
-		s.changed()
 	})
 	s.cancel, s.done = cancel, make(chan struct{})
 	done := s.done
@@ -184,10 +202,17 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				if snapshot.State != s.snapshot.State {
 					s.logProfile("info", stateMessage(snapshot.State), record.ProfileName, sessionID)
 				}
-				s.setSnapshot(snapshot)
+				if sameTunnel && snapshot.Error == nil && s.snapshot.Error == nil {
+					if snapshot.Stats != s.snapshot.Stats {
+						s.snapshot.Stats = snapshot.Stats
+						s.Connection.Invalidate()
+						s.Traffic.Publish(events.Traffic{SessionID: sessionID, VPNConnectionStats: snapshot.Stats})
+					}
+				} else {
+					s.setSnapshot(snapshot)
+				}
 			}
 			s.mu.Unlock()
-			s.changed()
 		}
 		defer cancel()
 		var platform platformEvents
@@ -196,7 +221,6 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				entry := journal.PlatformEntry(level, "PLATFORM", message)
 				entry.SessionID, entry.ProfileName = sessionID, record.ProfileName
 				s.journal.Append(entry)
-				s.changed()
 			}
 			platform.events = monitor.WatchPlatformEvents(ctx)
 			select {
@@ -212,14 +236,10 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 		publishWaitingState := func() {
 			state := platform.waitingState(attemptState)
 			s.mu.Lock()
-			changed := ctx.Err() == nil && s.snapshot.State != state
-			if changed {
+			if ctx.Err() == nil && s.snapshot.State != state {
 				s.setState(state)
 			}
 			s.mu.Unlock()
-			if changed {
-				s.changed()
-			}
 		}
 		for attempt := 1; ; attempt++ {
 			if !platform.wait(ctx, delay, publishWaitingState) {
@@ -274,7 +294,6 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				Addresses: []string{}, Stats: totals,
 			})
 			s.mu.Unlock()
-			s.changed()
 			if ctx.Err() != nil {
 				s.mu.Lock()
 				err = nil
@@ -334,7 +353,6 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 		}
 		close(done)
 		s.mu.Unlock()
-		s.changed()
 	}()
 	return nil
 }
@@ -350,7 +368,6 @@ func (s *VPNConnectionManager) Disconnect() {
 		s.cancel()
 	}
 	s.mu.Unlock()
-	s.changed()
 }
 
 func (s *VPNConnectionManager) Close() {
@@ -366,7 +383,11 @@ func (s *VPNConnectionManager) Close() {
 func (s *VPNConnectionManager) setSnapshot(snapshot models.VPNConnectionSnapshot) {
 	previous := s.snapshot
 	s.snapshot = snapshot
+	// A restart can reset rates while keeping the same session ID.
+	s.Traffic.Invalidate()
+	s.Connection.Publish(s.viewLocked())
 	if previous.State != snapshot.State {
+		s.Routing.Refresh()
 		if platform, ok := s.session.(sessionStateObserver); ok {
 			platform.SetState(string(snapshot.State))
 		}

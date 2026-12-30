@@ -30,6 +30,7 @@ func _ready() -> void:
 	check.pressed.connect(_on_check_pressed)
 	deadline.timeout.connect(_finish_with_error.bind("Служба не вернула результат проверки."))
 	SB.vpn_state_changed.connect(_present)
+	SB.connection_changed.connect(_present)
 	SB.availability_check_rejected.connect(_on_check_rejected)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_on_viewport_resized()
@@ -68,7 +69,7 @@ func set_data(data: Dictionary) -> void:
 
 func _present(view: VpnView) -> void:
 	_view = view
-	var connected: bool = view.synchronized and view.snapshot.state == Constants.ConnectionState.CONNECTED
+	var connected: bool = view.synchronized and view.snapshot.state == "connected"
 	var availability: VpnAvailability = view.snapshot.availability
 	if not connected or view.snapshot.session_id != _session:
 		_stop_check()

@@ -122,7 +122,7 @@ func present_status(next: VpnView, routing_open: bool) -> void:
 		error_code = next.routing.error.code
 		toast_code = error_code
 		message = VpnPresentation.error_message(error_code)
-	elif next.snapshot.state == Constants.ConnectionState.ERROR:
+	elif next.snapshot.state == "error":
 		message = VpnPresentation.error_message(error_code)
 	elif next.journal_error != null:
 		error_code = next.journal_error.code

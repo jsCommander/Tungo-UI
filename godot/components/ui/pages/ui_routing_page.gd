@@ -24,7 +24,7 @@ func _ready() -> void:
 	preset_toggle.toggled.connect(_on_preset_toggled)
 	ip_route_toggle.toggled.connect(_on_ip_route_toggled)
 	reset_button.pressed.connect(_on_reset_routing)
-	SB.routing_saved.connect(_on_routing_saved)
+	SB.routing_saving_changed.connect(_on_saving_changed)
 	_render()
 
 # --- Handlers ---
@@ -32,23 +32,21 @@ func _ready() -> void:
 func _on_preset_toggled(enabled: bool) -> void:
 	var next: AppRoutingSettings = _view.routing.settings.copy()
 	next.ru_preset = enabled
-	_save(next)
+	SB.routing_requested.emit(next, false)
 
 
 func _on_ip_route_toggled(enabled: bool) -> void:
 	var next: AppRoutingSettings = _view.routing.settings.copy()
 	next.ip_route_preset = enabled
-	_save(next)
+	SB.routing_requested.emit(next, false)
 
 
 func _on_reset_routing() -> void:
-	var next: AppRoutingSettings = AppRoutingSettings.new()
-	next.revision = _view.routing.settings.revision
-	_save(next, true)
+	SB.routing_requested.emit(_view.routing.settings.copy(), true)
 
 
-func _on_routing_saved(_message: String) -> void:
-	_saving = false
+func _on_saving_changed(saving: bool) -> void:
+	_saving = saving
 	_render()
 
 # --- Public ---
@@ -58,12 +56,6 @@ func present(view: VpnView) -> void:
 	_render()
 
 # --- Private ---
-
-func _save(settings: AppRoutingSettings, reset: bool = false) -> void:
-	_saving = true
-	_render()
-	SB.routing_requested.emit(settings, reset)
-
 
 func _render() -> void:
 	var routing: AppRoutingView = _view.routing

@@ -2,8 +2,6 @@ class_name Constants extends RefCounted
 
 # --- Enums ---
 
-enum ThemeMode { SYSTEM, LIGHT, DARK }
-enum ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCONNECTING, ERROR, RESTARTING, WAITING_FOR_NETWORK, WAITING_FOR_DEVICE_WAKE_UP }
 enum Page { HOME, PROFILES, SETTINGS, LOGS, ABOUT, APPEARANCE, ROUTING, SOUND, UPDATE, ERROR_REPORTS }
 enum ErrorCode {
 	NONE = 0,
@@ -50,9 +48,7 @@ enum ErrorCode {
 	UPDATE_INSTALL_FILE_MISSING = 623,
 	UPDATE_INSTALL_REJECTED = 624,
 }
-enum Transport { WSS, UDP, TCP, UNKNOWN }
 enum PowerIntent { NONE, CONNECT, DISCONNECT }
-enum JournalSource { UI, CORE, SERVICE, IPC }
 enum JournalExportPeriod { APP_START, TODAY, WEEK, ALL, HOUR, SIX_HOURS, THREE_DAYS, LAST_SESSION }
 enum AlertKind { INFO, SUCCESS, WARNING, ERROR }
 enum UiDensity { REGULAR, COMPACT }
@@ -66,8 +62,6 @@ const UI_SCALES: Array[float] = [1.0, 1.25, 1.5]
 const PHONE_WIDTH: float = 600.0
 const MASCOT_MAX_HEIGHT: float = 260.0
 const THEME_MODES: Array[String] = ["system", "light", "dark"]
-const STATES: Array[String] = ["disconnected", "connecting", "connected", "reconnecting", "disconnecting", "error", "restarting", "waiting_for_network", "waiting_for_device_wake_up"]
-const JOURNAL_SOURCES: Array[String] = ["UI", "CORE", "SERVICE", "IPC"]
 const JOURNAL_EXPORT_PERIODS: Array[String] = ["", "today", "week", "all", "hour", "six_hours", "three_days", "last_session"]
 const JOURNAL_EXPORT_LABELS: Dictionary[JournalExportPeriod, String] = {
 	JournalExportPeriod.HOUR: "За последний час",

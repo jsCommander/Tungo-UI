@@ -16,10 +16,9 @@ func retentionCutoff(now time.Time) time.Time {
 }
 
 // StartRetention returns a stop function that waits for the writer to finish.
-func (j *Journal) StartRetention(notify func()) func() {
+func (j *Journal) StartRetention() func() {
 	return startRetention(j.db.PruneJournal, func() {
 		j.recordWrite(nil)
-		notify()
 	})
 }
 

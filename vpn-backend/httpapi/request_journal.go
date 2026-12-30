@@ -12,7 +12,7 @@ import (
 func (s *Server) serveRoute(routes *http.ServeMux, w http.ResponseWriter, r *http.Request) {
 	_, pattern := routes.Handler(r)
 	switch pattern {
-	case "GET /state", "POST /profiles", "PATCH /profiles/{id}", "DELETE /profiles/{id}", "POST /connect", "POST /disconnect",
+	case "POST /profiles", "PATCH /profiles/{id}", "DELETE /profiles/{id}", "POST /connect", "POST /disconnect",
 		"PUT /settings", "PUT /routing", "POST /routing/apply", "POST /shutdown", "GET /sessions":
 	default:
 		// Journal reads and event batches must not create diagnostic updates.
@@ -38,7 +38,6 @@ func (s *Server) serveRoute(routes *http.ServeMux, w http.ResponseWriter, r *htt
 	after := journal.NewEntry(level, message)
 	after.Component, after.RequestID = before.Component, before.RequestID
 	s.app.journal.RecordDiagnostics(before, after)
-	s.app.notify()
 }
 
 type statusResponse struct {

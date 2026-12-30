@@ -17,6 +17,7 @@ import (
 
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 	"tungo/vpn"
 )
 
@@ -26,7 +27,8 @@ const MaxImportBytes = 1024 * 1024
 const MaxSessionBytes = 4 << 20
 
 type Profiles struct {
-	db *database.Database
+	db      *database.Database
+	Changes *events.Topic[[]models.VPNProfileSummary]
 }
 
 func New(db *database.Database) (*Profiles, error) {
@@ -111,6 +113,7 @@ func (s *Profiles) Import(name string, raw []byte) (models.VPNProfileSummary, er
 	if err := s.db.InsertProfile(p); err != nil {
 		return models.VPNProfileSummary{}, err
 	}
+	s.Changes.Refresh()
 	return info, nil
 }
 
@@ -135,11 +138,18 @@ func (s *Profiles) Update(id, name string, raw []byte) (models.VPNProfileSummary
 		*row = updated
 		return nil
 	})
+	if err == nil {
+		s.Changes.Refresh()
+	}
 	return updated.Summary, err
 }
 
 func (s *Profiles) Delete(id string) (string, error) {
-	return s.db.DeleteProfile(id)
+	name, err := s.db.DeleteProfile(id)
+	if err == nil {
+		s.Changes.Refresh()
+	}
+	return name, err
 }
 
 // Decode applies the application's profile-import policy to the public API.

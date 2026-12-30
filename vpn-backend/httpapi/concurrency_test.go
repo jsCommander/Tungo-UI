@@ -10,6 +10,7 @@ import (
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/internal/testprofile"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 )
 
 func TestBlockedJournalReadAllowsDisconnectAndDrainsOnShutdown(t *testing.T) {
@@ -19,7 +20,7 @@ func TestBlockedJournalReadAllowsDisconnectAndDrainsOnShutdown(t *testing.T) {
 	}
 	defer db.Close()
 	runner := &recoveryRunner{connected: make(chan struct{})}
-	app, err := NewApplication(db, runner, false)
+	app, err := NewApplication(db, runner, false, events.New(t.Context(), "test"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,8 @@ func TestBlockedJournalReadAllowsDisconnectAndDrainsOnShutdown(t *testing.T) {
 		return done
 	}
 	read := run("query_journal")
-	for app.active.Load() == 0 && ctx.Err() == nil {
+	for ctx.Err() == nil && app.lifetime.TryLock() {
+		app.lifetime.Unlock()
 		time.Sleep(time.Millisecond)
 	}
 	select {
@@ -90,7 +92,8 @@ func TestBlockedJournalReadAllowsDisconnectAndDrainsOnShutdown(t *testing.T) {
 		t.Fatal("disconnect waited for a journal reader")
 	}
 	shutdown := run("shutdown")
-	for app.active.Load() >= 0 && ctx.Err() == nil {
+	for ctx.Err() == nil && app.lifetime.TryRLock() {
+		app.lifetime.RUnlock()
 		time.Sleep(time.Millisecond)
 	}
 	if app.Execute("get_sessions", Arguments{}).Status != "failed" {
@@ -120,7 +123,7 @@ func TestConnectAndDeleteUseTheSameSQLiteProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	app, err := NewApplication(db, &recoveryRunner{connected: make(chan struct{})}, false)
+	app, err := NewApplication(db, &recoveryRunner{connected: make(chan struct{})}, false, events.New(t.Context(), "test"))
 	if err != nil {
 		t.Fatal(err)
 	}

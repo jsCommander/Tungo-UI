@@ -122,7 +122,42 @@ class TunGoVpnService : VpnService() {
     private external fun nativeDisconnect()
     private external fun nativeRestore(): Boolean
     private external fun nativeEvent(message: String, warning: Boolean = false)
-    private var ready = false
+    private external fun nativePlatformReady(ok: Boolean)
+    private enum class Startup { FAILED, LISTENING, READY }
+    private var startup = Startup.FAILED
+    private var pendingRestore = false
+    private var pendingBind: Int? = null
+
+    private fun reportBind(downtime: Int) {
+        if (downtime < 0) nativeEvent("Android VPN service bound")
+        else nativeEvent("Android VPN service connection restored after loss · downtime_ms=$downtime", true)
+    }
+
+    // Called after migrations and journal startup. Go cancels its wait on destroy.
+    fun initializePlatform(): Boolean = handler.post {
+        if (destroyed) return@post
+        try {
+            previousExit = VpnProcessDiagnostics.record(this, ::nativeEvent)
+            VpnProcessDiagnostics.reportCrashes(this, ::nativeEvent)
+            watchNetwork()
+            nativeEvent("Android VPN platform initialized")
+            pendingBind?.let(::reportBind)
+            pendingBind = null
+            startup = Startup.READY
+            if (pendingRestore) {
+                pendingRestore = false
+                handler.removeCallbacks(startupTimeout)
+                if (!canRestore() || !nativeRestore()) finishForeground()
+                else if (!active) handler.postDelayed(startupTimeout, 10000)
+            }
+        } catch (error: RuntimeException) {
+            startup = Startup.LISTENING
+            Log.e("TunGoVPN", "Android platform initialization failed: ${error.javaClass.simpleName}")
+            if (foreground) finishForeground()
+        } finally {
+            nativePlatformReady(startup == Startup.READY)
+        }
+    }
     private var previousExit: Int? = null
     private var active = false
     private var foreground = false
@@ -132,17 +167,21 @@ class TunGoVpnService : VpnService() {
     private val root by lazy { File(filesDir, "backend") }
     private val handler = Handler(Looper.getMainLooper()) { message ->
         if (message.what == 1) {
-            if (ready) VpnProcessDiagnostics.reportCrashes(this, ::nativeEvent)
-            if (message.arg1 == 1) {
-                nativeEvent("Android VPN service bound")
-            } else if (message.arg1 == 2) {
-                nativeEvent("Android VPN service connection restored after loss · downtime_ms=${message.arg2}", true)
+            if (message.arg1 != 0) {
+                val downtime = if (message.arg1 == 1) -1 else message.arg2
+                if (startup == Startup.READY) {
+                    VpnProcessDiagnostics.reportCrashes(this, ::nativeEvent)
+                    reportBind(downtime)
+                } else pendingBind = downtime
             }
             val reply = Message.obtain(null, 1)
-            val discovery = if (ready) try {
+            val discovery = if (startup != Startup.FAILED) try {
                 File(root, "tungo-instance-lock.json").readText()
             } catch (_: java.io.IOException) { "" } else ""
-            reply.data = Bundle().apply { putString("connection", discovery) }
+            reply.data = Bundle().apply {
+                putString("connection", discovery)
+                putBoolean("startup_failed", startup == Startup.FAILED)
+            }
             try { message.replyTo?.send(reply) } catch (_: android.os.RemoteException) { }
         }
         true
@@ -150,6 +189,7 @@ class TunGoVpnService : VpnService() {
     private val messenger = Messenger(handler)
     private val startupTimeout = Runnable {
         if (!active) {
+            pendingRestore = false
             nativeEvent("Android VPN service startup timed out", true)
             finishForeground()
         }
@@ -160,19 +200,15 @@ class TunGoVpnService : VpnService() {
         notification.createChannel()
         System.loadLibrary("tungo_service")
         root.mkdirs()
-        ready = nativeStart(root.path)
-        if (ready) {
-            watchNetwork()
-            previousExit = VpnProcessDiagnostics.record(this, ::nativeEvent)
-            VpnProcessDiagnostics.reportCrashes(this, ::nativeEvent)
-            nativeEvent("Android VPN service created")
-        } else Log.e("TunGoVPN", "Android VPN backend startup failed")
+        if (nativeStart(root.path)) startup = Startup.LISTENING
+        else Log.e("TunGoVPN", "Android VPN backend startup failed")
     }
 
     override fun onBind(intent: Intent?): IBinder? =
         if (intent?.action == SERVICE_INTERFACE) super.onBind(intent) else messenger.binder
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        pendingRestore = false
         if (intent?.action == VpnNotification.ACTION_DISCONNECT) {
             nativeEvent("VPN disconnect requested from Android notification")
             nativeDisconnect()
@@ -182,12 +218,17 @@ class TunGoVpnService : VpnService() {
         nativeEvent("Android VPN service start requested · null_intent=${intent == null} · flags=$flags")
         handler.removeCallbacks(startupTimeout)
         val restoring = intent == null && !active
-        if (restoring && (!ready || !canRestore())) {
+        if (startup == Startup.FAILED) {
             finishForeground()
             return START_NOT_STICKY
         }
         showNotification()
-        if (!ready || (restoring && !nativeRestore())) {
+        if (restoring && startup == Startup.LISTENING) {
+            pendingRestore = true
+            handler.postDelayed(startupTimeout, 40000)
+            return START_STICKY
+        }
+        if (restoring && (!canRestore() || !nativeRestore())) {
             finishForeground()
             return START_NOT_STICKY
         }
@@ -287,6 +328,10 @@ class TunGoVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        if (pendingRestore) {
+            pendingRestore = false
+            finishForeground()
+        }
         tunBuilders = TunBuilderCache(this, ::reportTun)
         nativeEvent("Android VPN permission revoked", true)
         nativeDisconnect()
@@ -297,7 +342,7 @@ class TunGoVpnService : VpnService() {
         tunBuilders = TunBuilderCache(this, ::reportTun)
         if (watchingAirplaneMode) unregisterReceiver(airplaneModeReceiver)
         networkMonitor?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
-        nativeEvent("Android network monitor stopped · backend=${observeNetwork(-1)}")
+        if (startup == Startup.READY) nativeEvent("Android network monitor stopped · backend=${observeNetwork(-1)}")
         handler.removeCallbacksAndMessages(null)
         nativeEvent("Android VPN service destroyed · foreground=$foreground · active=$active")
         nativeStop()

@@ -9,8 +9,14 @@ signal availability_check_requested(request_id: String)
 signal availability_check_rejected(request_id: String, message: String)
 
 # Состояние VPN: VpnControl уведомляет интерфейс.
-## Снимок или статус синхронизации изменился. Текущее значение доступно в VpnControl.view.
+## Полная начальная загрузка или изменение связи со службой.
 signal vpn_state_changed(view: VpnView)
+signal connection_changed(view: VpnView)
+signal profiles_changed(view: VpnView)
+signal traffic_changed(stats: ConnectionStats)
+signal routing_changed(view: VpnView)
+signal journal_changed(view: VpnView)
+signal reports_changed(view: VpnView)
 ## Действие пользователя ещё выполняется; состояние туннеля остаётся в снимке.
 signal vpn_power_intent_changed
 
@@ -26,17 +32,16 @@ signal vpn_stopped
 signal vpn_shutdown_failed
 
 # Профили: импорт из файла, импорт из текста и удаление по ID.
-signal profile_file_requested(path: String, profile_name: String)
-signal profile_import_requested(content: String, profile_name: String)
+signal profile_file_requested(path: String, profile_name: String, request_id: int)
+signal profile_import_requested(content: String, profile_name: String, request_id: int)
+signal profile_import_finished(request_id: int, message: String)
 signal profile_delete_requested(profile_id: String)
 signal profile_update_requested(profile_id: String, profile_name: String, content: String)
 signal profile_update_finished(profile_id: String, message: String)
 
 # Маршрутизация: сохранить или сбросить настройки.
 signal routing_requested(settings: AppRoutingSettings, reset: bool)
-## Результат сохранения или сброса. Пустое сообщение означает успех.
-signal routing_saved(message: String)
-## Изменились данные каталога, ошибка или статус загрузки.
+signal routing_saving_changed(saving: bool)
 
 # Общий результат операции для интерфейса.
 ## Пустое сообщение означает успех; непустое содержит описание проблемы.
@@ -49,6 +54,7 @@ signal app_close_requested
 signal app_quit_requested
 signal app_update_install_requested(path: String, version: String)
 signal app_update_install_finished(phase: String)
+signal app_update_download_changed(state: ReleaseState)
 ## Сообщение от приложения, например при завершении или восстановлении окна из трея.
 signal app_notice_requested(message: String, kind: Constants.AlertKind)
 

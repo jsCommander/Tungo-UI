@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/httpapi"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 	"tungo-app/vpn-backend/services/journal"
 )
 
@@ -46,23 +48,27 @@ func TestApplicationToCollector(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	app, err := httpapi.NewApplication(db, nil, false)
-	if err != nil {
-		t.Fatal(err)
+	start := func() (*httpapi.Application, <-chan []byte, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(t.Context())
+		bus := events.New(ctx, "test")
+		app, err := httpapi.NewApplication(db, nil, false, bus)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		go bus.Run()
+		bus.Ready()
+		stream, _ := bus.Subscribe(ctx)
+		return app, stream, cancel
 	}
+	app, stream, cancel := start()
 	defer func() {
+		cancel()
 		if app != nil {
 			app.Close()
 		}
 	}()
-	view, err := app.View()
-	if err != nil {
-		t.Fatal(err)
-	}
-	prefs := view.Settings
-	if prefs.TelemetryEnabled() {
-		t.Fatal("Delivery must be off by default")
-	}
+	var prefs models.AppSettings
 	app.Execute("record_events", httpapi.Arguments{Events: []models.ClientEvent{
 		{ID: "start", Code: "app_opened", Detail: "version=0.4.11"},
 		{ID: "test", Code: "engine_error", Detail: "type=2 file=ui_test.gd line=24 function=_ready"},
@@ -76,25 +82,37 @@ func TestApplicationToCollector(t *testing.T) {
 		select {
 		case <-deadline:
 			t.Fatal("No delivery confirmation")
-		case <-app.Changes():
-			view, err := app.View()
-			if err != nil {
-				t.Fatal(err)
+		case raw, open := <-stream:
+			var msg struct {
+				Event string
+				Data  json.RawMessage
 			}
-			counts := view.Reports
+			if !open || json.Unmarshal(raw, &msg) != nil {
+				t.Fatal("Report subscription failed")
+			}
+			if msg.Event == "settings" && !restarted {
+				if json.Unmarshal(msg.Data, &prefs) != nil || prefs.TelemetryEnabled() {
+					t.Fatal("Delivery must be off by default")
+				}
+			}
+			if msg.Event != "reports" {
+				continue
+			}
+			var counts models.ReportCounts
+			if json.Unmarshal(msg.Data, &counts) != nil {
+				t.Fatal("Invalid report counters")
+			}
 			if !restarted {
 				if counts.Pending == 0 {
 					continue
 				}
+				cancel()
 				app.Close()
 				var received int
 				if err := store.QueryRow("SELECT count(*) FROM error_reports").Scan(&received); err != nil || received != 0 || counts.Pending != 1 || counts.Delivered != 0 {
 					t.Fatal("Expected one local report and no upload", counts, received, err)
 				}
-				app, err = httpapi.NewApplication(db, nil, false)
-				if err != nil {
-					t.Fatal(err)
-				}
+				app, stream, cancel = start()
 				restarted = true
 				enabled := true
 				prefs.ErrorTelemetryEnabled = &enabled

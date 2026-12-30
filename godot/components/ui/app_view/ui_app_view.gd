@@ -51,6 +51,7 @@ var routing_page: RoutingPage
 var sound_page: SoundPage
 var about_page: AboutPage
 var update_page: UpdatePage
+var _updates: ReleaseUpdates = ReleaseUpdates.new()
 var _pages: Dictionary[Constants.Page, Control] = {}
 var _page: Constants.Page = Constants.Page.HOME
 var _density: Constants.UiDensity = Constants.UiDensity.REGULAR
@@ -89,6 +90,10 @@ func _ready() -> void:
 	SD.sfx_mute_changed.connect(audio.set_sfx_muted)
 	audio.set_sfx_muted(SD.sfx_muted)
 	SB.vpn_state_changed.connect(present)
+	SB.connection_changed.connect(_on_connection_changed)
+	SB.profiles_changed.connect(_on_profiles_changed)
+	SB.routing_changed.connect(_on_routing_changed)
+	SB.journal_changed.connect(_on_journal_changed)
 	SD.appearance_changed.connect(apply_appearance)
 	SD.language_changed.connect(_present_navigation)
 	apply_appearance()
@@ -151,6 +156,33 @@ func _on_notice_changed(active: bool) -> void:
 
 func _on_update_requested() -> void:
 	show_page(Constants.Page.UPDATE, true)
+
+
+func _on_connection_changed(next: VpnView) -> void:
+	notice_overlay.present_status(next, _page == Constants.Page.ROUTING)
+	if home != null:
+		home.present_connection(next)
+	if profiles_page != null:
+		profiles_page.present_connection(next)
+
+
+func _on_profiles_changed(next: VpnView) -> void:
+	if home != null:
+		home.present_view(next)
+	if profiles_page != null:
+		profiles_page.present(next)
+
+
+func _on_routing_changed(next: VpnView) -> void:
+	notice_overlay.present_status(next, _page == Constants.Page.ROUTING)
+	if routing_page != null:
+		routing_page.present(next)
+
+
+func _on_journal_changed(next: VpnView) -> void:
+	notice_overlay.present_status(next, _page == Constants.Page.ROUTING)
+	if journal_screen != null:
+		journal_screen.present(next)
 
 
 func _on_viewport_resized() -> void:
@@ -216,7 +248,7 @@ func show_page(page: Constants.Page, from_notice: bool = false) -> void:
 		_pending_update = ""
 		notice_overlay.clear_update()
 		if not from_notice:
-			update_page.open()
+			_updates.open()
 
 
 func apply_appearance() -> void:
@@ -239,6 +271,11 @@ func apply_appearance() -> void:
 
 func present(next: VpnView) -> void:
 	_view = next
+	# Keep local diagnostics and exit available if startup fails.
+	var starting: bool = not next.received and next.sync_message.is_empty()
+	nav_settings.disabled = starting
+	nav_profiles.disabled = not next.received
+	nav_logs.disabled = starting
 	if reports_page != null:
 		reports_page.present(next)
 	profiles_import.disabled = not next.synchronized
@@ -258,9 +295,7 @@ func present(next: VpnView) -> void:
 
 
 func check_startup_update(api: VpnApiClient) -> void:
-	if update_page != null or _mount_page(Constants.Page.UPDATE) == null:
-		return
-	var version: String = await update_page.check_at_startup(api)
+	var version: String = await _updates.check_at_startup(api)
 	if not version.is_empty() and _page != Constants.Page.UPDATE:
 		_pending_update = version
 		_show_pending_update()
@@ -325,9 +360,10 @@ func _mount_page(page: Constants.Page) -> Control:
 		Constants.Page.ERROR_REPORTS:
 			reports_page = screen as ErrorReportsPage
 			reports_page.present(_view)
+			SB.reports_changed.connect(reports_page.present)
 		Constants.Page.UPDATE:
 			update_page = screen as UpdatePage
-			update_page.install_requested.connect(SB.app_update_install_requested.emit)
+			update_page.configure(_updates)
 	return screen
 
 

@@ -16,15 +16,12 @@ var _android: Object
 var _executable: String = ""
 var _fixture: String = ""
 var _pid: int = -1
-var _test_routing: bool = false
 
 # --- Public ---
 
-func configure(executable: String, fixture: String, test_routing: bool = false) -> void:
-	assert(not test_routing or (OS.get_cmdline_user_args().has("--test-profile") and not fixture.is_empty()), "Routing fixtures require an isolated test profile")
+func configure(executable: String, fixture: String) -> void:
 	_executable = executable
 	_fixture = fixture
-	_test_routing = test_routing
 	if OS.has_feature("android"):
 		if Engine.has_singleton("TunGoPlatform"):
 			_android = Engine.get_singleton("TunGoPlatform")
@@ -44,7 +41,7 @@ func connection() -> Dictionary:
 func ensure_started() -> bool:
 	if _android != null:
 		_android.call("start_backend")
-		return true
+		return not bool(_android.call("startup_failed"))
 	if _pid > 0 and OS.is_process_running(_pid):
 		return true
 	if _executable.is_empty() or not FileAccess.file_exists(_executable):
@@ -52,8 +49,6 @@ func ensure_started() -> bool:
 	var arguments: PackedStringArray = ["--runtime", _runtime]
 	if not _fixture.is_empty():
 		arguments.append_array(["--test-profile", "--data", _fixture.path_join("data")])
-		if _test_routing:
-			arguments.append("--test-app-routing")
 	_pid = OS.create_process(_executable, arguments, false)
 	return _pid > 0
 

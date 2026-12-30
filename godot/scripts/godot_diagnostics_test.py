@@ -83,20 +83,28 @@ class GodotDiagnosticsTest(unittest.TestCase):
             self.assertEqual(imported.returncode, 0, f"Import failed; see {log}")
             self.assertEqual(diagnostics(imported.stdout), [], f"Import produced diagnostics; see {log}")
             print(f"  import: {monotonic() - started:.2f}s", flush=True)
-            stories = ["tests/navigation_test.tscn", "tests/home_test.tscn",
-                       "tests/touch_scroll_test.tscn", "tests/journal_test.tscn", "tests/routing_test.tscn",
-                       "tests/tray_test.tscn"]
-            if sys.platform == "darwin":
-                stories.append("tests/profile_journey_test.tscn")
-                stories.append("tests/routing_journey_test.tscn")
-                stories.append("tests/backend_recovery_test.tscn")
+            stories = sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "tests").glob("*_test.tscn"))
+            if sys.platform == "win32":
+                stories.remove("tests/backend_recovery_test.tscn")
+                print("  backend_recovery_test requires POSIX process control", flush=True)
+        arguments = list(SCENE_ARGUMENTS)
+        if "--list-tests" not in arguments:
+            for name, package in (("backend", "./vpn-backend"), ("seed", "./vpn-backend/testdata/seed")):
+                flag = f"--fixture-{name}="
+                if any(arg.startswith(flag) for arg in arguments):
+                    continue
+                binary = output_dir / (name + (".exe" if sys.platform == "win32" else ""))
+                subprocess.run(["go", "build", "-o", str(binary), package],
+                               cwd=ROOT.parent, check=True, timeout=180)
+                self.addCleanup(binary.unlink, missing_ok=True)
+                arguments.append(flag + str(binary))
         for relative in stories:
             path = ROOT / relative.removeprefix("res://")
             self.assertTrue(path.is_file() and path.suffix == ".tscn", f"Missing scenario: {relative}")
             name = path.parent.name + "-" + path.stem
             summary = (rf"LIST {re.escape(path.stem)}: [1-9]\d* tests" if "--list-tests" in SCENE_ARGUMENTS else
                        rf"PASS {re.escape(path.stem)}: [1-9]\d* tests, 0 failed; [1-9]\d* assertions, 0 failures")
-            cases.append((name, ["res://" + path.relative_to(ROOT).as_posix()], SCENE_ARGUMENTS, summary))
+            cases.append((name, ["res://" + path.relative_to(ROOT).as_posix()], arguments, summary))
         def run_case(arguments: list[str], user_arguments: list[str]) -> tuple[subprocess.CompletedProcess[str], float]:
             started = monotonic()
             command = [executable, "--headless", "--path", str(ROOT), *arguments, "--", "--test-profile", *user_arguments]

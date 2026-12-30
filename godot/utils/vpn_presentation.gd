@@ -2,15 +2,31 @@ class_name VpnPresentation
 
 # --- Constants ---
 
-const STATUS: Array[String] = [
-	"Не подключено", "Подключение…", "Подключено", "Восстанавливаем связь…",
-	"Отключение…", "Не удалось подключиться", "Перезапускаем туннель…",
-	"Ожидание сети", "Ожидание пробуждения",
-]
-const TRANSPORT_BADGES: Dictionary[Constants.Transport, Texture2D] = {
-	Constants.Transport.WSS: preload("res://assets/ui/icons/transport/wss.svg"),
-	Constants.Transport.UDP: preload("res://assets/ui/icons/transport/udp.svg"),
-	Constants.Transport.TCP: preload("res://assets/ui/icons/transport/tcp.svg"),
+const STAGE_LABELS: Dictionary[String, String] = {
+	"initializing": "Инициализация…",
+	"starting": "Запускаем службу VPN…",
+	"opening": "Открываем базу данных…",
+	"migrating": "Обновляем базу данных…",
+	"loading": "Загружаем настройки…",
+	"services": "Запускаем сервисы…",
+	"platform": "Настраиваем систему…",
+	"checking": "Проверяем статус VPN…",
+}
+const STATUS: Dictionary[String, String] = {
+	"disconnected": "Не подключено",
+	"connecting": "Подключение…",
+	"connected": "Подключено",
+	"reconnecting": "Восстанавливаем связь…",
+	"disconnecting": "Отключение…",
+	"error": "Не удалось подключиться",
+	"restarting": "Перезапускаем туннель…",
+	"waiting_for_network": "Ожидание сети",
+	"waiting_for_device_wake_up": "Ожидание пробуждения",
+}
+const TRANSPORT_BADGES: Dictionary[String, Texture2D] = {
+	"wss": preload("res://assets/ui/icons/transport/wss.svg"),
+	"udp": preload("res://assets/ui/icons/transport/udp.svg"),
+	"tcp": preload("res://assets/ui/icons/transport/tcp.svg"),
 }
 const ERROR_NAMES: Dictionary[int, String] = {
 	Constants.ErrorCode.UI_ACTION_FAILED: "command_failed",
@@ -215,26 +231,26 @@ const ERROR_MESSAGES: Dictionary[int, String] = {
 
 # --- Public ---
 
-static func transport_name(transport: Constants.Transport) -> String:
-	return "" if transport == Constants.Transport.UNKNOWN else str(Constants.Transport.find_key(transport))
+static func transport_name(transport: String) -> String:
+	return transport.to_upper() if TRANSPORT_BADGES.has(transport) else ""
 
 
 static func journal_color_name(entry: JournalEntry) -> StringName:
 	if entry.level in ["WARN", "ERROR"]:
 		return StringName("log_" + entry.level.to_lower())
-	return StringName("log_" + Constants.JOURNAL_SOURCES[entry.source].to_lower())
+	return StringName("log_" + entry.source.to_lower())
 
 
 static func status(view: VpnView) -> String:
-	if not view.received:
-		return TranslationServer.translate("Инициализация…" if view.sync_message.is_empty() else "Статус VPN неизвестен")
 	if view.is_checking_status():
-		return TranslationServer.translate("Проверяем статус VPN…")
+		return TranslationServer.translate(STAGE_LABELS.get(view.stage, STAGE_LABELS["initializing"]))
+	if not view.received or not view.snapshot.is_known():
+		return TranslationServer.translate("Статус VPN неизвестен")
 	var current: String = "Нет профилей"
-	if view.snapshot.state == Constants.ConnectionState.ERROR:
+	if view.snapshot.state == "error":
 		current = error_identifier(_snapshot_error_code(view.snapshot))
 	elif view.snapshot.is_active() or not view.available_profiles().is_empty():
-		current = STATUS[view.snapshot.state]
+		current = STATUS.get(view.snapshot.state, "Статус VPN неизвестен")
 	elif not view.profiles.is_empty():
 		current = "Нет доступных профилей"
 	if not view.synchronized and not view.sync_message.is_empty():
@@ -243,13 +259,15 @@ static func status(view: VpnView) -> String:
 
 
 static func error_message(code: int) -> String:
+	if code == Constants.ErrorCode.NONE:
+		return ""
 	return TranslationServer.translate(ERROR_MESSAGES.get(code, "Попробуйте снова. Если ошибка повторится, сохраните журнал и передайте его вместе с кодом ошибки."))
 
 
 static func connection_error_code(view: VpnView) -> int:
 	if not view.synchronized and not view.sync_message.is_empty():
 		return view.sync_error_code if view.sync_error_code != Constants.ErrorCode.NONE else Constants.ErrorCode.CONTROL_UNAVAILABLE
-	if view.snapshot.state != Constants.ConnectionState.ERROR:
+	if view.snapshot.state != "error":
 		return Constants.ErrorCode.NONE
 	return _snapshot_error_code(view.snapshot)
 
@@ -273,12 +291,6 @@ static func download_result(probe: VpnAvailability.Download) -> String:
 		return "%s · %s" % [verdict, _transfer_volume(probe)]
 	return verdict
 
-
-static func profile_signature(view: VpnView, selected_id: String) -> String:
-	var fields: PackedStringArray = [selected_id, str(view.snapshot.state), view.snapshot.active_profile_id, str(view.synchronized)]
-	for profile: ProfileInfo in view.profiles:
-		fields.append_array([profile.id, profile.name, profile.endpoint, str(profile.transport), str(profile.invalid)])
-	return JSON.stringify(fields)
 
 # --- Private ---
 

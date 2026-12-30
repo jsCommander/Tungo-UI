@@ -6,11 +6,13 @@ package main
 #include <stdlib.h>
 void platform_foreground(int active);
 void platform_state(const char *state);
+int platform_initialize(void);
 */
 import "C"
 
 import (
 	"context"
+	"errors"
 	"net"
 	"path/filepath"
 	"strconv"
@@ -19,7 +21,6 @@ import (
 	"time"
 	"unsafe"
 
-	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/httpapi"
 	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/utils"
@@ -28,9 +29,8 @@ import (
 var stateMu sync.Mutex
 var server *httpapi.Server
 var application *httpapi.Application
-var cancelServer context.CancelFunc
+var platformDone chan bool
 var releaseRuntime func()
-var applicationDB *database.Database
 
 func (Runner) SupportsAppRouting() bool { return true }
 
@@ -60,56 +60,73 @@ func TungoAndroidStart(root *C.char) C.int {
 	if err != nil {
 		return 0
 	}
-	db, err := database.Open(path)
-	if err != nil {
-		unlock()
-		return 0
-	}
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
-		db.Close()
 		unlock()
 		return 0
 	}
 	journal.SilenceCoreLogs()
 	// Ordinary lookups use Android's resolver. Probes select the VPN network explicitly.
 	net.DefaultResolver = &net.Resolver{PreferGo: false}
-	controller, err := httpapi.NewApplication(db, Runner{}, false)
+	s, err := httpapi.New(path, Runner{}, false)
 	if err != nil {
-		db.Close()
 		l.Close()
 		unlock()
 		return 0
 	}
-	controller.EnableRecovery()
-	s, err := httpapi.New(controller)
-	if err != nil {
-		controller.Close()
-		db.Close()
-		l.Close()
-		unlock()
-		return 0
-	}
+	s.ConfigurePlatform(initializePlatform)
 	s.ConfigureUpdates(filepath.Dir(path), true)
 	cleanup, err := utils.WriteTungoInstanceLockInfo(path, s.InstanceLockInfo(l))
 	if err != nil {
 		s.Close()
-		db.Close()
 		l.Close()
 		unlock()
 		return 0
 	}
 	server = s
-	application = controller
-	applicationDB = db
 	releaseRuntime = func() {
 		cleanup()
 		unlock()
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancelServer = cancel
-	go func() { _ = s.Serve(ctx, l) }()
+	go func() { _ = s.Serve(context.Background(), l) }()
 	return 1
+}
+
+// The Android looper owns receiver registration and sticky recovery. It can
+// already record diagnostics, but HTTP commands still wait for the first view.
+func initializePlatform(ctx context.Context, app *httpapi.Application) error {
+	app.EnableRecovery()
+	done := make(chan bool, 1)
+	stateMu.Lock()
+	if server == nil || ctx.Err() != nil {
+		stateMu.Unlock()
+		return context.Canceled
+	}
+	application, platformDone = app, done
+	stateMu.Unlock()
+	if C.platform_initialize() != 0 {
+		select {
+		case ok := <-done:
+			if ok {
+				return nil
+			}
+		case <-ctx.Done():
+		}
+	}
+	stateMu.Lock()
+	application, platformDone = nil, nil
+	stateMu.Unlock()
+	return errors.New("Android platform initialization failed")
+}
+
+//export TungoAndroidPlatformReady
+func TungoAndroidPlatformReady(ok C.int) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	if platformDone != nil {
+		platformDone <- ok != 0
+		platformDone = nil
+	}
 }
 
 //export TungoAndroidEvent
@@ -138,16 +155,13 @@ func TungoAndroidEvent(message *C.char, warning C.int) {
 //export TungoAndroidStop
 func TungoAndroidStop() {
 	stateMu.Lock()
-	defer stateMu.Unlock()
-	if server != nil {
-		cancelServer()
-		server.Close()
-		server = nil
-		application = nil
-		applicationDB.Close()
-		applicationDB = nil
-		releaseRuntime()
-		releaseRuntime = nil
+	s, release := server, releaseRuntime
+	server, application, releaseRuntime, platformDone = nil, nil, nil, nil
+	stateMu.Unlock()
+	// Close cancels the startup worker, which may be waiting for this looper.
+	if s != nil {
+		s.Close()
+		release()
 	}
 }
 
@@ -165,7 +179,7 @@ func TungoAndroidRestore() C.int {
 func TungoAndroidDisconnect() {
 	stateMu.Lock()
 	defer stateMu.Unlock()
-	if server != nil {
+	if application != nil {
 		application.Disconnect()
 	}
 }

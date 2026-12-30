@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 	"tungo-app/vpn-backend/services/journal"
 )
 
@@ -53,10 +54,11 @@ type State struct {
 }
 
 type Service struct {
-	client *http.Client
-	root   string
-	target string
-	report func(string)
+	Download *events.Topic[events.Download]
+	client   *http.Client
+	root     string
+	target   string
+	report   func(string)
 
 	mu    sync.Mutex
 	state State
@@ -82,6 +84,12 @@ func (s *Service) State() State {
 	defer s.mu.Unlock()
 	return s.state
 }
+
+func (s State) progress() events.Download {
+	return events.Download{Phase: s.Phase, Version: s.Version, Size: s.Size, Downloaded: s.Downloaded, Error: s.Error}
+}
+
+func (s *Service) Progress() events.Download { return s.State().progress() }
 
 func (s *Service) Check(ctx context.Context, current string) State {
 	s.mu.Lock()
@@ -133,6 +141,7 @@ func (s *Service) StartDownload(ctx context.Context, version string) State {
 	s.state.Phase = "downloading"
 	s.state.Downloaded = 0
 	s.state.Error = nil
+	s.Download.Publish(s.state.progress())
 	go s.download(ctx, s.state.Version, s.pkg)
 	return s.state
 }
@@ -261,6 +270,7 @@ func (s *Service) download(ctx context.Context, version string, pkg releaseAsset
 	s.reportFailure(failure, err)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer func() { s.Download.Publish(s.state.progress()) }()
 	if err != nil {
 		s.state.Phase = "download_failed"
 		s.state.Error = &failure
@@ -316,12 +326,17 @@ func (s *Service) save(ctx context.Context, version string, pkg releaseAsset) (p
 type progressReader struct {
 	io.Reader
 	service *Service
+	last    time.Time
 }
 
 func (r *progressReader) Read(buffer []byte) (int, error) {
 	n, err := r.Reader.Read(buffer)
 	r.service.mu.Lock()
 	r.service.state.Downloaded += int64(n)
+	if n > 0 && time.Since(r.last) >= 500*time.Millisecond {
+		r.last = time.Now()
+		r.service.Download.Publish(r.service.state.progress())
+	}
 	r.service.mu.Unlock()
 	return n, err
 }

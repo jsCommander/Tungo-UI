@@ -24,6 +24,7 @@ import java.util.concurrent.Executors
 
 class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     @Volatile private var connectionData = ""
+    @Volatile private var startupFailed = false
     private var bound = false
     private var pendingConnect = 0
     private var waitingForVpnPermission = false
@@ -34,13 +35,17 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     private var exportingLogs = false
     @Volatile private var destroyed = false
     private val reply = Messenger(Handler(Looper.getMainLooper()) { message ->
-        if (message.what == 1) connectionData = message.data.getString("connection", "")
+        if (message.what == 1) {
+            startupFailed = message.data.getBoolean("startup_failed")
+            connectionData = message.data.getString("connection", "")
+        }
         true
     })
     private val connection = object : ServiceConnection {
         private var lostAt: Long? = null
 
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            startupFailed = false
             service = Messenger(binder)
             val lost = lostAt
             lostAt = null
@@ -49,6 +54,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
             } ?: 0)
         }
         override fun onServiceDisconnected(name: ComponentName) {
+            startupFailed = false
             lostAt = SystemClock.elapsedRealtime()
             connectionData = ""
             service = null
@@ -69,12 +75,18 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot fun start_backend() {
         main.post {
-            if (!bound) bound = context.bindService(Intent(context, TunGoVpnService::class.java), connection, Context.BIND_AUTO_CREATE)
-            else requestConnection()
+            if (!bound) {
+                bound = try {
+                    context.bindService(Intent(context, TunGoVpnService::class.java), connection, Context.BIND_AUTO_CREATE)
+                } catch (_: SecurityException) { false }
+                startupFailed = !bound
+            } else requestConnection()
         }
     }
 
     @UsedByGodot fun get_connection(): String = connectionData
+
+    @UsedByGodot fun startup_failed(): Boolean = startupFailed
 
     @UsedByGodot fun get_density(): Double = context.resources.displayMetrics.density.toDouble()
 
@@ -244,7 +256,7 @@ class TunGoPlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot fun detach_ui() {
         main.post {
             if (bound) context.unbindService(connection)
-            bound = false; service = null; connectionData = ""
+            bound = false; service = null; connectionData = ""; startupFailed = false
         }
     }
     override fun onMainDestroy() {

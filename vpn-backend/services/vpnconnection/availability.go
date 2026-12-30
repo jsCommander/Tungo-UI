@@ -78,11 +78,9 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 		log("info", "Diagnostic probes started")
 		log("debug", fmt.Sprintf("HTTPS downloads: system routing, timeout %s, download limit %d bytes",
 			availabilityTimeout, controlDownloadBytes))
-		s.changed()
 		report := checkAvailability(ctx, client, endpoints, log)
 		if ctx.Err() != nil {
 			log("warn", "Probes cancelled: VPN session ended or is reconnecting")
-			s.changed()
 			return
 		}
 		log("info", fmt.Sprintf("Diagnostic probes finished in %s", time.Since(started).Round(time.Millisecond)))
@@ -97,8 +95,8 @@ func (s *VPNConnectionManager) watchAvailability(ctx context.Context, config vpn
 			return
 		}
 		s.snapshot.Availability = &report
+		s.Connection.Publish(s.viewLocked())
 		s.mu.Unlock()
-		s.changed()
 	}
 }
 

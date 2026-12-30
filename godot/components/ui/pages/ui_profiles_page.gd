@@ -14,7 +14,6 @@ const CONFIRM_DIALOG: PackedScene = preload("res://components/ui/confirm_dialog/
 # --- State ---
 
 var dialog_manager: DialogManager
-var _signature: String = ""
 
 # --- Handlers ---
 
@@ -36,10 +35,6 @@ func _on_profile_delete_requested(profile: ProfileInfo) -> void:
 func present(view: VpnView) -> void:
 	profiles_empty.visible = view.profiles.is_empty()
 	profiles_empty.text = "Пока нет профилей. Добавьте JSON-конфигурацию." if view.received else "Загружаем профили…"
-	var signature: String = VpnPresentation.profile_signature(view, "")
-	if signature == _signature:
-		return
-	_signature = signature
 	for child: Node in profile_rows.get_children():
 		profile_rows.remove_child(child)
 		child.queue_free()
@@ -50,3 +45,10 @@ func present(view: VpnView) -> void:
 		profile_rows.add_child(row)
 		var active: bool = not profile.id.is_empty() and profile.id == view.active_profile_id()
 		row.configure(profile, not view.synchronized, active)
+
+
+func present_connection(view: VpnView) -> void:
+	for index: int in view.profiles.size():
+		var row: ProfileRow = profile_rows.get_child(index) as ProfileRow
+		var profile: ProfileInfo = view.profiles[index]
+		row.configure(profile, not view.synchronized, not profile.id.is_empty() and profile.id == view.active_profile_id())

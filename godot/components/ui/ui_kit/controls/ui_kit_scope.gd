@@ -89,8 +89,8 @@ func set_frog_size(fill: float) -> void:
 	_on_resized()
 
 
-func present(state: Constants.ConnectionState, loading: bool = false) -> void:
-	_live = state == Constants.ConnectionState.CONNECTED and not loading
+func present(state: String, loading: bool = false) -> void:
+	_live = state == "connected" and not loading
 	mascot.present(state, loading)
 	queue_redraw()
 

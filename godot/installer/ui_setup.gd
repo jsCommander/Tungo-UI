@@ -157,22 +157,26 @@ func _check_vpn() -> void:
 	if connection.is_empty():
 		_show_vpn_state("")
 		return
-	var request := HTTPRequest.new()
-	request.max_redirects = 0
-	request.timeout = 2.0
-	request.body_size_limit = 4194304
-	add_child(request)
 	_action.disabled = true
 	_heading.text = _text("Проверяем VPN", "Checking VPN status")
 	_message.text = _text("Запрашиваем состояние подключения в TunGo.", "Getting the connection status from TunGo.")
 	var state: String = ""
-	if request.request(connection.endpoint + "/state", ["Authorization: Bearer " + connection.token]) == OK:
-		var response: Array = await request.request_completed
-		if response[0] == HTTPRequest.RESULT_SUCCESS and response[1] == 200:
-			var data: Variant = JSON.parse_string(response[3].get_string_from_utf8())
-			if data is Dictionary and data.get("view") is Dictionary and data.view.get("snapshot") is Dictionary and data.view.snapshot.get("state") is String:
-				state = data.view.snapshot.state
-	request.queue_free()
+	var socket: WebSocketPeer = BackendConnection.open_events(connection)
+	var deadline: int = Time.get_ticks_msec() + 2000
+	while socket != null and Time.get_ticks_msec() < deadline:
+		socket.poll()
+		if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+			break
+		while socket.get_available_packet_count() > 0:
+			var message: Dictionary = BackendConnection.read_event(socket)
+			if message.get("event") == "connection" and message.get("data") is Dictionary:
+				state = str(message.data.get("state", ""))
+				break
+		if not state.is_empty():
+			break
+		await get_tree().process_frame
+	if socket != null:
+		socket.close()
 	_action.disabled = false
 	_show_vpn_state(state)
 	_action.grab_focus()
@@ -201,7 +205,7 @@ func _show_vpn_state(state: String) -> void:
 
 func _feedback(tone: StringName = &"") -> void:
 	var failed := tone == &"log_error"
-	_frog.present(Constants.ConnectionState.ERROR if failed else Constants.ConnectionState.CONNECTED)
+	_frog.present("error" if failed else "connected")
 	_action.theme_type_variation = &"KitButton" if failed or _next == Action.CLOSE else &"PowerButton"
 	if tone == &"":
 		_heading.remove_theme_color_override("font_color")

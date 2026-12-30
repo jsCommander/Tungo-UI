@@ -1,4 +1,4 @@
-class_name VpnAvailability extends Resource
+class_name VpnAvailability extends RefCounted
 
 class Download:
 	var state: String

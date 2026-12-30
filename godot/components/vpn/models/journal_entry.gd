@@ -5,7 +5,7 @@ class_name JournalEntry extends RefCounted
 var time: String = ""
 var id: int = 0
 var level: String = "INFO"
-var source: Constants.JournalSource = Constants.JournalSource.SERVICE
+var source: String = "SERVICE"
 var component: String = ""
 var message: String = ""
 var profile_name: String = ""
@@ -24,8 +24,7 @@ static func from_wire(data: Dictionary) -> JournalEntry:
 	entry.id = int(data.get("id", 0))
 	entry.time = data["time"]
 	entry.level = str(data["level"]).to_upper()
-	var source_index: int = Constants.JOURNAL_SOURCES.find(str(data.get("source", "SERVICE")))
-	entry.source = source_index as Constants.JournalSource if source_index >= 0 else Constants.JournalSource.SERVICE
+	entry.source = data.get("source", "SERVICE")
 	entry.component = str(data.get("component", ""))
 	entry.message = data["message"]
 	entry.profile_name = str(data.get("profile_name", ""))
@@ -40,7 +39,7 @@ static func timestamp(now: float) -> String:
 	return Time.get_datetime_string_from_unix_time(int(now)) + ".%03dZ" % int(fmod(now, 1.0) * 1000.0)
 
 
-static func local(origin: Constants.JournalSource, severity: String, part: String, text: String) -> JournalEntry:
+static func local(origin: String, severity: String, part: String, text: String) -> JournalEntry:
 	var entry: JournalEntry = JournalEntry.new()
 	entry.time = timestamp(Time.get_unix_time_from_system())
 	entry.source = origin
@@ -51,8 +50,8 @@ static func local(origin: Constants.JournalSource, severity: String, part: Strin
 
 
 func line() -> String:
-	var context: String = Constants.JOURNAL_SOURCES[source]
-	if source == Constants.JournalSource.SERVICE and component == "HTTP":
+	var context: String = source
+	if source == "SERVICE" and component == "HTTP":
 		context = component
 	elif not component.is_empty():
 		context += "/" + component

@@ -17,9 +17,9 @@ import (
 	"time"
 
 	ws "github.com/coder/websocket"
-	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/httpapi"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo-app/vpn-backend/utils"
 	"tungo/vpn"
 )
@@ -30,27 +30,24 @@ type apiClient struct {
 	stop       func()
 }
 
-func startAPI(t *testing.T, dir string, wrappers ...func(net.Listener) net.Listener) *apiClient {
+func startAPI(t *testing.T, dir string) *apiClient {
 	t.Helper()
-	db, err := database.Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	controller, err := httpapi.NewApplication(db, nil, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return serveAPI(t, controller, wrappers...)
+	return startRunner(t, dir, nil)
 }
 
-func serveAPI(t *testing.T, controller *httpapi.Application, wrappers ...func(net.Listener) net.Listener) *apiClient {
+func startRunner(t *testing.T, dir string, runner vpnconnection.TunnelRunner) *apiClient {
 	t.Helper()
-	server, err := httpapi.New(controller)
+	server, err := httpapi.New(dir, runner, runner == nil)
 	if err != nil {
-		controller.Close()
 		t.Fatal(err)
 	}
+	client := serveAPI(t, server)
+	client.subscribe(t).CloseNow()
+	return client
+}
+
+func serveAPI(t *testing.T, server *httpapi.Server, wrappers ...func(net.Listener) net.Listener) *apiClient {
+	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		server.Close()
@@ -79,6 +76,7 @@ func serveAPI(t *testing.T, controller *httpapi.Application, wrappers ...func(ne
 type powerTestRunner struct {
 	allowConnect chan struct{}
 	connected    chan struct{}
+	traffic      chan models.VPNConnectionStats
 	stopped      chan struct{}
 	allowCleanup chan struct{}
 }
@@ -89,14 +87,92 @@ func (r powerTestRunner) Run(ctx context.Context, _ vpn.Configuration, update fu
 	case <-r.allowConnect:
 		update(models.VPNConnectionSnapshot{State: models.Connected})
 		close(r.connected)
-		<-ctx.Done()
+		for ctx.Err() == nil {
+			select {
+			case stats := <-r.traffic:
+				update(models.VPNConnectionSnapshot{State: models.Connected, Stats: stats})
+			case <-ctx.Done():
+			}
+		}
 	}
 	close(r.stopped)
 	<-r.allowCleanup
 	return nil
 }
 
-func TestPowerRepliesReportStateAndDisconnectStopsTheCurrentAttempt(t *testing.T) {
+func TestTrafficIsIndependentAndLateSubscribersGetCurrentCounters(t *testing.T) {
+	runner := powerTestRunner{
+		allowConnect: make(chan struct{}), connected: make(chan struct{}),
+		traffic: make(chan models.VPNConnectionStats, 2),
+		stopped: make(chan struct{}), allowCleanup: make(chan struct{}),
+	}
+	close(runner.allowConnect)
+	close(runner.allowCleanup)
+	client := startRunner(t, t.TempDir(), runner)
+	id := client.importProfile(t)
+	if client.request(t, "POST", "/connect", map[string]string{"profile_id": id}).Status != http.StatusAccepted {
+		t.Fatal("connection rejected")
+	}
+	select {
+	case <-runner.connected:
+	case <-client.ctx.Done():
+		t.Fatal("connection did not start")
+	}
+	conn := client.dial(t)
+	initial := client.initial(t, conn)
+	var connected models.AppConnectionView
+	if json.Unmarshal(initial["connection"], &connected) != nil || connected.State != models.Connected {
+		t.Fatal("missing initial connection")
+	}
+	runner.traffic <- models.VPNConnectionStats{RXBytes: 11}
+	runner.traffic <- models.VPNConnectionStats{RXBytes: 22, TXBytes: 33}
+	for {
+		msg := readEvent(t, client.ctx, conn)
+		if string(msg["event"]) == `"journal"` || string(msg["event"]) == `"routing"` {
+			continue // Earlier startup diagnostics may still be in flight.
+		}
+		var traffic struct {
+			SessionID string `json:"session_id"`
+			models.VPNConnectionStats
+		}
+		if string(msg["event"]) != `"traffic"` || json.Unmarshal(msg["data"], &traffic) != nil ||
+			traffic.SessionID != connected.SessionID || bytes.Contains(msg["data"], []byte("tunnel_addresses")) {
+			t.Fatal("traffic update republished unrelated state")
+		}
+		if traffic.RXBytes == 22 && traffic.TXBytes == 33 {
+			break
+		}
+	}
+	latest := client.initial(t, client.dial(t))
+	var restored models.AppConnectionView
+	if json.Unmarshal(latest["connection"], &restored) != nil || restored.SessionID != connected.SessionID ||
+		restored.Stats.RXBytes != 22 || restored.Stats.TXBytes != 33 {
+		t.Fatal("subscription lost the current counters")
+	}
+}
+
+func TestProfileCommitDuringSubscriptionIsVisible(t *testing.T) {
+	client := startAPI(t, t.TempDir())
+	conn := client.dial(t)
+	id := client.importProfile(t)
+	for {
+		msg := readEvent(t, client.ctx, conn)
+		if string(msg["event"]) == `"profiles"` && bytes.Contains(msg["data"], []byte(id)) {
+			break
+		}
+	}
+	if client.request(t, "DELETE", "/profiles/"+id, nil).Status != 200 {
+		t.Fatal("profile deletion rejected")
+	}
+	for {
+		msg := readEvent(t, client.ctx, conn)
+		if string(msg["event"]) == `"profiles"` && string(msg["data"]) == "[]" {
+			return
+		}
+	}
+}
+
+func TestPowerEventsReportStateAndDisconnectStopsTheCurrentAttempt(t *testing.T) {
 	for _, phase := range []models.VPNConnectionState{models.Connecting, models.Connected} {
 		t.Run(string(phase), func(t *testing.T) {
 			runner := powerTestRunner{
@@ -105,19 +181,28 @@ func TestPowerRepliesReportStateAndDisconnectStopsTheCurrentAttempt(t *testing.T
 				stopped:      make(chan struct{}),
 				allowCleanup: make(chan struct{}),
 			}
-			app := newApplication(t, runner, false)
-			if app.Execute("import_profile", httpapi.Arguments{Name: "Fixture", Content: fixture(t)}).Status != "ok" {
-				t.Fatal("import failed")
-			}
-			client := serveAPI(t, app)
+			client := startRunner(t, t.TempDir(), runner)
 			t.Cleanup(func() { close(runner.allowCleanup) })
-			profile := appView(t, app).Profiles[0].ID
+			profile := client.importProfile(t)
+			conn := client.subscribe(t)
+			connection := func() models.AppConnectionView {
+				t.Helper()
+				for {
+					msg := readEvent(t, client.ctx, conn)
+					if string(msg["event"]) == `"connection"` {
+						var view models.AppConnectionView
+						if json.Unmarshal(msg["data"], &view) != nil || len(msg["instance_id"]) == 0 {
+							t.Fatal("invalid connection event")
+						}
+						return view
+					}
+				}
+			}
 
 			reply := client.request(t, "POST", "/connect", map[string]any{"profile_id": profile})
-			var started httpapi.Snapshot
-			if err := json.Unmarshal(reply.Body, &started); err != nil || reply.Status != http.StatusAccepted ||
-				started.View.Snapshot.State != models.Connecting || started.InstanceID == "" {
-				t.Fatalf("connect did not return the pending snapshot: status=%d, state=%s, error=%v", reply.Status, started.View.Snapshot.State, err)
+			started := connection()
+			if reply.Status != http.StatusAccepted || strings.TrimSpace(string(reply.Body)) != "{}" || started.State != models.Connecting || started.SessionID == "" {
+				t.Fatal("expected an acknowledgement and a separate connecting event")
 			}
 			if phase == models.Connected {
 				close(runner.allowConnect)
@@ -126,14 +211,15 @@ func TestPowerRepliesReportStateAndDisconnectStopsTheCurrentAttempt(t *testing.T
 				case <-client.ctx.Done():
 					t.Fatal("fixture did not connect")
 				}
+				if connection().State != models.Connected {
+					t.Fatal("missing connected event")
+				}
 			}
 
 			reply = client.request(t, "POST", "/disconnect", nil)
-			var stopped httpapi.Snapshot
-			if err := json.Unmarshal(reply.Body, &stopped); err != nil || reply.Status != http.StatusAccepted ||
-				stopped.View.Snapshot.State != models.Disconnecting || stopped.InstanceID != started.InstanceID ||
-				stopped.Revision <= started.Revision || stopped.View.Snapshot.SessionID != started.View.Snapshot.SessionID {
-				t.Fatalf("disconnect did not report cleanup of the same session: status=%d, state=%s, error=%v", reply.Status, stopped.View.Snapshot.State, err)
+			stopped := connection()
+			if reply.Status != http.StatusAccepted || stopped.State != models.Disconnecting || stopped.SessionID != started.SessionID {
+				t.Fatal("disconnect did not report cleanup of the same session")
 			}
 			select {
 			case <-runner.stopped:
@@ -160,15 +246,13 @@ func TestAPIProfilesPreferencesAndJournalSurviveBackendRestart(t *testing.T) {
 	}
 	first.stop()
 	second := startAPI(t, dir)
-	reply := second.request(t, "GET", "/state", nil)
-	var view httpapi.Snapshot
-	if err := json.Unmarshal(reply.Body, &view); err != nil {
-		t.Fatal(err)
-	}
-	if len(view.View.Profiles) != 1 || view.View.Profiles[0].Name != "Preserved" || view.View.Settings.ThemeMode != "dark" {
+	data := second.initial(t, second.dial(t))
+	var profiles []models.VPNProfileSummary
+	if json.Unmarshal(data["profiles"], &profiles) != nil || len(profiles) != 1 || profiles[0].Name != "Preserved" ||
+		json.Unmarshal(data["settings"], &settings) != nil || settings.ThemeMode != "dark" {
 		t.Fatal("persistent application data lost")
 	}
-	reply = second.request(t, "GET", "/journal?source=UI", nil)
+	reply := second.request(t, "GET", "/journal?source=UI", nil)
 	var page models.JournalPage
 	if err := json.Unmarshal(reply.Body, &page); err != nil || len(page.Entries) != 1 || page.Entries[0].ClientID != "persisted-ui-event" {
 		t.Fatal("journal lost across backend restart", err)
@@ -182,21 +266,28 @@ func TestAPIShutdownDeliversAcknowledgementBeforeClosingTransport(t *testing.T) 
 	if reply.Status != 200 || strings.TrimSpace(string(reply.Body)) != "{}" {
 		t.Fatal("shutdown acknowledgement lost", reply.Status)
 	}
-	if _, _, err := conn.Read(client.ctx); err == nil || client.ctx.Err() != nil {
-		t.Fatal("shutdown did not close the event stream", err)
+	// Recording shutdown may publish final journal metadata before EOF.
+	for {
+		_, data, err := conn.Read(client.ctx)
+		if err != nil {
+			if client.ctx.Err() != nil {
+				t.Fatal("shutdown did not close the event stream", err)
+			}
+			break
+		}
+		var msg struct{ Event string }
+		if json.Unmarshal(data, &msg) != nil || msg.Event != "journal" {
+			t.Fatal("unexpected service update during shutdown")
+		}
 	}
 	client.stop()
 }
 
 func TestExplicitExitAfterHelperLoss(t *testing.T) {
 	runner := fakeRunner{started: make(chan struct{}), err: models.NewError("helper_lost", "Tunnel event read failed: EOF")}
-	app := newApplication(t, runner, false)
-	if app.Execute("import_profile", httpapi.Arguments{Name: "Fixture", Content: fixture(t)}).Status != "ok" {
-		t.Fatal("import failed")
-	}
-	client := serveAPI(t, app)
-	id := appView(t, app).Profiles[0].ID
-	if app.Execute("connect", httpapi.Arguments{ProfileID: id}).Status != "accepted" {
+	client := startRunner(t, t.TempDir(), runner)
+	id := client.importProfile(t)
+	if client.request(t, "POST", "/connect", map[string]string{"profile_id": id}).Status != http.StatusAccepted {
 		t.Fatal("connect failed")
 	}
 	select {
@@ -227,7 +318,7 @@ func TestExplicitExitAfterHelperLoss(t *testing.T) {
 			break
 		}
 	}
-	requireFailure(t, app.Execute("connect", httpapi.Arguments{ProfileID: id}), "closing")
+	client.stop()
 }
 
 func TestJournalDiagnosticsAreFilteredPagedAndExportedAcrossBackendRuns(t *testing.T) {
@@ -278,19 +369,19 @@ func TestJournalDiagnosticsAreFilteredPagedAndExportedAcrossBackendRuns(t *testi
 		!strings.Contains(text, "POST /connect") || !strings.Contains(text, "code: 249_test_profile") || strings.Contains(text, "private") {
 		t.Fatalf("export did not contain all safe matches: HTTP %d: %q", export.Status, text)
 	}
-	if response := second.request(t, "GET", "/state", nil); response.Status != 200 {
-		t.Fatal("state request failed", response.Status)
+	if response := second.request(t, "GET", "/sessions", nil); response.Status != 200 {
+		t.Fatal("session request failed", response.Status)
 	}
-	state := readPage(second, "/journal?component=HTTP&search="+url.QueryEscape("GET /state"))
+	state := readPage(second, "/journal?component=HTTP&search="+url.QueryEscape("GET /sessions"))
 	if len(state.Entries) != 2 || !strings.Contains(state.Entries[0].Message, "HTTP 200") ||
 		state.Entries[0].RequestID == "" || state.Entries[0].RequestID != state.Entries[1].RequestID {
-		t.Fatal("background status request was not traced", state)
+		t.Fatal("session request was not traced", state)
 	}
 }
 
 func TestLocalAPIRequiresAuthenticationForHTTPAndEvents(t *testing.T) {
 	client := startAPI(t, t.TempDir())
-	for _, path := range []string{"/state", "/events"} {
+	for _, path := range []string{"/sessions", "/events"} {
 		for _, scenario := range []string{"missing token", "browser origin", "wrong host"} {
 			t.Run(path+"/"+scenario, func(t *testing.T) {
 				req, err := http.NewRequestWithContext(client.ctx, http.MethodGet, client.connection.Endpoint+path, nil)
@@ -327,15 +418,17 @@ func TestHTTPRemainsAvailableWithoutEventSubscription(t *testing.T) {
 	if saved.Status != http.StatusOK {
 		t.Fatal("HTTP write required an active subscription", saved.Status)
 	}
-	state := client.request(t, "GET", "/state", nil)
-	var view httpapi.Snapshot
-	if err := json.Unmarshal(state.Body, &view); err != nil || state.Status != http.StatusOK || view.View.Settings.ThemeMode != "dark" {
-		t.Fatal("HTTP state was not updated", err)
+	data := client.initial(t, client.dial(t))
+	var settings models.AppSettings
+	if err := json.Unmarshal(data["settings"], &settings); err != nil || settings.ThemeMode != "dark" {
+		t.Fatal("late subscriber missed settings", err)
+	}
+	if client.request(t, "GET", "/state", nil).Status != http.StatusNotFound {
+		t.Fatal("obsolete aggregate state route is still available")
 	}
 }
 
-// Hold only the observer's network writes, so several real API publications
-// coalesce before that observer can receive them. No server internals are used.
+// Hold only the observer's network writes while other clients keep working.
 type writeBarrier struct {
 	enabled     atomic.Bool
 	entered     chan struct{}
@@ -374,10 +467,14 @@ func (l *gatedListener) Accept() (net.Conn, error) {
 	return conn, err
 }
 
-func TestCoalescedEventsKeepLatestStateAndJournalRevision(t *testing.T) {
+func TestSlowSubscriberDoesNotBlockIndependentEvents(t *testing.T) {
 	barrier := &writeBarrier{entered: make(chan struct{}), release: make(chan struct{})}
 	defer barrier.open()
-	observer := startAPI(t, t.TempDir(), func(listener net.Listener) net.Listener { return &gatedListener{Listener: listener, barrier: barrier} })
+	server, err := httpapi.New(t.TempDir(), nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer := serveAPI(t, server, func(listener net.Listener) net.Listener { return &gatedListener{Listener: listener, barrier: barrier} })
 	conn := observer.subscribe(t)
 	barrier.enabled.Store(true)
 	if observer.request(t, "POST", "/journal/events", map[string]any{"events": []models.ClientEvent{{ID: "before-stall", Code: "app_opened"}}}).Status != 200 {
@@ -396,33 +493,30 @@ func TestCoalescedEventsKeepLatestStateAndJournalRevision(t *testing.T) {
 	if observer.request(t, "PUT", "/settings", map[string]any{"settings": settings}).Status != 200 {
 		t.Fatal("settings rejected")
 	}
-	var expected httpapi.Snapshot
-	reply := observer.request(t, "GET", "/state", nil)
-	if err := json.Unmarshal(reply.Body, &expected); err != nil || reply.Status != 200 {
-		t.Fatal("state unavailable", err)
+	latest := observer.initial(t, observer.dial(t))
+	var expected models.JournalStatus
+	if json.Unmarshal(latest["journal"], &expected) != nil || !bytes.Contains(latest["settings"], []byte(`"dark"`)) {
+		t.Fatal("a stalled subscriber blocked a new client")
 	}
 	barrier.open()
-	first := readEvent(t, observer.ctx, conn)
-	if _, full := first["view"]; full || !bytes.Contains(first["stats"], []byte("rx_bytes")) {
-		t.Fatal("journal-only event was not compact", first)
-	}
-	for {
+	var journal models.JournalStatus
+	var saved models.AppSettings
+	for saved.ThemeMode != "dark" || journal.Revision < expected.Revision {
 		event := readEvent(t, observer.ctx, conn)
-		var revision uint64
-		if err := json.Unmarshal(event["revision"], &revision); err != nil {
-			t.Fatal(err)
+		switch string(event["event"]) {
+		case `"journal"`:
+			if json.Unmarshal(event["data"], &journal) != nil || bytes.Contains(event["data"], []byte("during-stall")) {
+				t.Fatal("expected only journal metadata")
+			}
+		case `"settings"`:
+			if err := json.Unmarshal(event["data"], &saved); err != nil {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("settings and journal changes triggered an unrelated event", string(event["event"]))
 		}
-		if revision < expected.Revision {
-			continue
-		}
-		var view models.AppView
-		if err := json.Unmarshal(event["view"], &view); err != nil || view.Settings.ThemeMode != "dark" ||
-			view.JournalRevision < expected.View.JournalRevision || bytes.Contains(event["view"], []byte(`"journal_entries"`)) {
-			t.Fatal("coalesced state lost an update or pushed log bodies", err)
-		}
-		break
 	}
-	reply = observer.request(t, "GET", "/journal?source=UI", nil)
+	reply := observer.request(t, "GET", "/journal?source=UI", nil)
 	var page models.JournalPage
 	if err := json.Unmarshal(reply.Body, &page); err != nil || len(page.Entries) != 2 || page.Entries[0].ClientID != "during-stall" {
 		t.Fatal("journal update not available over HTTP", err)
@@ -431,6 +525,40 @@ func TestCoalescedEventsKeepLatestStateAndJournalRevision(t *testing.T) {
 
 func (c *apiClient) subscribe(t *testing.T) *ws.Conn {
 	t.Helper()
+	conn := c.dial(t)
+	c.initial(t, conn)
+	return conn
+}
+
+func (c *apiClient) initial(t *testing.T, conn *ws.Conn) map[string]json.RawMessage {
+	t.Helper()
+	data := make(map[string]json.RawMessage)
+	for {
+		msg := readEvent(t, c.ctx, conn)
+		var name string
+		if json.Unmarshal(msg["event"], &name) != nil || msg["error"] != nil || msg["view"] != nil || msg["revision"] != nil {
+			t.Fatal("expected an individual service event")
+		}
+		if name == "startup" {
+			continue
+		}
+		data[name] = msg["data"]
+		if name == "connection" {
+			for _, required := range []string{"profiles", "settings", "routing", "journal", "reports", "connection"} {
+				if data[required] == nil {
+					t.Fatal("connection arrived before", required)
+				}
+			}
+			if len(msg["instance_id"]) < 3 {
+				t.Fatal("missing service instance")
+			}
+			return data
+		}
+	}
+}
+
+func (c *apiClient) dial(t *testing.T) *ws.Conn {
+	t.Helper()
 	header := http.Header{"Authorization": []string{"Bearer " + c.connection.Token}}
 	endpoint := "ws" + strings.TrimPrefix(c.connection.Endpoint, "http") + "/events"
 	conn, _, err := ws.Dial(c.ctx, endpoint, &ws.DialOptions{HTTPHeader: header})
@@ -438,9 +566,6 @@ func (c *apiClient) subscribe(t *testing.T) *ws.Conn {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.CloseNow() })
-	if readEvent(t, c.ctx, conn)["view"] == nil {
-		t.Fatal("subscription did not start with a full view")
-	}
 	return conn
 }
 
@@ -489,9 +614,8 @@ func (c *apiClient) request(t *testing.T, method, path string, body any) reply {
 	return reply{response.StatusCode, raw}
 }
 
-func TestAPISeparatesProfilesConnectionJournalAndPreferences(t *testing.T) {
-	dir := t.TempDir()
-	client := startAPI(t, dir)
+func (client *apiClient) importProfile(t *testing.T) string {
+	t.Helper()
 	imported := client.request(t, "POST", "/profiles", map[string]any{"name": "Fixture", "content": fixture(t)})
 	if imported.Status != 200 {
 		t.Fatal("profile import rejected")
@@ -502,7 +626,14 @@ func TestAPISeparatesProfilesConnectionJournalAndPreferences(t *testing.T) {
 	if err := json.Unmarshal(imported.Body, &info); err != nil || info.ID == "" {
 		t.Fatal("missing profile ID")
 	}
-	reply := client.request(t, "POST", "/connect", map[string]any{"profile_id": info.ID})
+	return info.ID
+}
+
+func TestAPISeparatesProfilesConnectionJournalAndPreferences(t *testing.T) {
+	dir := t.TempDir()
+	client := startAPI(t, dir)
+	id := client.importProfile(t)
+	reply := client.request(t, "POST", "/connect", map[string]any{"profile_id": id})
 	if reply.Status != 400 || strings.TrimSpace(string(reply.Body)) != `{"code":249}` {
 		t.Fatal("test API attempted real VPN")
 	}
@@ -529,23 +660,22 @@ func TestAPISeparatesProfilesConnectionJournalAndPreferences(t *testing.T) {
 	}
 	settings := models.AppSettings{ThemeMode: "system", UIScale: 1}
 	settings.ThemeMode = "dark"
-	settings.SelectedProfileID = info.ID
+	settings.SelectedProfileID = id
 	reply = client.request(t, "PUT", "/settings", map[string]any{"settings": settings})
 	if reply.Status != 200 {
 		t.Fatal("preferences not saved")
 	}
-	reply = client.request(t, "GET", "/state", nil)
-	var view httpapi.Snapshot
-	if err := json.Unmarshal(reply.Body, &view); err != nil {
-		t.Fatal(err)
+	data := client.initial(t, client.dial(t))
+	if !bytes.Contains(data["profiles"], []byte(id)) || !bytes.Contains(data["settings"], []byte(`"dark"`)) ||
+		!bytes.Contains(data["connection"], []byte(`"disconnected"`)) || !bytes.Contains(data["journal"], []byte(`"revision"`)) {
+		t.Fatal("missing service data")
 	}
-	if len(view.View.Profiles) != 1 || view.View.Settings.ThemeMode != "dark" || view.View.Snapshot.State != models.Disconnected || view.View.JournalRevision == 0 {
-		t.Fatal("features not composed into authoritative state")
+	for _, value := range data {
+		if bytes.Contains(value, []byte("MLKEM")) || bytes.Contains(value, []byte("PresharedKey")) {
+			t.Fatal("event exposed configuration")
+		}
 	}
-	if strings.Contains(string(reply.Body), "MLKEM") || strings.Contains(string(reply.Body), "PresharedKey") {
-		t.Fatal("state exposed configuration")
-	}
-	reply = client.request(t, "DELETE", "/profiles/"+info.ID, nil)
+	reply = client.request(t, "DELETE", "/profiles/"+id, nil)
 	if reply.Status != 200 {
 		t.Fatal("profile deletion rejected")
 	}

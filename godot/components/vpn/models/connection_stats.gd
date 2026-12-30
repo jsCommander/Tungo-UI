@@ -1,13 +1,13 @@
-class_name ConnectionStats extends Resource
+class_name ConnectionStats extends RefCounted
 
-# --- Exports ---
+# --- State ---
 
-@export var rx_bytes: int = 0
-@export var tx_bytes: int = 0
-@export var rx_bytes_per_second: int = 0
-@export var tx_bytes_per_second: int = 0
-@export var elapsed_seconds: float = 0.0
-@export var interruptions: int = -1
+var rx_bytes: int = 0
+var tx_bytes: int = 0
+var rx_bytes_per_second: int = 0
+var tx_bytes_per_second: int = 0
+var elapsed_seconds: float = 0.0
+var interruptions: int = -1
 
 # --- Public ---
 

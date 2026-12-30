@@ -13,32 +13,34 @@ import (
 	"tungo-app/vpn-backend/httpapi"
 	"tungo-app/vpn-backend/internal/testprofile"
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo/vpn"
 )
 
-func newApplication(t *testing.T, runner vpnconnection.TunnelRunner, test bool) *httpapi.Application {
+func newApplication(t *testing.T, runner vpnconnection.TunnelRunner, test bool) (*httpapi.Application, *events.Bus) {
 	t.Helper()
 	db, err := database.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	app, err := httpapi.NewApplication(db, runner, test)
+	bus := events.New(t.Context(), "test")
+	app, err := httpapi.NewApplication(db, runner, test, bus)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(app.Close)
-	return app
+	return app, bus
 }
 
-func appView(t *testing.T, app *httpapi.Application) models.AppView {
+func serviceData[T any](t *testing.T, read func() (T, error)) T {
 	t.Helper()
-	view, err := app.View()
+	data, err := read()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return view
+	return data
 }
 
 func fixture(t *testing.T) string {
@@ -66,34 +68,36 @@ func TestInvalidSQLiteProfileDoesNotBlockStartupOrRepair(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	app, err := httpapi.NewApplication(db, nil, false)
+	bus := events.New(t.Context(), "test")
+	app, err := httpapi.NewApplication(db, nil, false, bus)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer app.Close()
-	raw, err := json.Marshal(appView(t, app))
+	raw, err := json.Marshal(serviceData(t, bus.Profiles.Current))
 	if err != nil || !strings.Contains(string(raw), `"invalid":true`) || strings.Contains(string(raw), "unreadable-private-data") {
 		t.Fatal("invalid profile not safely represented", err)
 	}
 	requireFailure(t, app.Execute("connect", httpapi.Arguments{ProfileID: "existing"}), "invalid_profile")
 	result := app.Execute("update_profile", httpapi.Arguments{ProfileID: "existing", Name: "Existing", Content: fixture(t)})
-	profiles := appView(t, app).Profiles
+	profiles := serviceData(t, bus.Profiles.Current)
 	if result.Status != "ok" || len(profiles) != 1 || profiles[0].ID != "existing" || profiles[0].Invalid {
 		t.Fatal("profile replacement did not clear invalid flag")
 	}
 }
 
 func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
-	app := newApplication(t, nil, true)
+	app, bus := newApplication(t, nil, true)
 	imported := app.Execute("import_profile", httpapi.Arguments{Name: "Fixture", Content: fixture(t)})
 	if imported.Status != "ok" {
 		t.Fatal("profile import rejected", imported.Value)
 	}
-	view := appView(t, app)
-	if len(view.Profiles) != 1 || view.Settings.ThemeMode != "system" || view.Snapshot.State != models.Disconnected {
-		t.Fatal("service state not composed")
+	profiles := serviceData(t, bus.Profiles.Current)
+	next := serviceData(t, bus.Settings.Current)
+	if len(profiles) != 1 || next.ThemeMode != "system" || serviceData(t, bus.Connection.Current).State != models.Disconnected {
+		t.Fatal("unexpected initial service data")
 	}
-	id := view.Profiles[0].ID
+	id := profiles[0].ID
 	requireFailure(t, app.Execute("connect", httpapi.Arguments{ProfileID: id}), "test_profile")
 	requireFailure(t, app.Execute("apply_routing", httpapi.Arguments{}), "test_profile")
 	events := httpapi.Arguments{Events: []models.ClientEvent{{ID: "event-1", Code: "app_opened"}}}
@@ -113,11 +117,10 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 	requireFailure(t, app.Execute("set_routing", httpapi.Arguments{}), "routing_invalid")
 	requireFailure(t, app.Execute("unknown-private-command", httpapi.Arguments{}), "command")
 
-	next := view.Settings
 	next.ThemeMode = "dark"
 	next.SelectedProfileID = id
 	result = app.Execute("set_settings", httpapi.Arguments{Settings: &next})
-	if result.Status != "ok" || appView(t, app).Settings.ThemeMode != "dark" {
+	if result.Status != "ok" || serviceData(t, bus.Settings.Current).ThemeMode != "dark" {
 		t.Fatal("saved preferences missing from view")
 	}
 	requireFailure(t, app.Execute("set_settings", httpapi.Arguments{Settings: &next}), "settings_conflict")
@@ -126,20 +129,11 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 	if result.Status != "ok" || !ok || len(history) != 0 {
 		t.Fatal("test commands started a network session")
 	}
-	result = app.Execute("get_view", httpapi.Arguments{})
-	if _, ok := result.Value.(models.AppView); result.Status != "ok" || !ok {
-		t.Fatal("controller returned a transport-specific view")
-	}
-	raw, err := json.Marshal(result.Value)
+	raw, err := json.Marshal(profiles)
 	if err != nil || strings.Contains(string(raw), "MLKEM") || strings.Contains(string(raw), "PresharedKey") {
 		t.Fatal("configuration escaped into application view", err)
 	}
-	select {
-	case <-app.Changes():
-	default:
-		t.Fatal("adapter cannot observe service changes")
-	}
-	if app.Execute("delete_profile", httpapi.Arguments{ProfileID: id}).Status != "ok" || len(appView(t, app).Profiles) != 0 {
+	if app.Execute("delete_profile", httpapi.Arguments{ProfileID: id}).Status != "ok" || len(serviceData(t, bus.Profiles.Current)) != 0 {
 		t.Fatal("profile deletion failed")
 	}
 	if app.Execute("clear_journal", httpapi.Arguments{}).Status != "ok" ||
@@ -147,12 +141,12 @@ func TestCommandsComposeServicesWithoutTransport(t *testing.T) {
 		t.Fatal("journal clear failed")
 	}
 	app.Close()
-	requireFailure(t, app.Execute("get_view", httpapi.Arguments{}), "closing")
+	requireFailure(t, app.Execute("get_sessions", httpapi.Arguments{}), "closing")
 }
 
 func TestConcurrentSettingsWritesRespectRevision(t *testing.T) {
-	app := newApplication(t, nil, true)
-	next := appView(t, app).Settings
+	app, bus := newApplication(t, nil, true)
+	next := serviceData(t, bus.Settings.Current)
 	next.ThemeMode = "dark"
 	var saved atomic.Int32
 	var wg sync.WaitGroup
@@ -166,33 +160,31 @@ func TestConcurrentSettingsWritesRespectRevision(t *testing.T) {
 			} else {
 				requireFailure(t, result, "settings_conflict")
 			}
-			if _, err := app.View(); err != nil {
+			if _, err := bus.Settings.Current(); err != nil {
 				t.Error(err)
 			}
 		}()
 	}
 	wg.Wait()
-	if saved.Load() != 1 || appView(t, app).Settings.Revision != 1 {
+	if saved.Load() != 1 || serviceData(t, bus.Settings.Current).Revision != 1 {
 		t.Fatal("concurrent stale settings changed confirmed revision")
 	}
 }
 
 func TestFailedEventBatchNotifiesAboutAlreadyCommittedEvents(t *testing.T) {
-	app := newApplication(t, nil, true)
-	requireFailure(t, app.Execute("record_events", httpapi.Arguments{
+	client := startAPI(t, t.TempDir())
+	conn := client.subscribe(t)
+	reply := client.request(t, "POST", "/journal/events", httpapi.Arguments{
 		Events: []models.ClientEvent{
 			{ID: "committed-event", Code: "app_opened"},
 			{ID: "rejected-event", Code: "unsafe-payload"},
 		},
-	}), "journal_event")
-	select {
-	case <-app.Changes():
-	default:
+	})
+	if reply.Status != 400 || string(readEvent(t, client.ctx, conn)["event"]) != `"journal"` {
 		t.Fatal("failed command hid an already committed event from adapters")
 	}
-	page := app.Execute("query_journal", httpapi.Arguments{Query: models.JournalQuery{Source: "UI"}})
-	entries, ok := page.Value.(models.JournalPage)
-	if !ok || len(entries.Entries) != 1 || entries.Entries[0].ClientID != "committed-event" {
+	var entries models.JournalPage
+	if json.Unmarshal(client.request(t, "GET", "/journal?source=UI", nil).Body, &entries) != nil || len(entries.Entries) != 1 || entries.Entries[0].ClientID != "committed-event" {
 		t.Fatal("batch changed the existing per-event confirmation contract")
 	}
 }
@@ -216,11 +208,11 @@ func TestActiveProfileAndShutdownCleanupAreCoordinated(t *testing.T) {
 			if cleanupFailure {
 				runner.err = models.NewError("cleanup", "Не удалось восстановить DNS")
 			}
-			app := newApplication(t, runner, false)
+			app, bus := newApplication(t, runner, false)
 			if app.Execute("import_profile", httpapi.Arguments{Name: "Fixture", Content: fixture(t)}).Status != "ok" {
 				t.Fatal("import failed")
 			}
-			id := appView(t, app).Profiles[0].ID
+			id := serviceData(t, bus.Profiles.Current)[0].ID
 			if result := app.Execute("connect", httpapi.Arguments{ProfileID: id}); result.Status != "accepted" {
 				t.Fatal("fake session not accepted")
 			}
@@ -233,10 +225,10 @@ func TestActiveProfileAndShutdownCleanupAreCoordinated(t *testing.T) {
 			result := app.Execute("shutdown", httpapi.Arguments{})
 			if cleanupFailure {
 				requireFailure(t, result, "cleanup")
-				if app.Execute("get_view", httpapi.Arguments{}).Status != "ok" {
+				if app.Execute("get_sessions", httpapi.Arguments{}).Status != "ok" {
 					t.Fatal("failed cleanup incorrectly closed the controller")
 				}
-			} else if result.Status != "ok" || !result.Shutdown || appView(t, app).Snapshot.State != models.Disconnected {
+			} else if result.Status != "ok" || !result.Shutdown || serviceData(t, bus.Connection.Current).State != models.Disconnected {
 				t.Fatal("shutdown acknowledged before fake cleanup")
 			}
 		})

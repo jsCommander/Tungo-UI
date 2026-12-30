@@ -25,4 +25,8 @@ func to_wire() -> Dictionary:
 
 
 func copy() -> AppRoutingSettings:
-	return from_wire(to_wire())
+	var result: AppRoutingSettings = AppRoutingSettings.new()
+	result.revision = revision
+	result.ru_preset = ru_preset
+	result.ip_route_preset = ip_route_preset
+	return result

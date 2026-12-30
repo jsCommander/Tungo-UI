@@ -7,28 +7,37 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"tungo-app/vpn-backend/database"
+	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/updates"
+	"tungo-app/vpn-backend/services/vpnconnection"
 	"tungo-app/vpn-backend/utils"
 )
 
 type Server struct {
-	app     *Application
-	events  *eventStream
-	token   string
-	ctx     context.Context
-	cancel  context.CancelFunc
-	updates *updates.Service
+	root         string
+	runner       vpnconnection.TunnelRunner
+	test         bool
+	initPlatform func(context.Context, *Application) error
+	app          *Application
+	worker       sync.WaitGroup
+	events       *events.Bus
+	token        string
+	ctx          context.Context
+	cancel       context.CancelFunc
+	updates      *updates.Service
 
 	mu        sync.Mutex
 	http      *http.Server
-	viewID    atomic.Uint64
 	closeOnce sync.Once
 	requestID atomic.Uint64
 }
@@ -39,37 +48,86 @@ func (s *Server) ConfigureUpdates(root string, enabled bool) {
 		entry := journal.NewEntry("warn", message)
 		entry.Component = "UPDATE"
 		s.app.journal.Append(entry)
-		s.app.notify()
 	})
+	s.updates.Download = s.events.Download.BindValue(s.updates.Progress)
 }
 
-func New(app *Application) (*Server, error) {
+// New creates the local control server. Serve opens storage while accepting subscribers.
+func New(root string, runner vpnconnection.TunnelRunner, test bool) (*Server, error) {
 	var random [48]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return nil, err
 	}
-	view, err := app.View()
-	if err != nil {
-		return nil, err
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Server{
-		app: app, events: newEventStream(hex.EncodeToString(random[:16]), view),
-		token: hex.EncodeToString(random[16:]), ctx: ctx, cancel: cancel,
+		root: root, runner: runner, test: test,
+		events: events.New(ctx, hex.EncodeToString(random[:16])),
+		token:  hex.EncodeToString(random[16:]), ctx: ctx, cancel: cancel,
 	}, nil
+}
+
+// ConfigurePlatform registers work requiring migrated storage and a live journal.
+// Initial service events and command admission wait for it to finish.
+func (s *Server) ConfigurePlatform(init func(context.Context, *Application) error) {
+	s.initPlatform = init
+}
+
+func (s *Server) open() error {
+	stageChanged := func(stage string) {
+		s.events.Startup(stage, nil)
+	}
+	started := time.Now()
+	var migrating time.Time
+	var migrationTime time.Duration
+	db, err := database.OpenWithProgress(s.ctx, s.root, func(stage string) {
+		switch stage {
+		case "migrating":
+			migrating = time.Now()
+		case "loading":
+			if !migrating.IsZero() {
+				migrationTime = time.Since(migrating)
+			}
+		}
+		stageChanged(stage)
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.ctx.Err(); err != nil {
+		db.Close()
+		return err
+	}
+	elapsed := time.Since(started)
+	stageChanged("services")
+	app, err := NewApplication(db, s.runner, s.test, s.events)
+	if err != nil {
+		db.Close()
+		return err
+	}
+	app.journal.Append(journal.NewEntry("info", fmt.Sprintf("Database opened · elapsed_ms=%d · migration_ms=%d", elapsed.Milliseconds(), migrationTime.Milliseconds())))
+	if s.initPlatform != nil {
+		stageChanged("platform")
+		if err := s.initPlatform(s.ctx, app); err != nil {
+			app.Close()
+			db.Close()
+			return err
+		}
+	}
+	s.mu.Lock()
+	err = s.ctx.Err()
+	if err == nil {
+		s.app = app
+	}
+	s.mu.Unlock()
+	if err != nil {
+		app.Close()
+		db.Close()
+	}
+	return err
 }
 
 func (s *Server) InstanceLockInfo(listener net.Listener) utils.TungoInstanceLockInfo {
 	return utils.TungoInstanceLockInfo{Endpoint: "http://" + listener.Addr().String(), Token: s.token}
-}
-
-func (s *Server) publish() (Snapshot, error) {
-	id := s.viewID.Add(1)
-	view, err := s.app.View()
-	if err != nil {
-		return Snapshot{}, err
-	}
-	return s.events.publish(id, view), nil
 }
 
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
@@ -92,6 +150,27 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 				writeError(w, http.StatusForbidden, "forbidden")
 				return
 			}
+			if r.URL.Path == "/events" {
+				routes.ServeHTTP(w, r)
+				return
+			}
+			// Serialize startup cancellation with publication, never with commands.
+			s.mu.Lock()
+			starting := s.app == nil
+			stop := starting && r.Method == http.MethodPost && r.URL.Path == "/shutdown"
+			if stop {
+				s.cancel()
+			}
+			s.mu.Unlock()
+			if stop {
+				writeJSON(w, http.StatusOK, struct{}{})
+				go s.Close()
+				return
+			}
+			if starting {
+				writeError(w, http.StatusServiceUnavailable, "busy")
+				return
+			}
 			s.serveRoute(routes, w, r)
 		}),
 	}
@@ -101,6 +180,7 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 		return listener.Close()
 	}
 	s.http = server
+	s.worker.Add(2)
 	s.mu.Unlock()
 
 	go func() {
@@ -110,25 +190,24 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 		case <-s.ctx.Done():
 		}
 	}()
-	published := make(chan struct{})
 	go func() {
-		defer close(published)
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-s.ctx.Done():
-				return
-			case <-s.app.Changes():
-				s.publish()
-			case <-ticker.C:
-				s.publish()
+		defer s.worker.Done()
+		if err := s.open(); err != nil {
+			var failure *models.AppError
+			if !errors.As(err, &failure) {
+				failure = models.NewError("internal", "Application initialization failed")
 			}
+			s.events.Startup("failed", failure.CodeOnly())
+			return
 		}
+		s.events.Ready()
+	}()
+	go func() {
+		defer s.worker.Done()
+		s.events.Run()
 	}()
 	err := server.Serve(listener)
 	s.Close()
-	<-published
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
@@ -148,6 +227,10 @@ func (s *Server) Close() {
 			}
 			cancel()
 		}
-		s.app.Close()
+		s.worker.Wait()
+		if s.app != nil {
+			s.app.Close()
+			s.app.db.Close()
+		}
 	})
 }

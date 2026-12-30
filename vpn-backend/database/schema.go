@@ -160,8 +160,8 @@ func migrateSchema(db *gorm.DB, migrations []*gormigrate.Migration) error {
 	})
 }
 
-func (d *Database) initialize() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+func (d *Database) initialize(parent context.Context, progress func(string)) error {
+	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
 	db := d.db.WithContext(ctx)
 	var version int
@@ -174,8 +174,27 @@ func (d *Database) initialize() error {
 			return storageError()
 		}
 	}
-	if err := migrateSchema(db, schemaMigrations(appliedPreview > 0)); err != nil {
+	migrations := schemaMigrations(appliedPreview > 0)
+	if progress != nil {
+		// Gormigrate invokes Migrate only for missing IDs. A schema check
+		// on an up-to-date database must not announce an upgrade.
+		announced := false
+		for _, migration := range migrations {
+			apply := migration.Migrate
+			migration.Migrate = func(tx *gorm.DB) error {
+				if !announced {
+					progress("migrating")
+					announced = true
+				}
+				return apply(tx)
+			}
+		}
+	}
+	if err := migrateSchema(db, migrations); err != nil {
 		return storageError()
+	}
+	if progress != nil {
+		progress("loading")
 	}
 	// WAL lets the writer commit while a reader still holds an older snapshot.
 	var mode string

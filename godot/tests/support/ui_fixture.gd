@@ -2,6 +2,7 @@ class_name UiTestFixture extends Node
 
 # --- Constants ---
 
+const TestData: Script = preload("res://tests/support/test_data.gd")
 const APP: PackedScene = preload("res://app/app.tscn")
 
 # --- @onready ---
@@ -13,11 +14,9 @@ const APP: PackedScene = preload("res://app/app.tscn")
 var safe: bool = false
 var app: TunGoApp
 var shell: AppView
-var view: VpnView
-var journal_entries: Array[JournalEntry] = []
-var connections: int = 0
-var disconnections: int = 0
-var pets: int = 0
+var directory: String
+var _started: bool = false
+var data: TestData = TestData.new()
 var _touch_from_mouse: bool
 var _mouse_from_touch: bool
 var _output: String
@@ -33,33 +32,14 @@ func _ready() -> void:
 	_touch_from_mouse = Input.emulate_touch_from_mouse
 	_mouse_from_touch = Input.emulate_mouse_from_touch
 	get_window().mouse_passthrough = true
+	get_window().gui_embed_subwindows = true
 	_output = "res://temp/ui-review/user-stories/%d/%s" % [OS.get_process_id(), get_parent().name]
 	for argument: String in OS.get_cmdline_user_args():
 		if argument.begins_with("--output="):
 			_output = argument.trim_prefix("--output=")
 	tests.suite_name = str(get_parent().name)
-	tests.before_each = reset
+	tests.before_each = prepare
 	tests.after_each = cleanup
-	SB.connection_requested.connect(func(_id: String) -> void: connections += 1)
-	SB.disconnection_requested.connect(func() -> void: disconnections += 1)
-
-# --- Handlers ---
-
-func _on_journal_requested(query: JournalQuery) -> void:
-	var page: JournalPage = JournalPage.new()
-	page.query = query
-	var matches: Array[JournalEntry] = JournalFilter.select(journal_entries, query)
-	matches.reverse()
-	for entry: JournalEntry in matches:
-		if query.before_id > 0 and entry.id >= query.before_id:
-			continue
-		if page.entries.size() == query.limit:
-			page.has_more = true
-			break
-		page.entries.append(entry)
-	if not page.entries.is_empty():
-		page.next_before_id = page.entries.back().id
-	SB.journal_received.emit(page)
 
 # --- Public ---
 
@@ -74,43 +54,42 @@ func backend_executable() -> String:
 	return ProjectSettings.globalize_path("res://temp/bin/tungo-backend")
 
 
-func reset() -> void:
-	connections = 0
-	disconnections = 0
-	pets = 0
-	journal_entries.clear()
-	SD.set_theme_mode(Constants.ThemeMode.SYSTEM)
-	SD.set_ui_scale(1.0)
-	SD.set_sfx_muted(false)
-	SD.error_telemetry_enabled = false
-	SD.select_profile("")
-	VpnControl.set_fixture_view(VpnView.new())
-	VpnControl.local_journal_entries.clear()
-	view = VpnView.new()
-	view.received = true
-	view.synchronized = true
+func prepare() -> void:
+	var parent: String = ProjectSettings.globalize_path("res://temp/ui-review")
+	if not tests.check(DirAccess.make_dir_recursive_absolute(parent) == OK, "Prepare the isolated workspace"):
+		return
+	var path: String = parent.path_join("session-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	if tests.check(DirAccess.make_dir_absolute(path) == OK, "Create a fresh session directory"):
+		directory = path
 
 
-func open(size: Vector2i = Vector2i(390, 844), profile_count: int = 1, from_backend: bool = false) -> void:
+func open(size: Vector2i = Vector2i(390, 844), executable: String = "") -> bool:
+	if directory.is_empty():
+		return false
+	if not tests.check(not OS.has_feature("android") and not _started, "Use a fresh desktop process with an isolated service"):
+		return false
+	if executable.is_empty():
+		executable = backend_executable()
+	if not tests.check(FileAccess.file_exists(executable), "Build the native backend or specify --fixture-backend"):
+		return false
+	if not tests.check(await data.prepare(directory, get_tree()), "Prepare the isolated test data"):
+		return false
+	SD.preferences_path = directory.path_join("preferences.cfg")
 	resize(size)
 	app = APP.instantiate() as TunGoApp
 	add_child(app)
 	shell = app.get_node("AppView") as AppView
-	shell.home.mascot_petted.connect(func() -> void: pets += 1)
-	if from_backend:
-		view = VpnControl.view
-		await frames()
-		return
-	for index: int in profile_count:
-		var profile: ProfileInfo = ProfileInfo.new()
-		profile.id = "fixture-%d" % index
-		profile.name = "Тестовый профиль %d" % (index + 1)
-		profile.endpoint = "example.invalid:443"
-		view.profiles.append(profile)
-	if not view.profiles.is_empty():
-		SD.select_profile(view.profiles[0].id)
-	shell.present(view)
+	tests.check(shell.nav_settings.disabled and shell.home.power.disabled and shell.home.profile.disabled, "Actions wait for the service on startup")
+	_started = true
+	VpnControl.start_backend(executable, directory)
+	if not await until(func() -> bool: return not shell.nav_settings.disabled, "Startup enables navigation", 10.0):
+		return false
 	await frames()
+	return true
+
+
+func import_content(index: int) -> String:
+	return FileAccess.get_file_as_string(directory.path_join("data/import-%d.json" % index))
 
 
 func resize(size: Vector2i) -> void:
@@ -118,24 +97,19 @@ func resize(size: Vector2i) -> void:
 
 
 func cleanup() -> void:
-	if SB.journal_requested.is_connected(_on_journal_requested):
-		SB.journal_requested.disconnect(_on_journal_requested)
+	SD.preferences_path = ""
 	if is_instance_valid(app):
-		if shell.dialog_manager.is_open:
-			shell.dialog_manager.close_dialog()
 		app.queue_free()
 		await frames()
-	app = null
-	shell = null
 	Input.emulate_touch_from_mouse = _touch_from_mouse
 	Input.emulate_mouse_from_touch = _mouse_from_touch
-
-
-func present_journal() -> void:
-	if not SB.journal_requested.is_connected(_on_journal_requested):
-		SB.journal_requested.connect(_on_journal_requested)
-	view.journal_revision += 1
-	shell.present(view)
+	if _started:
+		# Teardown only. The scenario has already finished.
+		SB.vpn_shutdown_requested.emit()
+		if not await until(func() -> bool: return not FileAccess.file_exists(directory.path_join("runtime/tungo-instance-lock.json")), "Service released its isolated endpoint", 8.0):
+			return
+	if not directory.is_empty():
+		_remove_tree(directory)
 
 
 func frames(count: int = 8) -> void:
@@ -176,39 +150,6 @@ func click(control: Control) -> void:
 	await frames()
 
 
-func select_text_prefix(label: RichTextLabel, prefix: String) -> void:
-	var font: Font = label.get_theme_font("normal_font")
-	var font_size: int = label.get_theme_font_size("normal_font_size")
-	var start: Vector2 = label.global_position + Vector2(1.0, font.get_height(font_size) * 0.5)
-	if label.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
-		start.x += (label.size.x - font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) * 0.5
-	var end: Vector2 = start + Vector2(font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, 0)
-	Input.emulate_mouse_from_touch = true
-	await _touch(start, true)
-	var motion: InputEventScreenDrag = InputEventScreenDrag.new()
-	motion.index = 0
-	motion.position = end
-	motion.relative = end - start
-	Input.parse_input_event(motion)
-	Input.flush_buffered_events()
-	await get_tree().create_timer(0.12).timeout
-	await _touch(end, false)
-
-
-func double_click(point: Vector2) -> void:
-	move_pointer(point)
-	var event: InputEventMouseButton = InputEventMouseButton.new()
-	event.position = point
-	event.global_position = point
-	event.button_index = MOUSE_BUTTON_LEFT
-	event.button_mask = MOUSE_BUTTON_MASK_LEFT
-	event.pressed = true
-	event.double_click = true
-	get_viewport().push_input(event, true)
-	pointer_button(point, false)
-	await frames()
-
-
 func pointer_button(point: Vector2, pressed: bool) -> void:
 	var event: InputEventMouseButton = InputEventMouseButton.new()
 	event.position = point
@@ -225,13 +166,6 @@ func move_pointer(point: Vector2, held: bool = false) -> void:
 	event.position = point
 	event.global_position = point
 	get_viewport().push_input(event, true)
-
-
-func scroll_to_top(area: ScrollContainer) -> void:
-	for _attempt: int in 20:
-		if area.scroll_vertical == 0:
-			return
-		await wheel_up(area)
 
 
 func wheel_up(area: Control) -> void:
@@ -287,24 +221,6 @@ func choose(option: KitSelect, index: int) -> void:
 	tests.check(option.selected == index, "The requested option is keyboard-reachable")
 
 
-func click_select_option(option: KitSelect, index: int) -> void:
-	var list: ItemList = option.choices
-	var point: Vector2 = list.get_global_transform() * list.get_item_rect(index).get_center()
-	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
-	motion.position = point
-	motion.global_position = point
-	option.choices_popup.push_input(motion, true)
-	for down: bool in [true, false]:
-		var event: InputEventMouseButton = InputEventMouseButton.new()
-		event.position = point
-		event.global_position = point
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
-		event.pressed = down
-		option.choices_popup.push_input(event, true)
-	await frames()
-
-
 func menu_item(menu: MenuButton, index: int) -> bool:
 	var popup: PopupMenu = menu.get_popup()
 	if not popup.visible:
@@ -340,15 +256,6 @@ func tap(control: Control) -> void:
 	await frames()
 
 
-func hold(control: Control, duration: float) -> void:
-	if not tests.check(can_press_center(control), "The hold target is reachable"):
-		return
-	var point: Vector2 = control.get_global_rect().get_center()
-	await _touch(point, true)
-	await get_tree().create_timer(duration, true, false, true).timeout
-	await _touch(point, false)
-
-
 func swipe(point: Vector2, distance: float = -96.0, release_in_motion: bool = false, direction: Vector2 = Vector2.DOWN) -> void:
 	await _touch(point, true)
 	for step: int in 8:
@@ -381,6 +288,14 @@ func capture(label: String) -> void:
 		tests.check(result == OK, "Capture visible UI: " + label)
 
 # --- Private ---
+
+func _remove_tree(path: String) -> void:
+	for child: String in DirAccess.get_directories_at(path):
+		_remove_tree(path.path_join(child))
+	for child: String in DirAccess.get_files_at(path):
+		tests.check(DirAccess.remove_absolute(path.path_join(child)) == OK, "Remove session file")
+	tests.check(DirAccess.remove_absolute(path) == OK, "Remove session directory")
+
 
 func _choose_item(popup: PopupMenu, index: int) -> bool:
 	# Native popups, like the main fixture window, must not receive the real

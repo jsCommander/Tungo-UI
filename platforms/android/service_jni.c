@@ -10,7 +10,7 @@ JNIEXPORT jint JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeNetwork(JNIEnv *e
 }
 static jobject service;
 static pthread_mutex_t service_lock = PTHREAD_MUTEX_INITIALIZER;
-static jmethodID open_tun,protect_socket,foreground,state_changed;
+static jmethodID open_tun,protect_socket,foreground,state_changed,initialize_platform;
 
 static JNIEnv *environment(int *attached){
     JNIEnv *env=NULL;*attached=0;
@@ -27,6 +27,7 @@ JNIEXPORT jboolean JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeStart(JNIEnv 
         open_tun=(*env)->GetMethodID(env,cls,"openTun","(Ljava/lang/String;)I");
         protect_socket=(*env)->GetMethodID(env,cls,"protectSocket","(I)Z");
         foreground=(*env)->GetMethodID(env,cls,"setActive","(Z)V");
+        initialize_platform=(*env)->GetMethodID(env,cls,"initializePlatform","()Z");
         state_changed=(*env)->GetMethodID(env,cls,"setState","(Ljava/lang/String;)V");(*env)->DeleteLocalRef(env,cls);
     }
     pthread_mutex_unlock(&service_lock);
@@ -66,6 +67,16 @@ int platform_protect(int fd){
     int ok=(*env)->CallBooleanMethod(env,service,protect_socket,fd);
     if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);ok=0;}
     if(attached)(*vm)->DetachCurrentThread(vm);return ok;
+}
+JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativePlatformReady(JNIEnv *env,jobject self,jboolean ok){
+    (void)env;(void)self;TungoAndroidPlatformReady(ok);
+}
+int platform_initialize(void){
+    int attached;JNIEnv *env=environment(&attached);if(!env)return 0;
+    int ok=(*env)->CallBooleanMethod(env,service,initialize_platform);
+    if((*env)->ExceptionCheck(env)){(*env)->ExceptionClear(env);ok=0;}
+    if(attached)(*vm)->DetachCurrentThread(vm);
+    return ok;
 }
 void platform_foreground(int active){
     int attached;JNIEnv *env=environment(&attached);if(!env)return;

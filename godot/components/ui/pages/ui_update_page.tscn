@@ -98,7 +98,3 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/paragraph_spacing = 6
 autowrap_mode = 3
-
-[node name="Poll" type="Timer" parent="."]
-unique_name_in_owner = true
-wait_time = 0.6

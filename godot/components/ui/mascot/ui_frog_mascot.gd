@@ -47,7 +47,7 @@ signal petted
 
 var _previous_height: float = 1.0
 
-var connection_state: Constants.ConnectionState = Constants.ConnectionState.DISCONNECTED
+var connection_state: String = "disconnected"
 var tracking_enabled: bool = true
 var gaze_target: Vector2 = Vector2.ZERO
 var _loading: bool = false
@@ -143,7 +143,7 @@ func _on_gui_input(event: InputEvent) -> void:
 
 # --- Public ---
 
-func present(state: Constants.ConnectionState, loading: bool = false) -> void:
+func present(state: String, loading: bool = false) -> void:
 	if connection_state == state and _loading == loading and is_node_ready():
 		return
 	connection_state = state
@@ -161,10 +161,10 @@ func pet() -> void:
 	if _loading or _reacting:
 		return
 	var clip: StringName
-	if connection_state == Constants.ConnectionState.DISCONNECTED:
+	if connection_state == "disconnected":
 		clip = &"wave"
 		set_process(true)
-	elif connection_state == Constants.ConnectionState.CONNECTED:
+	elif connection_state == "connected":
 		clip = WORK_REACTIONS[_next_reaction]
 		_next_reaction = (_next_reaction + 1) % WORK_REACTIONS.size()
 	else:
@@ -188,11 +188,11 @@ func _play_state() -> void:
 	_gaze = Vector2.ZERO
 	_look(_gaze)
 	match connection_state:
-		Constants.ConnectionState.DISCONNECTED when not _loading:
+		"disconnected" when not _loading:
 			_play(&"sleep")
-		Constants.ConnectionState.CONNECTED when not _loading:
+		"connected" when not _loading:
 			_play(&"typing")
-		Constants.ConnectionState.ERROR when not _loading:
+		"error" when not _loading:
 			_play(&"smash")
 		_:
 			_play(&"think")

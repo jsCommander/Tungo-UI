@@ -20,15 +20,7 @@ const maxBody = 4 << 20
 
 func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {
-		view, err := s.publish()
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "storage")
-			return
-		}
-		writeJSON(w, http.StatusOK, view)
-	})
-	mux.Handle("GET /events", s.events)
+	mux.HandleFunc("GET /events", s.websocket)
 	mux.HandleFunc("GET /journal", s.queryJournal)
 	mux.HandleFunc("GET /journal/export", s.exportJournal)
 	mux.HandleFunc("GET /sessions", s.sessions)
@@ -56,9 +48,6 @@ func (s *Server) routes() *http.ServeMux {
 		s.execute(w, "shutdown", Arguments{ExplicitExit: r.URL.Query().Get("exit") == "true"})
 	})
 	if s.updates != nil {
-		mux.HandleFunc("GET /updates", func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(w, http.StatusOK, s.updates.State())
-		})
 		mux.HandleFunc("POST /updates/check", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, s.updates.Check(r.Context(), r.URL.Query().Get("current")))
 		})
@@ -141,7 +130,6 @@ func (s *Server) recordJournalExportFailure(message string) {
 	entry := journal.NewEntry("warn", message)
 	entry.Component = "JOURNAL"
 	s.app.journal.Append(entry)
-	s.app.notify()
 }
 
 func (s *Server) sessions(w http.ResponseWriter, r *http.Request) {
@@ -190,13 +178,6 @@ func (s *Server) command(command string, body bool) http.HandlerFunc {
 
 func (s *Server) execute(w http.ResponseWriter, command string, args Arguments) {
 	result := s.app.Execute(command, args)
-	if result.Status != "failed" && (command == "connect" || command == "disconnect" || command == "set_routing") {
-		var err error
-		result.Value, err = s.publish()
-		if err != nil {
-			result = failed(err)
-		}
-	}
 	switch result.Status {
 	case "failed":
 		failure := result.Value.(*models.AppError)

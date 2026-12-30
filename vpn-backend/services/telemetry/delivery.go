@@ -57,7 +57,11 @@ func (s *Sender) Paused(change func() error) error {
 	defer s.lifecycle.Unlock()
 	s.stop()
 	defer s.start()
-	return change()
+	err := change()
+	if err == nil {
+		s.notify()
+	}
+	return err
 }
 
 func (s *Sender) Start() {
@@ -111,7 +115,6 @@ func (s *Sender) record(level, message string) {
 	e := journal.NewEntry(level, message)
 	e.Component = "TELEMETRY"
 	s.logs.Append(e)
-	s.notify()
 }
 
 func (s *Sender) prepare(ctx context.Context) {
@@ -185,6 +188,7 @@ func (s *Sender) drain(ctx context.Context) {
 			return
 		}
 		if err == nil && status == http.StatusNoContent {
+			s.notify()
 			select {
 			case s.space <- struct{}{}:
 			default:
@@ -194,6 +198,7 @@ func (s *Sender) drain(ctx context.Context) {
 		}
 		if err == nil && (status == 400 || status == 413) {
 			if s.db.RejectDelivery(ctx, packet.ReportID, status) == nil {
+				s.notify()
 				s.record("warn", fmt.Sprintf("Report rejected: %.8s · HTTP %d", packet.ReportID, status))
 				continue
 			}
@@ -386,6 +391,7 @@ func (s *Sender) collect(ctx context.Context, first database.Incident, t time.Ti
 			if err := s.db.QueueDelivery(ctx, first.ID, packet, ids); err != nil {
 				return err
 			}
+			s.notify()
 			s.record("info", "Report queued: "+report.ID[:8])
 			return nil
 		}

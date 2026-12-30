@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"tungo-app/vpn-backend/database"
 	"tungo-app/vpn-backend/httpapi"
 	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/vpnconnection"
@@ -23,7 +22,6 @@ type options struct {
 	runtimeRoot string
 	data        string
 	test        bool
-	testRouting bool
 }
 
 func parseOptions(arguments []string) (options, error) {
@@ -32,16 +30,9 @@ func parseOptions(arguments []string) (options, error) {
 	flags.StringVar(&o.runtimeRoot, "runtime", "", "")
 	flags.StringVar(&o.data, "data", "", "")
 	flags.BoolVar(&o.test, "test-profile", false, "")
-	flags.BoolVar(&o.testRouting, "test-app-routing", false, "")
 	err := flags.Parse(arguments)
 	return o, err
 }
-
-// Only the isolated UI fixture may exercise Android routing without a device.
-// The control server still rejects real connect/apply_routing in test mode.
-type routingFixture struct{ vpnconnection.TunnelRunner }
-
-func (routingFixture) SupportsAppRouting() bool { return true }
 
 func serve(o options, session vpnconnection.TunnelRunner) error {
 	if o.runtimeRoot == "" || !filepath.IsAbs(o.runtimeRoot) {
@@ -49,9 +40,6 @@ func serve(o options, session vpnconnection.TunnelRunner) error {
 	}
 	if o.test != (o.data != "") {
 		return fmt.Errorf("test mode requires an isolated data directory")
-	}
-	if o.testRouting && !o.test {
-		return fmt.Errorf("test app routing requires an isolated test profile")
 	}
 	if err := os.MkdirAll(o.runtimeRoot, 0700); err != nil {
 		return err
@@ -76,21 +64,8 @@ func serve(o options, session vpnconnection.TunnelRunner) error {
 		}
 		root = filepath.Join(base, "TunGo")
 	}
-	db, err := database.Open(root)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
 	journal.SilenceCoreLogs()
-	if o.testRouting {
-		session = routingFixture{session}
-	}
-	controller, err := httpapi.NewApplication(db, session, o.test)
-	if err != nil {
-		return err
-	}
-	defer controller.Close()
-	s, err := httpapi.New(controller)
+	s, err := httpapi.New(root, session, o.test)
 	if err != nil {
 		return err
 	}

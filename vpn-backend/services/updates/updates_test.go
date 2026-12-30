@@ -12,8 +12,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"tungo-app/vpn-backend/models"
+	"tungo-app/vpn-backend/services/events"
 )
 
 type releaseTransport map[string]string
@@ -50,17 +52,45 @@ func TestGitHubReleaseDownload(t *testing.T) {
 		latestRelease:     `{"tag_name":"v0.3.30","body":"## Что нового\r\n\r\n- Один\r\n- Два\r\n## What's new\n- One\n- Two\n## Assets\n- Ignore","assets":` + string(assets) + `}`,
 		prefix + pkg.Name: body,
 	}
-	s := Service{
-		client: &http.Client{Transport: remote}, root: t.TempDir(), target: target,
-	}
+	s := New(t.TempDir(), true, nil)
+	bus := events.New(t.Context(), "test")
+	s.Download = &bus.Download
+	go bus.Run()
+	bus.Ready()
+	stream, unsubscribe := bus.Subscribe(t.Context())
+	defer unsubscribe()
+	s.client.Transport = remote
+	s.target = target
+	s.state = State{Phase: "idle"}
 	if state := s.Check(ctx, "0.3.9"); state.Phase != "available" || state.Version != version || state.Size != pkg.Size {
 		t.Fatalf("GitHub update not found: %+v", state)
 	} else if state.NotesRU != "Один\nДва" || state.NotesEN != "One\nTwo" {
 		t.Fatalf("unexpected release notes: %+v", state)
 	}
-	path, err := s.save(ctx, version, s.pkg)
-	if err != nil {
-		t.Fatal(err)
+	if state := s.StartDownload(ctx, version); state.Phase != "downloading" {
+		t.Fatal("download was not accepted")
+	}
+	var path string
+	deadline := time.After(3 * time.Second)
+	for path == "" {
+		select {
+		case raw := <-stream:
+			var msg struct {
+				Event string
+				Data  events.Download
+			}
+			if json.Unmarshal(raw, &msg) != nil || msg.Event != "download" || strings.Contains(string(raw), `"path"`) || strings.Contains(string(raw), `"notes_`) {
+				t.Fatal("invalid download event")
+			}
+			state := msg.Data
+			if state.Phase == "ready" && state.Downloaded == pkg.Size {
+				path = s.State().Path
+			} else if state.Phase != "downloading" {
+				t.Fatal("incorrect download event", state.Phase)
+			}
+		case <-deadline:
+			t.Fatal("missing download completion event")
+		}
 	}
 	downloaded, err := os.ReadFile(path)
 	if err != nil || string(downloaded) != body || filepath.Base(path) != pkg.Name {

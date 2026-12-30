@@ -7,10 +7,10 @@ const TRAFFIC_COLUMN_MIN_WIDTH: float = 200.0
 const CONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plug.svg")
 const DISCONNECT_ICON: Texture2D = preload("res://assets/ui/icons/lucide/unplug.svg")
 const ADD_ICON: Texture2D = preload("res://assets/ui/icons/lucide/plus.svg")
-const TRANSPORT_HINTS: Dictionary[Constants.Transport, String] = {
-	Constants.Transport.UDP: "UDP: данные отправляются без ожидания\nподтверждения доставки.",
-	Constants.Transport.TCP: "TCP: потерянные данные отправляются\nповторно и приходят по порядку.",
-	Constants.Transport.WSS: "WSS: подключение через защищённый\nвеб-канал WebSocket.",
+const TRANSPORT_HINTS: Dictionary[String, String] = {
+	"udp": "UDP: данные отправляются без ожидания\nподтверждения доставки.",
+	"tcp": "TCP: потерянные данные отправляются\nповторно и приходят по порядку.",
+	"wss": "WSS: подключение через защищённый\nвеб-канал WebSocket.",
 }
 
 # --- Signals ---
@@ -149,52 +149,50 @@ func set_tracking(enabled: bool) -> void:
 	scope.mascot.tracking_enabled = enabled
 
 
-func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, intent: Constants.PowerIntent = Constants.PowerIntent.NONE) -> void:
-	var snapshot: ConnectionSnapshot = view.snapshot
-	var connected: bool = view.synchronized and snapshot.state == Constants.ConnectionState.CONNECTED
-	var has_profiles: bool = not available_profiles.is_empty()
-	var checking: bool = view.is_checking_status()
-	var failed: bool = snapshot.state == Constants.ConnectionState.ERROR or not view.sync_message.is_empty()
-	var state: Constants.ConnectionState = Constants.ConnectionState.ERROR if failed else snapshot.state
-	var stopping: bool = intent == Constants.PowerIntent.DISCONNECT or state == Constants.ConnectionState.DISCONNECTING
-	var disconnect: bool = snapshot.is_active() or intent != Constants.PowerIntent.NONE
-	scope.present(state, checking)
-	if not classic_panel:
-		scope.present_traffic(snapshot.stats if connected else null)
-	connection_status.text = VpnPresentation.status(view)
-	connection_status.tooltip_text = view.sync_message if not view.sync_message.is_empty() else (VpnPresentation.error_message(snapshot.last_error.code) if snapshot.last_error != null else "")
-	if failed:
+func present(model: HomeView) -> void:
+	scope.present(model.state, model.checking)
+	connection_status.text = model.status
+	connection_status.tooltip_text = model.tooltip
+	if model.failed:
 		connection_status.add_theme_color_override("font_color", _error_color())
 	else:
 		connection_status.remove_theme_color_override("font_color")
-	profile.disabled = not has_profiles or disconnect or not view.synchronized
-	add_profile.disabled = not view.synchronized
-	check_connection.disabled = not connected
-	power.disabled = not view.synchronized or stopping
-	power.visible = view.received
-	power_space.visible = not view.received
+	profile.disabled = not model.has_profiles or model.disconnect or not model.enabled
+	add_profile.disabled = not model.enabled
+	check_connection.disabled = not model.connected
+	power.disabled = not model.enabled or model.stopping
+	power.visible = model.received
+	power_space.visible = not model.received
 	if classic_panel:
-		_present_power_style(has_profiles, disconnect)
+		_present_power_style(model.has_profiles, model.disconnect)
 	else:
-		power.theme_type_variation = &"KitDisconnect" if disconnect else &"KitConnect"
-		power.set_pressed_no_signal(disconnect and not stopping)
-	power.text = VpnPresentation.action_text(disconnect, has_profiles)
+		power.theme_type_variation = &"KitDisconnect" if model.disconnect else &"KitConnect"
+		power.set_pressed_no_signal(model.disconnect and not model.stopping)
+	power.text = VpnPresentation.action_text(model.disconnect, model.has_profiles)
 	power.accessibility_name = power.text
 	if power_space.visible:
 		power_space.custom_minimum_size.y = power.get_combined_minimum_size().y
-	rx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.rx_bytes_per_second) if connected else "—"
-	tx.text = tr("%s/с") % VpnFormat.bytes(snapshot.stats.tx_bytes_per_second) if connected else "—"
+	present_traffic(model.stats, model.connected, model.received, model.state)
+	if classic_panel:
+		_present_hero_status(model.state, model.hero_status, model.pending, model.error_code)
+
+
+func present_traffic(stats: ConnectionStats, connected: bool, received: bool, state: String) -> void:
+	if not classic_panel:
+		scope.present_traffic(stats if connected else null)
+	rx.text = tr("%s/с") % VpnFormat.bytes(stats.rx_bytes_per_second) if connected else "—"
+	tx.text = tr("%s/с") % VpnFormat.bytes(stats.tx_bytes_per_second) if connected else "—"
 	# Keep the last session totals during a status check and in-session recovery.
-	var waiting: bool = state in [Constants.ConnectionState.WAITING_FOR_NETWORK, Constants.ConnectionState.WAITING_FOR_DEVICE_WAKE_UP]
-	var has_session_stats: bool = view.received and (state in [Constants.ConnectionState.CONNECTED, Constants.ConnectionState.RECONNECTING] or (waiting and snapshot.stats.interruptions > 0))
-	session_time.text = VpnFormat.duration(snapshot.stats.elapsed_seconds) if has_session_stats else "—"
-	session_rx.text = VpnFormat.bytes(snapshot.stats.rx_bytes) if has_session_stats else "—"
-	session_tx.text = VpnFormat.bytes(snapshot.stats.tx_bytes) if has_session_stats else "—"
-	var interruptions: int = snapshot.stats.interruptions if has_session_stats else -1
+	var waiting: bool = state in ["waiting_for_network", "waiting_for_device_wake_up"]
+	var has_session_stats: bool = received and (state in ["connected", "reconnecting"] or (waiting and stats.interruptions > 0))
+	session_time.text = VpnFormat.duration(stats.elapsed_seconds) if has_session_stats else "—"
+	session_rx.text = VpnFormat.bytes(stats.rx_bytes) if has_session_stats else "—"
+	session_tx.text = VpnFormat.bytes(stats.tx_bytes) if has_session_stats else "—"
+	var interruptions: int = stats.interruptions if has_session_stats else -1
 	session_interruptions.text = str(interruptions) if interruptions >= 0 else "—"
 	if classic_panel:
 		# Keep the responsive readout in the layout so the frog and action never jump.
-		var show_stats: bool = has_session_stats or state == Constants.ConnectionState.RESTARTING
+		var show_stats: bool = has_session_stats or state == "restarting"
 		status_cell.modulate.a = 1.0 if show_stats else 0.0
 		status_cell.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if show_stats else Control.MOUSE_BEHAVIOR_DISABLED
 		if interruptions > 0:
@@ -203,21 +201,6 @@ func present(view: VpnView, command_error_code: int = Constants.ErrorCode.NONE, 
 			session_interruptions.theme_type_variation = &"KitStatsZero"
 		else:
 			session_interruptions.theme_type_variation = &"KitStripValue"
-		var connect_requested: bool = view.synchronized and intent == Constants.PowerIntent.CONNECT and not snapshot.is_active()
-		var status_text: String = connection_status.text
-		var pending: bool = checking
-		if view.synchronized:
-			if stopping:
-				status_text = tr("Отключение…")
-			elif connect_requested or state == Constants.ConnectionState.CONNECTING:
-				status_text = tr("Подключение")
-			pending = connect_requested or stopping or state in [
-				Constants.ConnectionState.CONNECTING, Constants.ConnectionState.RECONNECTING, Constants.ConnectionState.RESTARTING,
-			]
-		var error_code: int = command_error_code
-		if error_code == Constants.ErrorCode.NONE and not connect_requested and not checking:
-			error_code = VpnPresentation.connection_error_code(view)
-		_present_hero_status(state, status_text, pending, error_code)
 
 
 # --- Private ---
@@ -273,7 +256,7 @@ func _present_power_style(has_profiles: bool, disconnect: bool) -> void:
 		power.icon = ADD_ICON
 
 
-func _present_hero_status(state: Constants.ConnectionState, status_text: String, pending: bool, error_code: int) -> void:
+func _present_hero_status(state: String, status_text: String, pending: bool, error_code: int) -> void:
 	var failed: bool = error_code != Constants.ErrorCode.NONE
 	status_spinner.visible = pending and not failed
 	var caption: String = VpnPresentation.error_identifier(error_code) if failed else status_text
@@ -282,14 +265,14 @@ func _present_hero_status(state: Constants.ConnectionState, status_text: String,
 	hero_status.set_selectable(failed)
 	hero_status.tooltip_text = VpnPresentation.error_message(error_code) if failed else ""
 	hero_status.size_flags_horizontal = Control.SIZE_FILL if status_spinner.visible else Control.SIZE_EXPAND_FILL
-	var wrap: bool = pending or failed or state in [Constants.ConnectionState.WAITING_FOR_NETWORK, Constants.ConnectionState.WAITING_FOR_DEVICE_WAKE_UP]
+	var wrap: bool = pending or failed or state in ["waiting_for_network", "waiting_for_device_wake_up"]
 	hero_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
 	_size_status_label()
 	if failed:
 		hero_status.add_theme_color_override("default_color", get_theme_color("log_error", "App"))
 	elif pending:
 		hero_status.add_theme_color_override("default_color", get_theme_color("log_warn", "App"))
-	elif state == Constants.ConnectionState.CONNECTED:
+	elif state == "connected":
 		hero_status.add_theme_color_override("default_color", get_theme_color("log_core", "App"))
 	else:
 		hero_status.remove_theme_color_override("default_color")

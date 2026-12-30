@@ -1,8 +1,8 @@
-class_name VpnError extends Resource
+class_name VpnError extends RefCounted
 
-# --- Exports ---
+# --- State ---
 
-@export var code: int
+var code: int
 
 # --- Public ---
 
