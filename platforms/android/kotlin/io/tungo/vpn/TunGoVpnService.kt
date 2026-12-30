@@ -19,6 +19,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -211,48 +212,11 @@ class TunGoVpnService : VpnService() {
         return true
     }
 
+    // Drop the entire cache on revocation without waiting for an in-flight establish().
+    @Volatile private var tunBuilders = TunBuilderCache(this, ::reportTun)
+
     fun openTun(configuration: String): Int = try {
-        val config = JSONObject(configuration)
-        val builder = Builder().setSession("TunGo").setMtu(config.getInt("mtu"))
-        // Keep this UID eligible for normal VPN routing. Core transport sockets
-        // bypass the tunnel individually via protectSocket.
-        val excluded = config.getJSONArray("excluded_apps")
-        for (index in 0 until excluded.length()) {
-            val app = excluded.getString(index)
-            if (app == packageName) continue
-            try {
-                builder.addDisallowedApplication(app)
-            } catch (_: PackageManager.NameNotFoundException) {
-                // A preset entry may be absent, or removed since it was listed.
-            }
-        }
-        val excludeRoutes = config.optBoolean("exclude_routes")
-        val started = SystemClock.elapsedRealtime()
-        for ((key, routesKey, defaultRoute) in listOf(Triple("ipv4", "routes4", "0.0.0.0"), Triple("ipv6", "routes6", "::"))) {
-            val cidr = config.optString(key)
-            if (cidr.isEmpty()) continue
-            val parts = cidr.split('/')
-            builder.addAddress(parts[0], parts[1].toInt())
-            val routes = config.optJSONArray(routesKey)
-            Log.i("TunGoVPN", "Preparing $key routes: count=${routes?.length() ?: 0}, exclude=$excludeRoutes")
-            builder.installRoutes(routes, defaultRoute, excludeRoutes)
-        }
-        for (key in listOf("dns4", "dns6")) {
-            val servers = config.optJSONArray(key) ?: continue
-            for (i in 0 until servers.length()) {
-                val server = servers.getString(i)
-                builder.addDnsServer(server)
-                // Preserve the core's resolver host routes even inside an excluded prefix.
-                if (excludeRoutes && config.has(if (key == "dns4") "routes4" else "routes6")) {
-                    builder.addRoute(server, if (key == "dns4") 32 else 128)
-                }
-            }
-        }
-        val prepared = SystemClock.elapsedRealtime()
-        reportTun("Android VpnService.establish requested · routes_ms=${prepared - started}")
-        val descriptor = builder.establish()
-        reportTun("Android VpnService.establish returned · elapsed_ms=${SystemClock.elapsedRealtime() - prepared} · success=${descriptor != null}")
-        descriptor?.detachFd() ?: TUN_PERMISSION
+        tunBuilders.open(configuration)?.detachFd() ?: TUN_PERMISSION
     } catch (_: SecurityException) {
         TUN_PERMISSION
     } catch (_: IllegalArgumentException) {
@@ -323,12 +287,14 @@ class TunGoVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        tunBuilders = TunBuilderCache(this, ::reportTun)
         nativeEvent("Android VPN permission revoked", true)
         nativeDisconnect()
     }
 
     override fun onDestroy() {
         destroyed = true
+        tunBuilders = TunBuilderCache(this, ::reportTun)
         if (watchingAirplaneMode) unregisterReceiver(airplaneModeReceiver)
         networkMonitor?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
         nativeEvent("Android network monitor stopped · backend=${observeNetwork(-1)}")
@@ -337,5 +303,110 @@ class TunGoVpnService : VpnService() {
         nativeStop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
+    }
+}
+
+internal class TunBuilderCache(
+    private val service: VpnService,
+    private val report: (String, Boolean) -> Unit,
+    private val establish: (VpnService.Builder) -> ParcelFileDescriptor? = { it.establish() }
+) {
+    private class Entry(
+        val configuration: String,
+        val builder: VpnService.Builder,
+        val packages: Map<String, Boolean>
+    )
+
+    private var last: Entry? = null
+
+    @Synchronized
+    fun open(configuration: String): ParcelFileDescriptor? {
+        var started = SystemClock.elapsedRealtime()
+        val previous = last
+        last = null
+        var reason = when {
+            previous == null -> "empty"
+            previous.configuration != configuration -> "configuration_changed"
+            previous.packages.any { (name, present) -> installed(name) != present } -> "packages_changed"
+            else -> "hit"
+        }
+        if (previous != null && reason == "hit") {
+            try {
+                return applyBuilder(previous, reason, started, 0)
+            } catch (error: RuntimeException) {
+                if (error is SecurityException) throw error
+                report("Android cached VPN builder failed · error=${error.javaClass.simpleName} · rebuilding once", true)
+                started = SystemClock.elapsedRealtime()
+                reason = "retry"
+            }
+        }
+        val config = JSONObject(configuration)
+        val builder = service.Builder().setSession("TunGo").setMtu(config.getInt("mtu"))
+        val packages = mutableMapOf<String, Boolean>()
+        val excluded = config.getJSONArray("excluded_apps")
+        for (index in 0 until excluded.length()) {
+            val app = excluded.getString(index)
+            // Core transport sockets bypass the tunnel individually via protectSocket.
+            if (app == service.packageName) continue
+            // Some Android versions accept missing packages without throwing.
+            if (!installed(app)) {
+                packages[app] = false
+                continue
+            }
+            packages[app] = try {
+                builder.addDisallowedApplication(app)
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+        }
+        val excludeRoutes = config.optBoolean("exclude_routes")
+        val routesStarted = SystemClock.elapsedRealtime()
+        for ((key, routesKey, defaultRoute) in listOf(Triple("ipv4", "routes4", "0.0.0.0"), Triple("ipv6", "routes6", "::"))) {
+            val cidr = config.optString(key)
+            if (cidr.isEmpty()) continue
+            val parts = cidr.split('/')
+            builder.addAddress(parts[0], parts[1].toInt())
+            val routes = config.optJSONArray(routesKey)
+            Log.i("TunGoVPN", "Preparing $key routes: count=${routes?.length() ?: 0}, exclude=$excludeRoutes")
+            builder.installRoutes(routes, defaultRoute, excludeRoutes)
+        }
+        for (key in listOf("dns4", "dns6")) {
+            val servers = config.optJSONArray(key) ?: continue
+            for (i in 0 until servers.length()) {
+                val server = servers.getString(i)
+                builder.addDnsServer(server)
+                // Preserve the core's resolver host routes even inside an excluded prefix.
+                if (excludeRoutes && config.has(if (key == "dns4") "routes4" else "routes6")) {
+                    builder.addRoute(server, if (key == "dns4") 32 else 128)
+                }
+            }
+        }
+        return applyBuilder(Entry(configuration, builder, packages), reason,
+            started, SystemClock.elapsedRealtime() - routesStarted)
+    }
+
+    private fun installed(name: String): Boolean = try {
+        service.packageManager.getApplicationInfo(name, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    private fun applyBuilder(entry: Entry, reason: String, started: Long, routesMs: Long): ParcelFileDescriptor? {
+        val prepared = SystemClock.elapsedRealtime()
+        report("Android VpnService.establish requested · builder_cache=$reason · prepare_ms=${prepared - started} · routes_ms=$routesMs", false)
+        val establishStarted = SystemClock.elapsedRealtime()
+        val descriptor = try {
+            establish(entry.builder)
+        } catch (error: Exception) {
+            val elapsed = SystemClock.elapsedRealtime() - establishStarted
+            report("Android VpnService.establish failed · elapsed_ms=$elapsed · builder_cache=$reason · error=${error.javaClass.simpleName}", true)
+            throw error
+        }
+        val elapsed = SystemClock.elapsedRealtime() - establishStarted
+        report("Android VpnService.establish returned · elapsed_ms=$elapsed · success=${descriptor != null} · builder_cache=$reason", false)
+        if (descriptor != null) last = entry
+        return descriptor
     }
 }
