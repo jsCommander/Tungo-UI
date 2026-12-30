@@ -243,11 +243,8 @@ msgstr "Paste the new JSON configuration"
 msgid "Отчёты об ошибках"
 msgstr "Error reports"
 
-msgid "Отправлять отчёты автоматически"
-msgstr "Send reports automatically"
-
-msgid "При включении отправятся накопленные и новые отчёты. В них могут быть пути к файлам и сетевые адреса. Имя профиля и адрес VPN-сервера скрыты."
-msgstr "Turning this on sends queued and new reports. They can include file paths and network addresses. The profile name and VPN server address are hidden."
+msgid "Автоматически отправлять разработчику сообщения об ошибках"
+msgstr "Automatically send error reports to the developer"
 
 msgid "Сохранить"
 msgstr "Save"
