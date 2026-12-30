@@ -33,7 +33,7 @@ func main() {
 	case *install && !*activated:
 		err = macos.InstallLaunchdService(*uid)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(os.Stderr, "source=service.tun ·", err)
 		}
 	case *activated && !*install:
 		err = macos.RunLaunchdTunnel(*uid)

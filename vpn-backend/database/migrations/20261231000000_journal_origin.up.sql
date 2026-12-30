@@ -1,0 +1,1 @@
+ALTER TABLE journal_entries ADD COLUMN origin TEXT NOT NULL DEFAULT '';

@@ -24,6 +24,11 @@ func _run() -> void:
 			if not await story.until(func() -> bool: return logs.get_parsed_text().contains("TunGo backend started") and logs.get_parsed_text().contains("Interface opened"), "User sees startup records from both sources"):
 				return
 			tests.check(logs.get_parsed_text().count("Interface opened") == 1 and logs.get_parsed_text().contains("Interface opened: version=" + Constants.VERSION), "The current launch appears once with its version")
+			await story.type_text(screen.log_search, "ui.app")
+			await story.until(func() -> bool: return logs.get_parsed_text().contains("source=ui.app") and logs.get_parsed_text().contains("Interface opened") and not logs.get_parsed_text().contains("TunGo backend started"), "Searching by source isolates the application log")
+			await story.type_text(screen.log_search, "", true)
+			await story.key(KEY_BACKSPACE)
+			await story.until(func() -> bool: return logs.get_parsed_text().contains("TunGo backend started"), "Clearing source search restores service logs")
 			await story.click(screen.log_filters_button)
 			var dialog: BaseDialog = story.shell.dialog_manager.current_dialog
 			var filters: JournalFilterGroup = dialog.get_node("%Filters") as JournalFilterGroup

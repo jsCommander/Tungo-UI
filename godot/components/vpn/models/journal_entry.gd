@@ -7,6 +7,7 @@ var id: int = 0
 var level: String = "INFO"
 var source: String = "SERVICE"
 var component: String = ""
+var origin: String = ""
 var message: String = ""
 var profile_name: String = ""
 var session_id: String = ""
@@ -26,6 +27,7 @@ static func from_wire(data: Dictionary) -> JournalEntry:
 	entry.level = str(data["level"]).to_upper()
 	entry.source = data.get("source", "SERVICE")
 	entry.component = str(data.get("component", ""))
+	entry.origin = data["origin"]
 	entry.message = data["message"]
 	entry.profile_name = str(data.get("profile_name", ""))
 	entry.session_id = str(data.get("session_id", ""))
@@ -39,10 +41,11 @@ static func timestamp(now: float) -> String:
 	return Time.get_datetime_string_from_unix_time(int(now)) + ".%03dZ" % int(fmod(now, 1.0) * 1000.0)
 
 
-static func local(origin: String, severity: String, part: String, text: String) -> JournalEntry:
+static func local(severity: String, part: String, text: String) -> JournalEntry:
 	var entry: JournalEntry = JournalEntry.new()
 	entry.time = timestamp(Time.get_unix_time_from_system())
-	entry.source = origin
+	entry.source = "UI"
+	entry.origin = "ui." + part.to_lower() if not part.is_empty() else "ui"
 	entry.level = severity
 	entry.component = part
 	entry.message = text
@@ -65,4 +68,4 @@ func line() -> String:
 		context += " · session " + session_id.left(8)
 	if not request_id.is_empty():
 		context += " · request " + request_id
-	return Log.format_line(time, level, context, message)
+	return Log.format_line(time, level, context, message + " · source=" + origin)

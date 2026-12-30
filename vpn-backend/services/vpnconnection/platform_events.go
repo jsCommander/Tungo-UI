@@ -33,17 +33,19 @@ type platformMonitor interface {
 
 type platformEvents struct {
 	events            <-chan PlatformEvent
-	log               func(string, string)
+	log               func(level, origin, message string)
 	waitingForWakeUp  bool
 	waitingForNetwork bool
 }
 
 // Return true only when the running tunnel needs to stop.
 func (p *platformEvents) receive(event PlatformEvent, ok bool) bool {
+	const power = "platform_monitor.power"
+	const network = "platform_monitor.network"
 	if !ok {
 		p.events = nil
 		p.waitingForWakeUp, p.waitingForNetwork = false, false
-		p.log("warn", "Platform event monitor unavailable")
+		p.log("warn", "platform_monitor", "Platform event monitor unavailable")
 		return false
 	}
 	switch event {
@@ -52,38 +54,38 @@ func (p *platformEvents) receive(event PlatformEvent, ok bool) bool {
 			return false
 		}
 		p.waitingForWakeUp = true
-		p.log("info", "Device going to sleep")
+		p.log("info", power, "Device going to sleep")
 		return true
 	case DeviceWokeUp:
 		if !p.waitingForWakeUp {
 			return false
 		}
 		p.waitingForWakeUp = false
-		p.log("info", "Device woke up")
+		p.log("info", power, "Device woke up")
 	case NetworkBecameUnavailable:
 		if p.waitingForNetwork {
 			return false
 		}
 		p.waitingForNetwork = true
-		p.log("info", "Network became unavailable")
+		p.log("info", network, "Network became unavailable")
 		return true
 	case NetworkBecameAvailable:
 		p.waitingForNetwork = false
-		p.log("info", "Network became available")
+		p.log("info", network, "Network became available")
 	case ActiveNetworkChanged:
 		p.waitingForNetwork = false
-		p.log("info", "Active network changed")
+		p.log("info", network, "Active network changed")
 		return true
 	case NetworkInitiallyUnavailable:
 		p.waitingForNetwork = true
-		p.log("info", "Initial network status: unavailable")
+		p.log("info", network, "Initial network status: unavailable")
 	case NetworkInitiallyAvailable:
-		p.log("info", "Initial network status: available")
+		p.log("info", network, "Initial network status: available")
 	case NetworkStatusUnknown:
 		p.waitingForNetwork = false
-		p.log("info", "Network status unknown")
+		p.log("info", network, "Network status unknown")
 	case PowerMonitorUnavailable:
-		p.log("warn", "System sleep and wake notifications unavailable")
+		p.log("warn", power, "System sleep and wake notifications unavailable")
 	}
 	return false
 }
@@ -130,7 +132,8 @@ func (p *platformEvents) wait(ctx context.Context, delay time.Duration, publish 
 	}
 }
 
-func (p *platformEvents) run(ctx context.Context, number int, runner TunnelRunner, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) (error, bool) {
+// Return the event that initiated cleanup, even if another arrives before it finishes.
+func (p *platformEvents) run(ctx context.Context, number int, runner TunnelRunner, config vpn.Configuration, update func(models.VPNConnectionSnapshot)) (error, PlatformEvent) {
 	attempt, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan error, 1)
@@ -142,12 +145,13 @@ func (p *platformEvents) run(ctx context.Context, number int, runner TunnelRunne
 		})
 	}()
 	var stopping time.Time
+	var cause PlatformEvent
 	log := func(level, message string) {
 		journal.ForwardSessionLog(ctx, journal.PlatformEntry(level, "TUN", message))
 	}
-	finish := func(err error) (error, bool) {
+	finish := func(err error) (error, PlatformEvent) {
 		if stopping.IsZero() {
-			return err, false
+			return err, 0
 		}
 		level, result := "info", "VPN tunnel stop completed; cleanup confirmed"
 		if err != nil {
@@ -157,7 +161,7 @@ func (p *platformEvents) run(ctx context.Context, number int, runner TunnelRunne
 			}
 		}
 		log(level, fmt.Sprintf("%s · attempt=%d · elapsed_ms=%d", result, number, time.Since(stopping).Milliseconds()))
-		return err, true
+		return err, cause
 	}
 	for {
 		select {
@@ -174,6 +178,7 @@ func (p *platformEvents) run(ctx context.Context, number int, runner TunnelRunne
 				}
 				log("info", fmt.Sprintf("VPN tunnel stop requested; waiting for cleanup · attempt=%d · reason=%s", number, reason))
 				stopping = time.Now()
+				cause = next
 				cancel()
 				// Keep recording platform events until cleanup finishes.
 			}

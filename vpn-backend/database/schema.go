@@ -73,6 +73,12 @@ var reportMessageRollback string
 //go:embed migrations/20261230000000_clear_old_debug.up.sql
 var clearOldDebug string
 
+//go:embed migrations/20261231000000_journal_origin.up.sql
+var journalOriginSchema string
+
+//go:embed migrations/20261231000000_journal_origin.down.sql
+var journalOriginRollback string
+
 const schemaMigrationsTable = "schema_migrations"
 const previewFrontendPreferencesID = "20261210000002"
 
@@ -137,6 +143,10 @@ func schemaMigrations(includePreview bool) []*gormigrate.Migration {
 		Migrate: func(tx *gorm.DB) error { return tx.Exec(clearOldDebug).Error },
 		// Data-only cleanup. Rolling back the schema cannot restore deleted rows.
 		Rollback: func(_ *gorm.DB) error { return nil },
+	}, &gormigrate.Migration{
+		ID:       "20261231000000",
+		Migrate:  func(tx *gorm.DB) error { return tx.Exec(journalOriginSchema).Error },
+		Rollback: func(tx *gorm.DB) error { return tx.Exec(journalOriginRollback).Error },
 	})
 }
 

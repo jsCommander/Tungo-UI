@@ -45,6 +45,7 @@ func (Runner) SetActive(active bool) {
 		C.platform_foreground(1)
 	} else {
 		C.platform_foreground(0)
+		resetSessionPower()
 	}
 }
 
@@ -130,7 +131,7 @@ func TungoAndroidPlatformReady(ok C.int) {
 }
 
 //export TungoAndroidEvent
-func TungoAndroidEvent(message *C.char, warning C.int) {
+func TungoAndroidEvent(message *C.char, warning C.int, origin *C.char) {
 	stateMu.Lock()
 	defer stateMu.Unlock()
 	if application == nil {
@@ -142,6 +143,7 @@ func TungoAndroidEvent(message *C.char, warning C.int) {
 	}
 	raw := C.GoString(message)
 	entry := journal.PlatformEntry(level, "ANDROID", raw)
+	entry.Origin = C.GoString(origin)
 	if text, stamp, ok := strings.Cut(raw, " @"); ok && strings.HasPrefix(text, "Android ") && strings.Contains(text, " process: ") {
 		if ms, err := strconv.ParseInt(stamp, 10, 64); err == nil {
 			entry.Time = utils.UTCTimestamp(time.UnixMilli(ms))

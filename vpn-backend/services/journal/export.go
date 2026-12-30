@@ -68,8 +68,8 @@ func (j *Journal) Export(ctx context.Context, query models.JournalQuery, output 
 		if entry.RequestID != "" {
 			component += " · request " + entry.RequestID
 		}
-		_, err := fmt.Fprintf(writer, "[%s] [%s] [%s] %s\n", entry.Time, strings.ToUpper(entry.Level),
-			clean.Replace(component), clean.Replace(entry.Message))
+		_, err := fmt.Fprintf(writer, "[%s] [%s] [%s] %s · source=%s\n", entry.Time, strings.ToUpper(entry.Level),
+			clean.Replace(component), clean.Replace(entry.Message), clean.Replace(entry.Origin))
 		return err
 	})
 	if err != nil {

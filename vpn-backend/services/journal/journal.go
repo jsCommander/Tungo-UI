@@ -143,7 +143,7 @@ func (j *Journal) recordStorageFailure(err error) {
 	firstFailure := j.failure == nil
 	j.failure = err
 	if firstFailure {
-		fmt.Fprintf(os.Stderr, "[%s] [WARN] [JOURNAL] %s: %s\n", utils.UTCTimestamp(time.Now()), j.failureMessage(), ErrorMessage(err))
+		fmt.Fprintf(os.Stderr, "[%s] [WARN] [JOURNAL] source=service.journal · %s: %s\n", utils.UTCTimestamp(time.Now()), j.failureMessage(), ErrorMessage(err))
 	}
 }
 
@@ -184,7 +184,7 @@ func (j *Journal) Query(query models.JournalQuery) (models.JournalPage, error) {
 			message += callTrace()
 			entry := NewEntry("error", message)
 			entry.Component = "JOURNAL"
-			fmt.Fprintf(os.Stderr, "[%s] [ERROR] [JOURNAL] %s\n", entry.Time, message)
+			fmt.Fprintf(os.Stderr, "[%s] [ERROR] [JOURNAL] source=service.journal · %s\n", entry.Time, message)
 			j.Append(entry)
 			return page, err
 		}

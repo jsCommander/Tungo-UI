@@ -62,7 +62,7 @@ func _ready() -> void:
 		if not OS.has_feature("android") and FileAccess.file_exists(CRASH_MARKER):
 			var stamp: int = FileAccess.get_file_as_string(CRASH_MARKER).to_int()
 			if stamp >= 1577836800000 and stamp <= int(Time.get_unix_time_from_system() * 1000):
-				var crash: JournalEntry = JournalEntry.local("UI", "ERROR", "GODOT", "Interface process crashed")
+				var crash: JournalEntry = JournalEntry.local("ERROR", "GODOT", "Interface process crashed")
 				crash.client_id = "ui-crash-%d" % stamp
 				crash.event_code = "engine_crash"
 				crash.event_detail = Time.get_datetime_string_from_unix_time(int(stamp / 1000.0)) + ".%03dZ" % (stamp % 1000)
@@ -208,7 +208,7 @@ func record_save(code: String, detail: String) -> void:
 
 func record(code: String, level: String, component: String, message: String, detail: String = "") -> void:
 	var text: String = message if detail.is_empty() else "%s: %s" % [message, detail]
-	var entry: JournalEntry = JournalEntry.local("UI", level, component, text)
+	var entry: JournalEntry = JournalEntry.local(level, component, text)
 	entry.event_code = code
 	entry.event_detail = detail
 	_append_local(entry)

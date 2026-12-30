@@ -155,6 +155,11 @@ func (d *Database) WalkJournal(ctx context.Context, query models.JournalQuery, v
 	return nil
 }
 
+// Only monitors need an origin distinct from the recording component. Derive
+// the rest on read so existing journals need no rewrite during startup.
+const journalOrigin = `lower(CASE WHEN origin <> '' THEN origin
+	WHEN component = '' THEN source ELSE source || '.' || component END)`
+
 func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 	if len(query.Search) > 256 || len(query.Component) > 64 || len(query.BackendRunID) > 128 || len(query.SessionID) > 128 {
 		return nil, models.NewError("journal_query", "invalid journal query")
@@ -188,7 +193,7 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 		}
 	}
 	selection := db.Model(&journalRow{}).
-		Select("id, COALESCE(client_id, '') AS client_id, time, level, source, component, message, report_message, profile_name, session_id, backend_run_id, request_id")
+		Select("id, COALESCE(client_id, '') AS client_id, time, level, source, component, message, report_message, profile_name, session_id, backend_run_id, request_id, " + journalOrigin + " AS origin")
 	if query.Period == "last_session" {
 		// UI and platform events can lack a session ID. Include the whole interval.
 		latest := db.Table("vpn_sessions").Select("started_at, ended_at").
@@ -217,7 +222,8 @@ func filteredJournal(db *gorm.DB, query models.JournalQuery) (*gorm.DB, error) {
 		selection = selection.Where("instr(LOWER(session_id), ?) = 1", strings.ToLower(query.SessionID))
 	}
 	if query.Search != "" {
-		selection = selection.Where("instr(search_text, ?) > 0", strings.ToLower(query.Search))
+		search := strings.ToLower(query.Search)
+		selection = selection.Where("(instr(search_text, ?) > 0 OR instr('source=' || "+journalOrigin+", ?) > 0)", search, search)
 	}
 	from, fromErr := journalTimeBound(query.From)
 	until, untilErr := journalTimeBound(query.Until)

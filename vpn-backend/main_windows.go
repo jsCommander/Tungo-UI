@@ -13,7 +13,7 @@ func main() {
 		err = serve(o, windows.Runner{})
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "TunGo backend:", err)
+		fmt.Fprintln(os.Stderr, "source=service.backend · TunGo backend:", err)
 		os.Exit(1)
 	}
 }

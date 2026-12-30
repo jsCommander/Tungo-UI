@@ -61,7 +61,7 @@ func NewTunnelSender(conn net.Conn) func(TunnelEvent) error {
 			} else if event.Log != nil {
 				kind = "log"
 			}
-			fmt.Fprintf(os.Stderr, "Tunnel IPC write failed: event=%s reason=%s\n", kind, journal.ErrorMessage(failed))
+			fmt.Fprintf(os.Stderr, "source=ipc.tunnel · Tunnel IPC write failed: event=%s reason=%s\n", kind, journal.ErrorMessage(failed))
 		}
 		return failed
 	}

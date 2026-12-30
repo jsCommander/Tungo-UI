@@ -72,7 +72,7 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 		t.Fatal("migrate", err)
 	}
 	var count int64
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 10 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 11 {
 		t.Fatal("migration status was not recorded exactly once", err)
 	}
 	if db.Migrator().HasTable("log_entries") ||
@@ -92,8 +92,11 @@ func TestSchemaMigrationsApplyOnceAndRollback(t *testing.T) {
 	if err := migrator.Migrate(); err != nil {
 		t.Fatal("applied schema ran again", err)
 	}
-	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 10 {
+	if err := db.Table(schemaMigrationsTable).Count(&count).Error; err != nil || count != 11 {
 		t.Fatal("reopening duplicated migration status", err)
+	}
+	if err := migrator.RollbackLast(); err != nil || db.Migrator().HasColumn("journal_entries", "origin") {
+		t.Fatal("journal origin rollback failed", err)
 	}
 	if err := migrator.RollbackLast(); err != nil {
 		t.Fatal("rollback debug cleanup marker", err)
@@ -169,6 +172,10 @@ func TestDebugCleanupOnlyDeletesPreUpgradeDebugEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	journal := &Database{db: db, read: db}
+	page, err := journal.QueryJournal(models.JournalQuery{Search: "service.vpn"})
+	if err != nil || len(page.Entries) != 2 || page.Entries[0].Origin != "service.vpn" {
+		t.Fatal("pre-upgrade entries lost their searchable source", err)
+	}
 	entry, err := journal.AppendJournalEntry(models.JournalEntry{
 		Time: utils.UTCTimestamp(time.Now()), Level: "debug", Source: "UI", Message: "New debug event",
 	})
@@ -398,7 +405,7 @@ func TestGORMAdoptsExistingSQLiteWithoutRewritingData(t *testing.T) {
 		t.Fatal("existing profile order changed", err)
 	}
 	var count int
-	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 10 {
+	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != 11 {
 		t.Fatal("existing SQLite schema was not adopted and upgraded", err)
 	}
 }

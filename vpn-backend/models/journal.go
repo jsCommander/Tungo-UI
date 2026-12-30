@@ -9,6 +9,7 @@ type JournalEntry struct {
 	Level     string `json:"level"`
 	Source    string `json:"source"`
 	Component string `json:"component,omitempty"`
+	Origin    string `json:"origin,omitempty"`
 	Message   string `json:"message"`
 	// Only set when the incident collector needs a different copy after restart.
 	ReportMessage string `json:"-"`

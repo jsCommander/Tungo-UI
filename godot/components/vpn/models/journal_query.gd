@@ -23,7 +23,7 @@ func matches(entry: JournalEntry, lower_search: String) -> bool:
 		return true
 	var fields: PackedStringArray = [entry.time, entry.level, "[" + entry.source + "/" + entry.component + "]",
 		entry.source, entry.component, entry.message, entry.profile_name, entry.session_id, entry.backend_run_id, entry.request_id]
-	return " ".join(fields).to_lower().contains(lower_search)
+	return " ".join(fields).to_lower().contains(lower_search) or ("source=" + entry.origin).contains(lower_search)
 
 
 static func period_parameters(selection: Constants.JournalExportPeriod, started_at: String) -> String:

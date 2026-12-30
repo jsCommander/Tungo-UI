@@ -8,6 +8,10 @@ static JavaVM *vm;
 JNIEXPORT jint JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeNetwork(JNIEnv *env,jobject self,jlong handle){
     return TungoAndroidNetwork(handle);
 }
+JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativePower(JNIEnv *env,jobject self,jboolean sleeping){
+    (void)env;(void)self;
+    TungoAndroidPower(sleeping);
+}
 static jobject service;
 static pthread_mutex_t service_lock = PTHREAD_MUTEX_INITIALIZER;
 static jmethodID open_tun,protect_socket,foreground,state_changed,initialize_platform;
@@ -36,11 +40,13 @@ JNIEXPORT jboolean JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeStart(JNIEnv 
     if(path)(*env)->ReleaseStringUTFChars(env,root,path);
     return ok?JNI_TRUE:JNI_FALSE;
 }
-JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeEvent(JNIEnv *env,jobject self,jstring message,jboolean warning){
+JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeEvent(JNIEnv *env,jobject self,jstring message,jboolean warning,jstring origin){
     (void)self;
     const char *text=(*env)->GetStringUTFChars(env,message,NULL);
     if(text){
-        TungoAndroidEvent((char *)text,warning);
+        const char *label=origin?(*env)->GetStringUTFChars(env,origin,NULL):NULL;
+        if(!origin || label) TungoAndroidEvent((char *)text,warning,(char *)label);
+        if(label) (*env)->ReleaseStringUTFChars(env,origin,label);
         (*env)->ReleaseStringUTFChars(env,message,text);
     }
 }

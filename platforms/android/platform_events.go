@@ -13,31 +13,42 @@ import (
 	"tungo-app/vpn-backend/services/vpnconnection"
 )
 
-// TunGoVpnService.watchNetwork receives ConnectivityManager callbacks and
-// calls TungoAndroidNetwork through service_jni.c, even between VPN sessions.
-var network = struct {
+// The Android monitors publish through JNI. Network observations span VPN
+// sessions; the power decision is only valid for the active session.
+var observations = struct {
 	sync.Mutex
 	handle   int64
 	detector monitor.NetworkDetector
+	power    vpnconnection.PlatformEvent
 	pending  []vpnconnection.PlatformEvent
 	notify   chan struct{}
 }{handle: -1}
 
+func resetSessionPower() {
+	observations.Lock()
+	defer observations.Unlock()
+	observations.power = 0
+}
+
 func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.PlatformEvent {
-	ch := make(chan vpnconnection.PlatformEvent, 1)
+	ch := make(chan vpnconnection.PlatformEvent, 2)
 	notify := make(chan struct{}, 1)
-	network.Lock()
-	network.detector = monitor.NetworkDetector{}
+	observations.Lock()
+	observations.detector = monitor.NetworkDetector{}
+	// A routing change can replace the watcher while the service is asleep.
+	if observations.power == vpnconnection.DeviceGoingToSleep {
+		ch <- observations.power
+	}
 	ch <- androidNetworkEvent()
-	network.notify, network.pending = notify, nil
-	network.Unlock()
+	observations.notify, observations.pending = notify, nil
+	observations.Unlock()
 	go func() {
 		defer close(ch)
 		defer func() {
-			network.Lock()
-			defer network.Unlock()
-			if network.notify == notify {
-				network.notify, network.pending = nil, nil
+			observations.Lock()
+			defer observations.Unlock()
+			if observations.notify == notify {
+				observations.notify, observations.pending = nil, nil
 			}
 		}()
 		for {
@@ -45,14 +56,14 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 			case <-ctx.Done():
 				return
 			case <-notify:
-				network.Lock()
-				if network.notify != notify {
-					network.Unlock()
+				observations.Lock()
+				if observations.notify != notify {
+					observations.Unlock()
 					return
 				}
-				pending := network.pending
-				network.pending = nil
-				network.Unlock()
+				pending := observations.pending
+				observations.pending = nil
+				observations.Unlock()
 				for _, event := range pending {
 					select {
 					case ch <- event:
@@ -68,28 +79,43 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 
 func androidNetworkEvent() vpnconnection.PlatformEvent {
 	id := ""
-	if network.handle != -1 && network.handle != 0 {
-		id = strconv.FormatInt(network.handle, 10)
+	if observations.handle != -1 && observations.handle != 0 {
+		id = strconv.FormatInt(observations.handle, 10)
 	}
-	return network.detector.Observe(id, network.handle == 0)
+	return observations.detector.Observe(id, observations.handle == 0)
 }
 
 //export TungoAndroidNetwork
 func TungoAndroidNetwork(handle C.longlong) C.int {
-	network.Lock()
-	defer network.Unlock()
-	network.handle = int64(handle)
-	event := androidNetworkEvent()
-	if network.notify == nil {
+	observations.Lock()
+	defer observations.Unlock()
+	observations.handle = int64(handle)
+	return enqueueLocked(androidNetworkEvent())
+}
+
+//export TungoAndroidPower
+func TungoAndroidPower(sleeping C.int) {
+	observations.Lock()
+	defer observations.Unlock()
+	event := vpnconnection.DeviceWokeUp
+	if sleeping != 0 {
+		event = vpnconnection.DeviceGoingToSleep
+	}
+	observations.power = event
+	enqueueLocked(event)
+}
+
+func enqueueLocked(event vpnconnection.PlatformEvent) C.int {
+	if observations.notify == nil {
 		return -1 // Cached for the next watcher.
 	}
 	if event == 0 {
 		return 0 // No transition.
 	}
 	// Coalesce wake-ups, never overwrite a loss with a rapid recovery.
-	network.pending = append(network.pending, event)
+	observations.pending = append(observations.pending, event)
 	select {
-	case network.notify <- struct{}{}:
+	case observations.notify <- struct{}{}:
 	default:
 	}
 	return 1 // Queued, not necessarily processed yet.

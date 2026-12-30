@@ -43,7 +43,7 @@ func NewApplication(db *database.Database, runner vpnconnection.TunnelRunner, te
 		return nil, err
 	}
 	if routingMigrationError != nil {
-		logs.Append(journal.NewEntry("warn", "Could not migrate app routing rules; explicit reset required"))
+		logs.Append(journal.PlatformEntry("warn", "ROUTING", "Could not migrate app routing rules; explicit reset required"))
 	}
 	preferences, err := settings.New(db)
 	if err != nil {

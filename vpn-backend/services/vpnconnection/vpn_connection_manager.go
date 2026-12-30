@@ -217,8 +217,9 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 		defer cancel()
 		var platform platformEvents
 		if monitor, ok := s.session.(platformMonitor); ok {
-			platform.log = func(level, message string) {
+			platform.log = func(level, origin, message string) {
 				entry := journal.PlatformEntry(level, "PLATFORM", message)
+				entry.Origin = origin
 				entry.SessionID, entry.ProfileName = sessionID, record.ProfileName
 				s.journal.Append(entry)
 			}
@@ -247,9 +248,9 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				err = nil
 				break
 			}
-			var interrupted bool
+			var cause PlatformEvent
 			s.logProfile("info", fmt.Sprintf("VPN connection attempt started · attempt=%d · state=%s", attempt, attemptState), record.ProfileName, sessionID)
-			err, interrupted = platform.run(ctx, attempt, s.session, config, update)
+			err, cause = platform.run(ctx, attempt, s.session, config, update)
 			if stopAvailability != nil {
 				stopAvailability()
 				stopAvailability = nil
@@ -270,10 +271,10 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				delay = 0
 			}
 			established = established || s.requestedProfile == id
-			if !interrupted && (err == nil || !established) {
+			if cause == 0 && (err == nil || !established) {
 				break
 			}
-			if interrupted {
+			if cause != 0 {
 				delay = 0
 				s.logProfile("info", fmt.Sprintf("VPN attempt stopped by platform event · attempt=%d · next_state=%s", attempt, platform.waitingState(models.Restarting)), record.ProfileName, sessionID)
 			} else {
@@ -284,7 +285,7 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 				s.logProfile("warn", fmt.Sprintf("VPN transport interrupted; retry scheduled · attempt=%d · delay_ms=%d · reason=%s", attempt, delay.Milliseconds(), failure.Code), record.ProfileName, sessionID)
 			}
 			totals = s.snapshot.Stats
-			if s.snapshot.State == models.Connected {
+			if s.snapshot.State == models.Connected && cause != DeviceGoingToSleep {
 				totals.Interruptions++
 			}
 			totals.RXRate, totals.TXRate = 0, 0
@@ -322,7 +323,7 @@ func (s *VPNConnectionManager) connectLocked(id string, initialState models.VPNC
 		record.EndedAt = utils.UTCTimestamp(time.Now())
 		record.State, record.Stats, record.Error = snapshot.State, snapshot.Stats, snapshot.Error
 		if saveErr := s.db.SaveSession(record); saveErr != nil {
-			s.journal.Append(journal.NewEntry("error", "Could not save VPN session result"))
+			s.journal.Append(journal.PlatformEntry("error", "VPN", "Could not save VPN session result"))
 		}
 		s.journal.SetVPNServer()
 		s.cancel = nil

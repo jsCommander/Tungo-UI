@@ -23,6 +23,7 @@ static func _read_entries(items: Variant, target: Array[JournalEntry]) -> bool:
 	for entry: Variant in items:
 		if not entry is Dictionary or not entry.get("time") is String or not entry.get("level") is String \
 				or not entry.get("message") is String or not entry.get("source", "SERVICE") is String \
+				or not entry.get("origin") is String or entry.origin.is_empty() \
 				or typeof(entry.get("id", 0)) not in [TYPE_INT, TYPE_FLOAT]:
 			return false
 		target.append(JournalEntry.from_wire(entry))
