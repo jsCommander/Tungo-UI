@@ -2,7 +2,7 @@ class_name FrogMascot extends Control
 
 # --- Constants ---
 
-const WORK_REACTIONS: Array[StringName] = [&"coffee", &"matrix", &"protest", &"butterfly"]
+const WORK_REACTIONS: Array[StringName] = [&"coffee", &"gift", &"butterfly", &"protest", &"matrix"]
 
 # --- Signals ---
 
