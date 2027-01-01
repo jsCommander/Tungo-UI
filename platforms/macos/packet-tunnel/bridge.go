@@ -20,13 +20,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net"
 	"net/netip"
 	"os"
 	"runtime/cgo"
 	"unsafe"
 
+	"tungo-app/platforms/internal/packets"
 	"tungo-app/platforms/macos"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/services/journal"
@@ -68,7 +68,7 @@ type adapter struct {
 	packet net.Conn
 }
 
-func (a *adapter) Open(remote netip.Addr) (io.ReadWriter, error) {
+func (a *adapter) Open(remote netip.Addr) (vpn.TunDevice, error) {
 	settings, err := a.config.ActiveSettings()
 	if err != nil {
 		return nil, err
@@ -110,7 +110,7 @@ func (a *adapter) Open(remote netip.Addr) (io.ReadWriter, error) {
 	if err != nil {
 		return nil, errors.Join(vpn.ErrTunSetupFailed, err)
 	}
-	return a.packet, nil
+	return packets.New(a.packet)
 }
 
 func (a *adapter) Close() error {

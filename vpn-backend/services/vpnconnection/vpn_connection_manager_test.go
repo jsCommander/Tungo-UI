@@ -179,7 +179,7 @@ func TestSessionCancellationWaitsForCleanupAndRecordsHistory(t *testing.T) {
 	}
 	entries := sessionEntries(t, f.logs)
 	_, _, failure := f.logs.Status()
-	if failure != "" || len(entries) != 10 || entries[3].Message != "VPN connection attempt started · attempt=1 · state=connecting · platform="+journal.PlatformName() {
+	if failure != "" || len(entries) != 10 || entries[3].Message != "VPN engine launch requested · state=connecting · platform="+journal.PlatformName() {
 		t.Fatal("unexpected session journal entries", entries)
 	}
 	for _, entry := range entries[1:] {

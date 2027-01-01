@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -67,7 +66,6 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 			case event := <-power:
 				if event == vpnconnection.DeviceWokeUp {
 					monitor.Log(ctx, "info", "IOKit systemHasPoweredOn")
-					// Never resume based on the network seen before suspend.
 					refresh("Wake route snapshot")
 				} else {
 					monitor.Log(ctx, "info", "IOKit systemWillSleep")
@@ -188,8 +186,7 @@ func currentNetwork() (string, bool, string) {
 	if err != nil {
 		return "", false, "ParseRIB failed · reason=" + journal.ErrorMessage(err)
 	}
-	var routes []string
-	var down, failed int
+	var active, down, failed int
 	for _, msg := range messages {
 		m, ok := msg.(*route.RouteMessage)
 		if !ok || !isDefaultRoute(m) || m.Flags&unix.RTF_UP == 0 || m.Flags&unix.RTF_IFSCOPE != 0 {
@@ -207,11 +204,14 @@ func currentNetwork() (string, bool, string) {
 			down++
 			continue
 		}
-		routes = append(routes, fmt.Sprintf("%d:%d:%v", m.Index, m.Addrs[unix.RTAX_DST].Family(), m.Addrs[unix.RTAX_GATEWAY]))
+		active++
 	}
-	slices.Sort(routes)
-	return strings.Join(routes, ","), len(routes) == 0 && failed == 0,
-		fmt.Sprintf("active_routes=%d · down=%d · interface_errors=%d", len(routes), down, failed)
+	id := ""
+	if active > 0 {
+		id = monitor.Available
+	}
+	return id, active == 0 && failed == 0,
+		fmt.Sprintf("active_routes=%d · down=%d · interface_errors=%d", active, down, failed)
 }
 
 // IOKit/IOMessage.h. Only the two sleep requests require acknowledgement.

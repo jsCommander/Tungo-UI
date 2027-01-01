@@ -37,6 +37,29 @@ func TestRunTunnelReturnsPlatformFailureWithoutWaitingForServerTimeout(t *testin
 	}
 }
 
+func TestRunTunnelCoreRetriesTransientFailureAndReturnsTerminalFailure(t *testing.T) {
+	config, err := profiles.Decode(fixtureJSON(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	attempts := 0
+	err = RunTunnel(ctx, config, func(models.VPNConnectionSnapshot) {}, vpn.Options{
+		TunFactory: func(*vpn.Configuration) (vpn.TunManager, error) {
+			attempts++
+			if attempts == 1 {
+				return nil, errors.New("temporary platform failure")
+			}
+			return nil, errors.Join(vpn.ErrTunSetupFailed, models.NewError("permission", "Permission revoked"))
+		},
+	})
+	var failure *models.AppError
+	if attempts != 2 || !errors.As(err, &failure) || failure.Code != "permission" {
+		t.Fatalf("attempts=%d err=%v", attempts, err)
+	}
+}
+
 func TestRunTunnelReportsInvalidConfiguration(t *testing.T) {
 	err := RunTunnel(t.Context(), vpn.Configuration{}, func(models.VPNConnectionSnapshot) {}, vpn.Options{})
 	var failure *models.AppError

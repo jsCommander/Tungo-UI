@@ -40,24 +40,17 @@ func expectPlatformEvent(t *testing.T, events <-chan string, expected string) {
 	}
 }
 
-func TestAndroidTimeoutRestartsTunnelWithinSession(t *testing.T) {
+func TestCoreReconnectKeepsOneRunnerAndCumulativeStats(t *testing.T) {
 	events := make(chan string, 16)
 	attempt := 0
 	platform := statePlatformSession{events: events, run: func(ctx context.Context, _ clientconfig.Configuration, update func(models.VPNConnectionSnapshot)) error {
 		attempt++
 		update(models.VPNConnectionSnapshot{State: models.Connecting})
-		switch attempt {
-		case 1:
-			update(models.VPNConnectionSnapshot{State: models.Connected})
-			update(models.VPNConnectionSnapshot{State: models.Reconnecting, Stats: models.VPNConnectionStats{RXBytes: 42}})
-		case 2:
-			// Still offline for the entire replacement attempt.
-		default:
-			update(models.VPNConnectionSnapshot{State: models.Connected, Stats: models.VPNConnectionStats{RXBytes: 5}})
-			<-ctx.Done()
-			return nil
-		}
-		return models.NewError("connection_timeout", "Readiness timed out")
+		update(models.VPNConnectionSnapshot{State: models.Connected, Stats: models.VPNConnectionStats{RXBytes: 42}})
+		update(models.VPNConnectionSnapshot{State: models.Reconnecting, Stats: models.VPNConnectionStats{RXBytes: 42}})
+		update(models.VPNConnectionSnapshot{State: models.Connected, Stats: models.VPNConnectionStats{RXBytes: 47}})
+		<-ctx.Done()
+		return nil
 	}}
 	f := newConnectionFixture(t, t.TempDir(), platform)
 	f.manager.EnableRecovery()
@@ -68,7 +61,7 @@ func TestAndroidTimeoutRestartsTunnelWithinSession(t *testing.T) {
 	if err := f.manager.Connect(p.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, event := range []string{"connecting", "active", "connected", "reconnecting", "restarting", "connected"} {
+	for _, event := range []string{"connecting", "active", "connected", "reconnecting", "connected"} {
 		expectPlatformEvent(t, events, event)
 	}
 	f.manager.Close()
@@ -76,7 +69,7 @@ func TestAndroidTimeoutRestartsTunnelWithinSession(t *testing.T) {
 	expectPlatformEvent(t, events, "disconnected")
 	expectPlatformEvent(t, events, "inactive")
 	history, err := f.manager.History(10)
-	if err != nil || len(history) != 1 || history[0].Stats.RXBytes != 47 || history[0].Stats.Interruptions != 1 || attempt != 3 {
+	if err != nil || len(history) != 1 || history[0].Stats.RXBytes != 47 || history[0].Stats.Interruptions != 1 || attempt != 1 {
 		t.Fatalf("attempts=%d history=%+v err=%v", attempt, history, err)
 	}
 }

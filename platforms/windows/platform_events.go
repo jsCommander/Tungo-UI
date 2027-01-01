@@ -5,8 +5,6 @@ package windows
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -23,17 +21,19 @@ var listenerID atomic.Uintptr
 
 type powerListener struct {
 	ctx    context.Context
-	events chan vpnconnection.PlatformEvent
+	events chan string
 }
 
 // Windows callback addresses cannot be freed, so reuse one across sessions.
 var powerCallback = windows.NewCallback(func(id, event, _ uintptr) uintptr {
-	var notification vpnconnection.PlatformEvent
+	var notification string
 	switch event {
 	case 4: // PBT_APMSUSPEND
-		notification = vpnconnection.DeviceGoingToSleep
-	case 18, 7: // PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND
-		notification = vpnconnection.DeviceWokeUp
+		notification = "PBT_APMSUSPEND"
+	case 18:
+		notification = "PBT_APMRESUMEAUTOMATIC"
+	case 7:
+		notification = "PBT_APMRESUMESUSPEND"
 	default:
 		return 0
 	}
@@ -78,7 +78,7 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 		} else {
 			monitor.Log(ctx, "warn", "Interface notification registration failed · reason="+journal.ErrorMessage(interfaceErr))
 		}
-		power := make(chan vpnconnection.PlatformEvent, 4)
+		power := make(chan string, 4)
 		id := listenerID.Add(1)
 		powerListeners.Store(id, powerListener{ctx, power})
 		defer powerListeners.Delete(id)
@@ -119,23 +119,14 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 		} else {
 			send(vpnconnection.NetworkStatusUnknown)
 		}
-		if power == nil {
-			send(vpnconnection.PowerMonitorUnavailable)
-		}
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case source := <-changed:
 				refreshNetwork(fmt.Sprintf("%s · coalesced=%d", source, merged.Swap(0)))
-			case event := <-power:
-				if event == vpnconnection.DeviceWokeUp {
-					monitor.Log(ctx, "info", "Windows power notification: resume")
-					refreshNetwork("Wake route snapshot")
-				} else {
-					monitor.Log(ctx, "info", "Windows power notification: suspend")
-				}
-				send(event)
+			case trigger := <-power:
+				monitor.LogPower(ctx, trigger)
 			}
 		}
 	}()
@@ -158,8 +149,7 @@ func defaultRoutes() (string, bool, string) {
 	if err != nil {
 		return "", false, "GetIPForwardTable2 failed · reason=" + journal.ErrorMessage(err)
 	}
-	var paths []string
-	var down, failed int
+	var active, down, failed int
 	for _, row := range rows {
 		if row.DestinationPrefix.PrefixLength != 0 || row.NextHop.Addr().IsUnspecified() {
 			continue
@@ -167,12 +157,15 @@ func defaultRoutes() (string, bool, string) {
 		if adapter, err := row.InterfaceLUID.Interface(); err != nil {
 			failed++
 		} else if adapter.OperStatus == winipcfg.IfOperStatusUp {
-			paths = append(paths, fmt.Sprintf("%d:%s:%d", row.InterfaceIndex, row.NextHop.Addr(), row.Metric))
+			active++
 		} else {
 			down++
 		}
 	}
-	slices.Sort(paths)
-	return strings.Join(paths, ","), len(paths) == 0 && failed == 0,
-		fmt.Sprintf("active_routes=%d · down=%d · adapter_errors=%d", len(paths), down, failed)
+	id := ""
+	if active > 0 {
+		id = monitor.Available
+	}
+	return id, active == 0 && failed == 0,
+		fmt.Sprintf("active_routes=%d · down=%d · adapter_errors=%d", active, down, failed)
 }

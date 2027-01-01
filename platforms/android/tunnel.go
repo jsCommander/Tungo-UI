@@ -15,13 +15,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/netip"
 	"os"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+	"tungo-app/platforms/internal/packets"
 	"tungo-app/vpn-backend/models"
 	"tungo-app/vpn-backend/services/journal"
 	"tungo-app/vpn-backend/services/routing"
@@ -48,7 +48,7 @@ func (t *tunnel) log(level, message string) {
 	journal.ForwardSessionLog(t.ctx, entry)
 }
 
-func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
+func (t *tunnel) Open(netip.Addr) (vpn.TunDevice, error) {
 	if t.file != nil {
 		return nil, errors.New("Android TUN is already open")
 	}
@@ -116,10 +116,15 @@ func (t *tunnel) Open(netip.Addr) (io.ReadWriter, error) {
 		t.log("warn", "Android TUN returned by VpnService but descriptor adoption failed")
 		return nil, errors.New("invalid Android TUN descriptor")
 	}
+	device, err := packets.New(file)
+	if err != nil {
+		file.Close()
+		return nil, errors.Join(vpn.ErrTunSetupFailed, err)
+	}
 	t.file = file
 	t.opened = time.Now()
 	t.log("info", fmt.Sprintf("Android TUN opened · setup_ms=%d", elapsed))
-	return file, nil
+	return device, nil
 }
 
 func (t *tunnel) Close() error {

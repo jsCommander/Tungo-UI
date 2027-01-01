@@ -19,19 +19,14 @@ type monitoredRunner struct {
 
 func (r monitoredRunner) WatchPlatformEvents(context.Context) <-chan PlatformEvent { return r.events }
 
-func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
-	events := make(chan PlatformEvent, 8)
-	events <- NetworkInitiallyUnavailable
-	starts := make(chan string, 8)
-	cleanup, release := context.WithCancel(t.Context())
-	defer release()
+func TestPlatformEventsOnlyReachJournal(t *testing.T) {
+	events := make(chan PlatformEvent)
+	starts := make(chan string, 2)
 	run := func(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
 		starts <- "started"
 		update(models.VPNConnectionSnapshot{State: models.Connected})
 		<-ctx.Done()
 		starts <- "stopping"
-		<-cleanup.Done()
-		starts <- "cleaned"
 		return nil
 	}
 	f := newConnectionFixture(t, t.TempDir(), monitoredRunner{run, events})
@@ -42,62 +37,26 @@ func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
 	if err := f.manager.Connect(profile.ID); err != nil {
 		t.Fatal(err)
 	}
-	idle := func() {
-		t.Helper()
+	// No initial event has arrived. Monitoring must not gate startup.
+	expectPlatformEvent(t, starts, "started")
+	waitState(t, f.manager, models.Connected)
+	id := f.manager.Snapshot().SessionID
+	for _, event := range []PlatformEvent{NetworkInitiallyUnavailable, NetworkBecameAvailable,
+		ActiveNetworkChanged, DeviceGoingToSleep, NetworkBecameUnavailable, DeviceWokeUp,
+		NetworkBecameAvailable, NetworkBecameUnavailable, NetworkStatusUnknown} {
 		select {
-		case event := <-starts:
-			t.Fatalf("unexpected tunnel event %q", event)
-		case <-time.After(30 * time.Millisecond):
+		case events <- event:
+		case <-time.After(time.Second):
+			t.Fatal("monitor stopped consuming observations")
 		}
 	}
-	waitState(t, f.manager, models.WaitingForNetwork)
-	idle()
-	events <- NetworkBecameAvailable
-	expectPlatformEvent(t, starts, "started")
-	events <- ActiveNetworkChanged
-	expectPlatformEvent(t, starts, "stopping")
-	events <- DeviceGoingToSleep
-	events <- DeviceGoingToSleep
-	idle()
-	var before strings.Builder
-	if err := f.logs.ExportPeriod(t.Context(), "run", &before); err != nil {
-		t.Fatal(err)
+	// The last unbuffered send confirms the previous loss was recorded.
+	if got := f.manager.Snapshot(); got.State != models.Connected || got.SessionID != id || got.Stats.Interruptions != 0 {
+		t.Fatalf("observation changed the connection: %+v", got)
 	}
-	if !strings.Contains(before.String(), "waiting for cleanup · attempt=1 · reason=active_network_changed") ||
-		strings.Contains(before.String(), "cleanup confirmed") {
-		t.Fatal("journal must show pending cleanup until the runner returns")
-	}
-	release()
-	expectPlatformEvent(t, starts, "cleaned")
-	waitState(t, f.manager, models.WaitingForDeviceWakeUp)
-	events <- NetworkBecameUnavailable
-	events <- DeviceWokeUp
-	events <- DeviceWokeUp
-	waitState(t, f.manager, models.WaitingForNetwork)
-	idle()
-	events <- NetworkBecameAvailable
-	expectPlatformEvent(t, starts, "started")
-	events <- NetworkBecameUnavailable
-	expectPlatformEvent(t, starts, "stopping")
-	expectPlatformEvent(t, starts, "cleaned")
-	waitState(t, f.manager, models.WaitingForNetwork)
 	f.manager.Close()
-	events <- NetworkBecameAvailable
-	idle()
+	expectPlatformEvent(t, starts, "stopping")
 	waitState(t, f.manager, models.Disconnected)
-	var after strings.Builder
-	if err := f.logs.ExportPeriod(t.Context(), "run", &after); err != nil {
-		t.Fatal(err)
-	}
-	remaining := after.String()
-	for _, step := range []string{"Active network changed", "waiting for cleanup · attempt=1", "cleanup confirmed · attempt=1",
-		"VPN connection attempt started · attempt=2", "waiting for cleanup · attempt=2 · reason=network_unavailable", "cleanup confirmed · attempt=2"} {
-		var found bool
-		_, remaining, found = strings.Cut(remaining, step)
-		if !found {
-			t.Fatalf("missing or out-of-order cleanup step: %s", step)
-		}
-	}
 	entries := sessionEntries(t, f.logs)
 	_, _, failure := f.logs.Status()
 	var got []string
@@ -112,7 +71,13 @@ func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
 		if !labeled {
 			t.Fatalf("missing platform name: %s", entry.Message)
 		}
-		got = append(got, message)
+		label, fields, ok := strings.Cut(message, " · trigger=")
+		if !ok || !strings.HasSuffix(fields, " · action=observe_only") || !strings.HasPrefix(entry.Origin, "platform_monitor.") {
+			t.Fatalf("missing observation details: %+v", entry)
+		}
+		if label != "Network status unknown" {
+			got = append(got, label)
+		}
 	}
 	want := []string{"Initial network status: unavailable", "Network became available",
 		"Active network changed", "Device going to sleep", "Network became unavailable",
@@ -122,18 +87,12 @@ func TestPlatformChangesWaitForCleanupAndRespectDisconnect(t *testing.T) {
 	}
 }
 
-func TestBackendRetriesLostTransportWithoutPlatformChange(t *testing.T) {
-	starts := make(chan string, 2)
-	first := true
+func TestTerminalCoreFailureDoesNotStartAnotherRunner(t *testing.T) {
+	starts := 0
 	f := newConnectionFixture(t, t.TempDir(), sessionFunc(func(ctx context.Context, _ vpn.Configuration, update func(models.VPNConnectionSnapshot)) error {
+		starts++
 		update(models.VPNConnectionSnapshot{State: models.Connected})
-		if first {
-			first = false
-			return models.NewError("connection", "Transport closed")
-		}
-		starts <- "restored"
-		<-ctx.Done()
-		return nil
+		return models.NewError("connection", "Transport closed")
 	}))
 	p, err := f.profiles.Import("Transport", fixtureJSON(t))
 	if err != nil {
@@ -142,22 +101,9 @@ func TestBackendRetriesLostTransportWithoutPlatformChange(t *testing.T) {
 	if err := f.manager.Connect(p.ID); err != nil {
 		t.Fatal(err)
 	}
-	expectPlatformEvent(t, starts, "restored")
+	waitState(t, f.manager, models.ConnectionError)
 	f.manager.Close()
-	var export strings.Builder
-	if err := f.logs.ExportPeriod(t.Context(), "run", &export); err != nil {
-		t.Fatal(err)
-	}
-	remaining := export.String()
-	for _, message := range []string{
-		"VPN connection attempt started · attempt=1",
-		"retry scheduled · attempt=1 · delay_ms=500 · reason=connection",
-		"VPN connection attempt started · attempt=2",
-	} {
-		var found bool
-		_, remaining, found = strings.Cut(remaining, message)
-		if !found {
-			t.Fatalf("journal export missing or out of order: %s", message)
-		}
+	if starts != 1 || f.manager.Snapshot().Stats.Interruptions != 1 {
+		t.Fatalf("runner starts=%d snapshot=%+v", starts, f.manager.Snapshot())
 	}
 }

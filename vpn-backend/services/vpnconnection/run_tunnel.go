@@ -19,8 +19,6 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 		journal.ForwardSessionLog(ctx, journal.PlatformEntry(level, "TUN", message))
 	}
 	logTunnel("info", "VPN engine initialization started")
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	c, err := vpn.New(config, options)
 	if err != nil {
 		logTunnel("warn", "VPN engine initialization failed · reason="+journal.ErrorMessage(err))
@@ -36,7 +34,6 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 	defer t.Stop()
 	waiting := time.Now()
 	wasReady := false
-	var pendingError error
 	for {
 		select {
 		case err := <-done:
@@ -50,24 +47,17 @@ func RunTunnel(ctx context.Context, config vpn.Configuration, update func(models
 			default:
 				logTunnel("info", fmt.Sprintf("VPN engine finished · readiness_observed=%t · cancelled=%t", wasReady, ctx.Err() != nil))
 			}
-			if pendingError != nil && !errors.Is(err, vpn.ErrCleanupFailed) {
-				return pendingError
-			}
 			return tunnelFailure(err)
 		case <-t.C:
 			current := c.Snapshot()
-			ready := current.State == "connected"
+			// A reconnecting snapshot also proves Core reached readiness between polls.
+			ready := current.State == "connected" || current.State == "reconnecting"
 			if ready && !wasReady {
 				wasReady = true
 				logTunnel("info", fmt.Sprintf("VPN engine confirmed tunnel ready · elapsed_ms=%d", time.Since(waiting).Milliseconds()))
 			}
-			if !wasReady && ctx.Err() == nil && time.Since(waiting) > 45*time.Second {
-				pendingError = models.NewError("connection_timeout", "VPN did not become ready within 45 seconds")
-				cancel()
-				logTunnel("warn", "VPN readiness deadline expired · timeout_ms=45000")
-			}
 			switch current.State {
-			case "connecting", "connected":
+			case "connecting", "connected", "reconnecting":
 				stats := current.Stats
 				update(models.VPNConnectionSnapshot{
 					State:     models.VPNConnectionState(current.State),

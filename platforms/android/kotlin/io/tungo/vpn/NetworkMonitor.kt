@@ -12,13 +12,12 @@ import android.os.Handler
 import android.provider.Settings
 
 // All registrations and callbacks run on the service looper. ExternalNetworks
-// owns path selection; this monitor owns the Android subscriptions.
+// tracks availability; this monitor owns the Android subscriptions.
 internal class NetworkMonitor(
     private val context: Context,
     private val handler: Handler,
-    private val publish: (Long) -> Int,
+    private val publish: (Int) -> Int,
     private val log: (String, Boolean) -> Unit,
-    private val beforeChange: () -> Unit,
 ) {
     private var started = false
     private var callback: ExternalNetworks? = null
@@ -49,16 +48,13 @@ internal class NetworkMonitor(
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
             lateinit var listener: ExternalNetworks
-            listener = ExternalNetworks(report = { if (callback === listener) report(it) }) { handle ->
-                if (callback !== listener) "stopped" else {
-                    beforeChange()
-                    observe(handle)
-                }
+            listener = ExternalNetworks(report = { if (callback === listener) report(it) }) { available ->
+                if (callback !== listener) "stopped" else observe(if (available) 1 else 0)
             }
             manager.registerNetworkCallback(request, listener, handler)
             callback = listener
             // Matching networks arrive later on this looper, or never if offline.
-            report("Android network monitor registered · awaiting capabilities · backend=${observe(0L)}")
+            report("Android network monitor registered · awaiting capabilities · backend=${observe(0)}")
         } catch (e: RuntimeException) {
             report("Android network monitor unavailable · backend=${observe(-1)} · reason=${e.stackTraceToString()}", true)
         }
@@ -73,7 +69,9 @@ internal class NetworkMonitor(
         }
         val listener = callback
         callback = null
-        if (listener != null) context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(listener)
+        if (listener != null) {
+            context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(listener)
+        }
         report("Android network monitor stopped · backend=${observe(-1)}")
     }
 
@@ -85,7 +83,8 @@ internal class NetworkMonitor(
 
     private fun summary() = callback?.summary() ?: "monitor unavailable"
 
-    private fun observe(handle: Long) = when (publish(handle)) {
+    // JNI status: -1 unknown, 0 offline, 1 at least one external network.
+    private fun observe(status: Int) = when (publish(status)) {
         -1 -> "cached_without_watcher"
         0 -> "unchanged"
         else -> "queued"

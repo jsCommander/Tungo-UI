@@ -34,7 +34,7 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 			dbus.WithMatchInterface(loginManager), dbus.WithMatchMember("PrepareForSleep"))
 		networkErr := bus.AddMatchSignalContext(ctx, dbus.WithMatchSender(networkManager),
 			dbus.WithMatchObjectPath("/org/freedesktop/NetworkManager"),
-			dbus.WithMatchMember("PropertiesChanged"), dbus.WithMatchArg(0, networkManager))
+			dbus.WithMatchInterface(networkManager), dbus.WithMatchMember("StateChanged"))
 		if powerErr != nil {
 			monitor.Log(ctx, "warn", "logind PrepareForSleep subscription failed · reason="+journal.ErrorMessage(powerErr))
 		}
@@ -62,19 +62,22 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 			}
 		}
 		refreshNetwork := func(source string) {
-			if networkErr == nil {
-				id, offline, detail := linuxNetwork(ctx, bus)
-				send(detector.Report(ctx, source, id, offline, detail))
+			if networkErr != nil {
+				send(vpnconnection.NetworkStatusUnknown)
+				return
 			}
+			query, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			obj := bus.Object(networkManager, "/org/freedesktop/NetworkManager")
+			var state uint32
+			if err := obj.CallWithContext(query, networkManager+".state", 0).Store(&state); err != nil {
+				send(detector.Report(ctx, source, "", false, "state query failed · reason="+journal.ErrorMessage(err)))
+				return
+			}
+			id, offline, detail := networkState(state)
+			send(detector.Report(ctx, source, id, offline, detail))
 		}
-		if networkErr == nil {
-			refreshNetwork("NetworkManager initial snapshot")
-		} else {
-			send(vpnconnection.NetworkStatusUnknown)
-		}
-		if powerErr != nil {
-			send(vpnconnection.PowerMonitorUnavailable)
-		}
+		refreshNetwork("NetworkManager initial snapshot")
 		for {
 			select {
 			case <-ctx.Done():
@@ -93,23 +96,25 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 						monitor.Log(ctx, "warn", "Invalid logind PrepareForSleep signal")
 						continue
 					}
-					monitor.Log(ctx, "info", fmt.Sprintf("logind PrepareForSleep · suspending=%t", suspending))
 					if suspending {
-						send(vpnconnection.DeviceGoingToSleep)
+						monitor.LogPower(ctx, "logind_suspend")
 					} else {
-						refreshNetwork("NetworkManager wake snapshot")
-						send(vpnconnection.DeviceWokeUp)
+						monitor.LogPower(ctx, "logind_resume")
 					}
-				} else if sig.Name == "org.freedesktop.DBus.NameOwnerChanged" {
+				} else if sig.Name == "org.freedesktop.DBus.NameOwnerChanged" && networkErr == nil {
 					refreshNetwork("NetworkManager service changed")
-				} else if sig.Name == "org.freedesktop.DBus.Properties.PropertiesChanged" && len(sig.Body) >= 2 && networkErr == nil {
-					props, _ := sig.Body[1].(map[string]dbus.Variant)
-					// Preserve a reported loss even if GetAll already sees recovery.
-					if state, ok := props["State"].Value().(uint32); ok && offlineState(state) {
-						send(detector.Report(ctx, "NetworkManager PropertiesChanged", "", true, fmt.Sprintf("state=%d", state)))
-					} else {
-						refreshNetwork("NetworkManager PropertiesChanged")
+				} else if sig.Name == networkManager+".StateChanged" && len(sig.Body) == 1 && networkErr == nil {
+					state, ok := sig.Body[0].(uint32)
+					if !ok {
+						continue
 					}
+					// Asleep, disconnecting and connecting are not confirmed loss.
+					if state == 10 || state == 30 || state == 40 {
+						monitor.Log(ctx, "info", fmt.Sprintf("NetworkManager · trigger=StateChanged · state=%d · action=observe_only", state))
+						continue
+					}
+					id, offline, detail := networkState(state)
+					send(detector.Report(ctx, "NetworkManager StateChanged", id, offline, detail))
 				}
 			}
 		}
@@ -117,28 +122,14 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 	return out
 }
 
-func offlineState(state uint32) bool {
-	return state == 10 || state == 20 || state == 30 || state == 40
-}
-
-func linuxNetwork(ctx context.Context, bus *dbus.Conn) (string, bool, string) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	obj := bus.Object(networkManager, "/org/freedesktop/NetworkManager")
-	var props map[string]dbus.Variant
-	if err := obj.CallWithContext(ctx, "org.freedesktop.DBus.Properties.GetAll", 0, networkManager).Store(&props); err != nil {
-		return "", false, "GetAll failed · reason=" + journal.ErrorMessage(err)
+func networkState(state uint32) (string, bool, string) {
+	detail := fmt.Sprintf("state=%d", state)
+	switch state {
+	case 20: // NM_STATE_DISCONNECTED
+		return "", true, detail
+	case 50, 60, 70: // Connected: local, site or global.
+		return monitor.Available, false, detail
+	default:
+		return "", false, detail
 	}
-	return networkProperties(props)
-}
-
-func networkProperties(props map[string]dbus.Variant) (string, bool, string) {
-	path, _ := props["PrimaryConnection"].Value().(dbus.ObjectPath)
-	state, _ := props["State"].Value().(uint32)
-	primary := path != "" && path != "/"
-	detail := fmt.Sprintf("state=%d · primary=%t", state, primary)
-	if offlineState(state) || !primary {
-		return "", offlineState(state), detail
-	}
-	return string(path), false, detail
 }

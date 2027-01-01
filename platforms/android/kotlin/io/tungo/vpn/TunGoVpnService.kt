@@ -60,8 +60,7 @@ class TunGoVpnService : VpnService() {
     }
     private external fun nativeStart(root: String): Boolean
     private external fun nativeStop()
-    private external fun nativeNetwork(handle: Long): Int
-    private external fun nativePower(sleeping: Boolean)
+    private external fun nativeNetwork(status: Int): Int
     private external fun nativeDisconnect()
     private external fun nativeRestore(): Boolean
     private external fun nativeEvent(message: String, warning: Boolean = false, origin: String? = null)
@@ -131,13 +130,12 @@ class TunGoVpnService : VpnService() {
         true
     }
     private val messenger = Messenger(handler)
-    private val powerMonitor = PowerMonitor(this, handler, ::nativePower) { message, warning ->
-        // Lifecycle calls may hold the backend lock; journal after returning.
-        handler.post { if (!destroyed) nativeEvent(message, warning, "platform_monitor.power") }
+    private val powerMonitor = PowerMonitor(this) { message, warning ->
+        nativeEvent(message, warning, "platform_monitor.power")
     }
-    private val networkMonitor = NetworkMonitor(this, handler, ::nativeNetwork,
-        { message, warning -> nativeEvent(message, warning, "platform_monitor.network") },
-        powerMonitor::beforeNetworkChange)
+    private val networkMonitor = NetworkMonitor(this, handler, ::nativeNetwork) { message, warning ->
+        nativeEvent(message, warning, "platform_monitor.network")
+    }
     private val startupTimeout = Runnable {
         if (!active) {
             pendingRestore = false
@@ -232,8 +230,6 @@ class TunGoVpnService : VpnService() {
     fun protectSocket(fd: Int): Boolean = protect(fd)
 
     fun setActive(active: Boolean) {
-        // Stop publishing before the Android event queue clears the old session.
-        powerMonitor.setActive(active)
         handler.post {
             if (destroyed) return@post
             this.active = active
@@ -255,7 +251,7 @@ class TunGoVpnService : VpnService() {
         handler.post {
             if (destroyed || this.state == state) return@post
             this.state = state
-            if (state == "connecting" || state == "restarting" || state == "waiting_for_network" || state == "waiting_for_device_wake_up") {
+            if (state == "connecting" || state == "restarting" || state == "reconnecting") {
                 networkMonitor.reportSnapshot(state)
             }
             if (foreground) showNotification()
