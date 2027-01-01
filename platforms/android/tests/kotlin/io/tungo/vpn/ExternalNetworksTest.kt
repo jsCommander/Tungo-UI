@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,28 +18,35 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 33, 35])
 class ExternalNetworksTest {
-    private val events = mutableListOf<Long>()
+    private val events = mutableListOf<Int>()
     private val reports = mutableListOf<String>()
-    private val monitor = ExternalNetworks(report = { reports.add(it) }) { events.add(it); "queued" }
+    private val handler = Handler(Looper.getMainLooper())
+    private val monitor = ExternalNetworks(handler, report = { reports.add(it) }) {
+        events.add(if (it) 1 else 0)
+        "queued"
+    }
+    private fun advance(ms: Long) = shadowOf(handler.looper).idleFor(Duration.ofMillis(ms))
     private val mobile = ShadowNetwork.newInstance(101)
     private val wifi = ShadowNetwork.newInstance(102)
 
     @Test fun registrationsAreReleasedAndLateCallbacksCannotReachANewSession() {
         val context = RuntimeEnvironment.getApplication()
         val manager = shadowOf(checkNotNull(context.getSystemService(ConnectivityManager::class.java)))
-        val watcher = NetworkMonitor(context, Handler(Looper.getMainLooper()),
-            { events.add(it); 1 }, { text, _ -> reports.add(text) }, { events.add(-2L) })
+        val watcher = NetworkMonitor(context, handler,
+            { events.add(it); 1 }, { text, _ -> reports.add(text) })
         watcher.start()
         watcher.start()
         val callback = manager.networkCallbacks.filterIsInstance<ExternalNetworks>().single()
         callback.onCapabilitiesChanged(wifi, internet(NetworkCapabilities.TRANSPORT_WIFI))
+        callback.onLost(wifi)
         watcher.stop()
         watcher.stop()
         assertEquals(false, manager.networkCallbacks.contains(callback))
         watcher.start()
-        callback.onLost(wifi)
+        callback.onCapabilitiesChanged(wifi, internet(NetworkCapabilities.TRANSPORT_WIFI))
+        advance(500)
         watcher.stop()
-        assertEquals(listOf(0L, -2L, wifi.networkHandle, -1L, 0L, -1L), events)
+        assertEquals(listOf(0, 1, -1, 0, -1), events)
     }
 
     private fun internet(transport: Int) = ShadowNetworkCapabilities.newInstance().apply {
@@ -51,11 +59,22 @@ class ExternalNetworksTest {
         val caps = internet(NetworkCapabilities.TRANSPORT_CELLULAR)
         monitor.onCapabilitiesChanged(mobile, caps)
         monitor.onLost(mobile)
-        assertEquals("Android network onLost · path=cellular,validated=false · external_networks=0 · selected=none · backend=queued", reports.last())
+        advance(499)
+        assertEquals(listOf(1), events)
+        advance(1)
         monitor.onAvailable(wifi)
-        assertEquals(listOf(mobile.networkHandle, 0L), events)
+        assertEquals(listOf(1, 0), events)
         monitor.onCapabilitiesChanged(wifi, internet(NetworkCapabilities.TRANSPORT_WIFI))
-        assertEquals(wifi.networkHandle, events.last())
+        assertEquals(listOf(1, 0, 1), events)
+    }
+
+    @Test fun briefGapDuringHandoverDoesNotInterruptVpn() {
+        monitor.onCapabilitiesChanged(wifi, internet(NetworkCapabilities.TRANSPORT_WIFI))
+        monitor.onLost(wifi)
+        advance(400)
+        monitor.onCapabilitiesChanged(mobile, internet(NetworkCapabilities.TRANSPORT_CELLULAR))
+        advance(500)
+        assertEquals(listOf(1), events)
     }
 
     @Test fun losingInternetCapabilityStopsAttemptsUntilRecovery() {
@@ -63,25 +82,30 @@ class ExternalNetworksTest {
         monitor.onCapabilitiesChanged(wifi, caps)
         shadowOf(caps).removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         monitor.onCapabilitiesChanged(wifi, caps)
+        advance(500)
         monitor.onCapabilitiesChanged(wifi, internet(NetworkCapabilities.TRANSPORT_WIFI))
-        assertEquals(listOf(wifi.networkHandle, 0L, wifi.networkHandle), events)
+        assertEquals(listOf(1, 0, 1), events)
     }
 
-    @Test fun validatedMobileTakesOverAndFallsBackToWifi() {
+    @Test fun validationAndTransportPreferenceDoNotRestartVpn() {
         monitor.onCapabilitiesChanged(wifi, internet(NetworkCapabilities.TRANSPORT_WIFI))
         val caps = internet(NetworkCapabilities.TRANSPORT_CELLULAR)
         shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         monitor.onCapabilitiesChanged(mobile, caps)
+        shadowOf(caps).removeCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        monitor.onCapabilitiesChanged(mobile, caps)
         monitor.onLost(mobile)
-        assertEquals(listOf(wifi.networkHandle, mobile.networkHandle, wifi.networkHandle), events)
+        advance(500)
+        assertEquals(listOf(1), events)
     }
 
     @Test fun disablingMobileLeavesWifiOnline() {
         monitor.onCapabilitiesChanged(wifi, internet(NetworkCapabilities.TRANSPORT_WIFI))
         monitor.onCapabilitiesChanged(mobile, internet(NetworkCapabilities.TRANSPORT_CELLULAR))
         monitor.onLost(mobile)
-        assertEquals(List(3) { wifi.networkHandle }, events)
+        assertEquals(listOf(1), events)
         monitor.onLost(wifi)
-        assertEquals(0L, events.last())
+        advance(500)
+        assertEquals(listOf(1, 0), events)
     }
 }

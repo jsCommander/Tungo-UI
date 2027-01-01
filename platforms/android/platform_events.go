@@ -6,39 +6,26 @@ import "C"
 
 import (
 	"context"
-	"strconv"
 	"sync"
 
 	"tungo-app/platforms/internal/monitor"
 	"tungo-app/vpn-backend/services/vpnconnection"
 )
 
-// The Android monitors publish through JNI. Network observations span VPN
-// sessions; the power decision is only valid for the active session.
+// Network availability spans VPN sessions. Android never selects a transport here.
 var observations = struct {
 	sync.Mutex
-	handle   int64
+	status   int
 	detector monitor.NetworkDetector
-	power    vpnconnection.PlatformEvent
 	pending  []vpnconnection.PlatformEvent
 	notify   chan struct{}
-}{handle: -1}
-
-func resetSessionPower() {
-	observations.Lock()
-	defer observations.Unlock()
-	observations.power = 0
-}
+}{status: -1}
 
 func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.PlatformEvent {
 	ch := make(chan vpnconnection.PlatformEvent, 2)
 	notify := make(chan struct{}, 1)
 	observations.Lock()
 	observations.detector = monitor.NetworkDetector{}
-	// A routing change can replace the watcher while the service is asleep.
-	if observations.power == vpnconnection.DeviceGoingToSleep {
-		ch <- observations.power
-	}
 	ch <- androidNetworkEvent()
 	observations.notify, observations.pending = notify, nil
 	observations.Unlock()
@@ -79,30 +66,18 @@ func (Runner) WatchPlatformEvents(ctx context.Context) <-chan vpnconnection.Plat
 
 func androidNetworkEvent() vpnconnection.PlatformEvent {
 	id := ""
-	if observations.handle != -1 && observations.handle != 0 {
-		id = strconv.FormatInt(observations.handle, 10)
+	if observations.status == 1 {
+		id = "external"
 	}
-	return observations.detector.Observe(id, observations.handle == 0)
+	return observations.detector.Observe(id, observations.status == 0)
 }
 
 //export TungoAndroidNetwork
-func TungoAndroidNetwork(handle C.longlong) C.int {
+func TungoAndroidNetwork(status C.int) C.int {
 	observations.Lock()
 	defer observations.Unlock()
-	observations.handle = int64(handle)
+	observations.status = int(status)
 	return enqueueLocked(androidNetworkEvent())
-}
-
-//export TungoAndroidPower
-func TungoAndroidPower(sleeping C.int) {
-	observations.Lock()
-	defer observations.Unlock()
-	event := vpnconnection.DeviceWokeUp
-	if sleeping != 0 {
-		event = vpnconnection.DeviceGoingToSleep
-	}
-	observations.power = event
-	enqueueLocked(event)
 }
 
 func enqueueLocked(event vpnconnection.PlatformEvent) C.int {

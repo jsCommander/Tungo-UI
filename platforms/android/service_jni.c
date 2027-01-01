@@ -5,12 +5,8 @@
 #include "_cgo_export.h"
 
 static JavaVM *vm;
-JNIEXPORT jint JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeNetwork(JNIEnv *env,jobject self,jlong handle){
-    return TungoAndroidNetwork(handle);
-}
-JNIEXPORT void JNICALL Java_io_tungo_vpn_TunGoVpnService_nativePower(JNIEnv *env,jobject self,jboolean sleeping){
-    (void)env;(void)self;
-    TungoAndroidPower(sleeping);
+JNIEXPORT jint JNICALL Java_io_tungo_vpn_TunGoVpnService_nativeNetwork(JNIEnv *env,jobject self,jint status){
+    return TungoAndroidNetwork(status);
 }
 static jobject service;
 static pthread_mutex_t service_lock = PTHREAD_MUTEX_INITIALIZER;

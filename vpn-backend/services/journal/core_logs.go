@@ -117,6 +117,14 @@ func (h *coreLogHandler) Handle(_ context.Context, record slog.Record) error {
 	}
 	entry := NewEntry(strings.ToLower(record.Level.String()), record.Message)
 	entry.Source, entry.Component = "CORE", component
+	switch record.Message {
+	case "keepalive: resume probe":
+		entry.Message += " · trigger=resume · action=ping · timeout_ms=2500"
+	case "keepalive: probe ok":
+		entry.Message += " · trigger=resume · action=keep_running"
+	case "keepalive: probe timed out":
+		entry.Message += " · trigger=resume · action=stop_transport"
+	}
 	if !record.Time.IsZero() {
 		entry.Time = record.Time.UTC().Format("2006-01-02T15:04:05.000Z")
 	}
@@ -214,6 +222,9 @@ var coreMessages = map[string]string{
 	"write to TCP failed":                                       "TRANSPORT",
 	"write to TCP failed, packet dropped":                       "TRANSPORT",
 	"keepalive: send ping":                                      "TRANSPORT",
+	"keepalive: resume probe":                                   "TRANSPORT",
+	"keepalive: probe ok":                                       "TRANSPORT",
+	"keepalive: probe timed out":                                "TRANSPORT",
 	"failed to prepare rekey init":                              "CRYPTO",
 	"failed to send rekey init":                                 "CRYPTO",
 	"transient write error, packet dropped":                     "TRANSPORT",

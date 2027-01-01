@@ -60,8 +60,7 @@ class TunGoVpnService : VpnService() {
     }
     private external fun nativeStart(root: String): Boolean
     private external fun nativeStop()
-    private external fun nativeNetwork(handle: Long): Int
-    private external fun nativePower(sleeping: Boolean)
+    private external fun nativeNetwork(status: Int): Int
     private external fun nativeDisconnect()
     private external fun nativeRestore(): Boolean
     private external fun nativeEvent(message: String, warning: Boolean = false)
@@ -91,11 +90,7 @@ class TunGoVpnService : VpnService() {
         true
     }
     private val messenger = Messenger(handler)
-    private val powerMonitor = PowerMonitor(this, handler, ::nativePower, { message, warning ->
-        // Lifecycle calls may hold the backend lock; journal after returning.
-        handler.post { if (!destroyed) nativeEvent(message, warning) }
-    })
-    private val networkMonitor = NetworkMonitor(this, handler, ::nativeNetwork, ::nativeEvent, powerMonitor::beforeNetworkChange)
+    private val networkMonitor = NetworkMonitor(this, handler, ::nativeNetwork, ::nativeEvent)
     private val startupTimeout = Runnable {
         if (!active) {
             nativeEvent("Android VPN service startup timed out", true)
@@ -110,7 +105,6 @@ class TunGoVpnService : VpnService() {
         root.mkdirs()
         ready = nativeStart(root.path)
         if (ready) {
-            powerMonitor.start()
             networkMonitor.start()
             previousExit = VpnProcessDiagnostics.record(this, ::nativeEvent)
             VpnProcessDiagnostics.reportCrashes(this, ::nativeEvent)
@@ -189,8 +183,6 @@ class TunGoVpnService : VpnService() {
     fun protectSocket(fd: Int): Boolean = protect(fd)
 
     fun setActive(active: Boolean) {
-        // Stop publishing before the Android event queue clears the old session.
-        powerMonitor.setActive(active)
         handler.post {
             if (destroyed) return@post
             this.active = active
@@ -246,7 +238,6 @@ class TunGoVpnService : VpnService() {
     override fun onDestroy() {
         destroyed = true
         tunBuilders = TunBuilderCache(this, ::reportTun)
-        powerMonitor.stop()
         networkMonitor.stop()
         handler.removeCallbacksAndMessages(null)
         nativeEvent("Android VPN service destroyed · foreground=$foreground · active=$active")
